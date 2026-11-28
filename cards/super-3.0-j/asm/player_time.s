@@ -38,7 +38,7 @@ player_toc_entry:
     stx z:CardPlayerTocPointer
     ldx #$3E
     stx z:CardPlayerTocPointerHi
-    jsr CardVecExBcdbin
+    jsr vec_ex_bcdbin
     dec a
     cmp #$31
     bcc player_toc_entry_at0
@@ -497,7 +497,7 @@ player_read_toc:
 player_read_toc_at0:
     lda #$02
     sta z:CardAl
-    jsr CardVecCdDinfo
+    jsr vec_cd_dinfo
     lda z:CardAh
     cmp a:CardDiscFirstTrack+1
     beq player_read_toc_at1

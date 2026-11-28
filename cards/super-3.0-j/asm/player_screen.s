@@ -231,8 +231,8 @@ player_row_read_at0:
 ; Entry: A, X, Y (pushed by the block moves). Exit: as ex_dspon leaves the registers, then A the high byte of
 ; the vertical sync handler's address.
 player_screen_init:
-    jsr CardVecExDspOff
-    jsr CardVecExVsync
+    jsr vec_ex_dspoff
+    jsr vec_ex_vsync
     lda #$00
     sta z:CardVdcReg
     sta a:VdcAddress
@@ -293,7 +293,7 @@ player_screen_init_at2:
     cla
     jsr vec_ex_scrsiz
     lda #$10
-    jsr CardVecExDmaMod
+    jsr vec_ex_dmamod
     lda #$00
     sta a:CardSatAddress
     lda #$10
@@ -321,7 +321,7 @@ player_screen_init_at2:
     sta a:TimerControl
     stz a:IrqDisable
     jsr player_set_palette
-    jsr CardVecExDspOn
+    jsr vec_ex_dspon
     lda #$08
     sta a:CardUserVsyncVector
     lda #$50
@@ -354,7 +354,7 @@ player_panel_sprites:
     sta a:CardSatFlag
     tii CardPlayerPanelSprite,CardSprite,$0008
 player_panel_sprites_at0:
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     lda a:CardSpriteX
     clc
     adc #$10
@@ -372,7 +372,7 @@ player_cursor_first:
     tii CardPlayerCursorSpriteFirst,CardSprite,$0008
 player_cursor_first_at0:
     stz a:CardSatFlag
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     rts
 
 ; @card 04:54BF player_cursor_put
@@ -506,7 +506,7 @@ player_copy_to_vram:
 ; WAITS: for the vertical sync.
 ; Entry: X, Y. Exit: as player_track_sprite_off's.
 player_clear_program_display:
-    jsr CardVecExVsync
+    jsr vec_ex_vsync
     lda #$25
 player_clear_program_display_at0:
     jsr player_widget_plain
@@ -527,7 +527,7 @@ player_mark_program:
 player_mark_program_at0:
     phy
     lda a:CardPlayerProgram,y
-    jsr CardVecExBcdbin
+    jsr vec_ex_bcdbin
     cmp #$1A
     bcc player_mark_program_at1
     bsr player_track_sprite
@@ -558,7 +558,7 @@ player_mark_disc_tracks:
     bbr1 CardPlayerSpan,player_mark_disc_tracks_at0
     lda z:CardPlayerRepeatTo
 player_mark_disc_tracks_at0:
-    jsr CardVecExBcdbin
+    jsr vec_ex_bcdbin
     clc
     adc #$25
     sta z:CardPlayerScratch
@@ -568,7 +568,7 @@ player_mark_disc_tracks_at0:
     bcs player_mark_disc_tracks_at1
     lda z:CardPlayerRepeatFrom
 player_mark_disc_tracks_at1:
-    jsr CardVecExBcdbin
+    jsr vec_ex_bcdbin
     clc
     adc #$24
 player_mark_disc_tracks_at2:
@@ -596,7 +596,7 @@ player_track_sprite_at0:
 player_track_sprite_at1:
     lda #$0A
     sta a:CardSatFlag
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     rts
 
 ; @card 04:4FAE player_track_sprite_off
@@ -649,7 +649,7 @@ player_draw_numbers_at1:
     stz a:CardSprite
     stz a:CardSpriteYHi
 player_draw_numbers_at2:
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     stz z:CardPlayerDigitPattern
     lda z:CardPlayerBlinkFields
     and #$04
@@ -707,7 +707,7 @@ player_draw_number_at1:
     sta a:CardSpriteAttribute
     stz a:CardSpriteAttributeHi
     sty a:CardSatFlag
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     pla
     tst #$0F,z:CardPlayerBlinkThis
     beq player_draw_number_at2
@@ -725,7 +725,7 @@ player_draw_number_at3:
     clc
     adc #$08
     sta a:CardSpriteX
-    jsr CardVecExSprPut
+    jsr vec_ex_sprput
     rts
 
 ; @card 04:5227 player_blink_stop

@@ -541,3 +541,37 @@ psg_dcnt:
     sta a:CardPsgDivider
     rts
 
+
+; @card 00:FE0C psg_bios
+; WHAT IT DOES: The PSG BIOS's one entry: runs the function _DH names (0 psg_on to 20 psg_dcnt) with A the caller's _AL; a
+; number of 21 or more runs nothing.
+; HOW: X and Y pushed, MPR6 kept on the stack and set to bank 2; below 21 the number doubled indexes PsgBiosEntries, through a
+; JMP (table,X) that is called with a JSR; the function's A carried through Y while MPR6 is pulled back; Y and X pulled.
+; WAITS: no.
+; Entry: _DH the function, _AL its A; X, Y (kept). Exit: A as the function left it, or _AL when it did not set it; for a number
+; of 21 or more A the number. X and Y the caller's, N and Z from X. C and V as the function left them: C 0 when it did not set
+; it, 1 for a number of 21 or more; V the caller's when not set.
+psg_bios:
+    phx
+    phy
+    tma #$40
+    pha
+    lda #$02
+    tam #$40
+    lda z:CardDh
+    cmp #$15
+    bcs psg_bios_at0
+    asl a
+    tax
+    lda z:CardAl
+    jsr psg_bios_call
+psg_bios_at0:
+    tay
+    pla
+    tam #$40
+    tya
+    ply
+    plx
+    rts
+psg_bios_call:
+    jmp (PsgBiosEntries,x)

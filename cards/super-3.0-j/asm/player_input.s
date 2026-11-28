@@ -239,7 +239,7 @@ player_wait_press_at1:
 ; WAITS: for Y vertical syncs.
 ; Entry: Y (0 means 256). Exit: Y 0, Z 1, N 0; the rest as ex_vsync leaves them.
 player_wait_frames:
-    jsr CardVecExVsync
+    jsr vec_ex_vsync
     dey
     bne player_wait_frames
     rts

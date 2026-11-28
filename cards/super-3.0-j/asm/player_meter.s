@@ -8,7 +8,7 @@
 player_level_meter:
     stz z:CardPlayerMeterSide
 player_level_meter_at0:
-    jsr CardVecCdPcmRead
+    jsr vec_cd_pcmrd
     cmp z:CardPlayerMeterSide
     bne player_level_meter_at0
     sta z:CardPlayerPcmSide

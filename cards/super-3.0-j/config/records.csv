@@ -440,6 +440,14 @@ member,CardPsgNotes,freqs,u8[170],00,PsgNoteFreqs,
 record,CardPsgTempos,aos,D7C4,1,DD,CPSGTEMPOS
 member,CardPsgTempos,list,u8[221],00,PsgTempos,
 
+# The PSG BIOS's entry table in bank 0.
+record,CardPsgBiosEntries,aos,FE2D,1,2A,CPSGENTRIES
+member,CardPsgBiosEntries,list,u8[42],00,PsgBiosEntries,
+
+# Bank 3's math tables.
+record,CardMathTables,aos,CEDD,1,9B,CMATHTABLES
+member,CardMathTables,sin,u8[90],00,MathSinTable,
+member,CardMathTables,atan,u8[65],5A,MathAtanTable,
 # The CD player's work RAM.
 record,CardPlayerRam,aos,3DBC,1,20A,CPLAYER
 member,CardPlayerRam,program,u8[100],00,CardPlayerProgram,

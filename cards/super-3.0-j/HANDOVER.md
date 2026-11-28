@@ -1,37 +1,38 @@
-# Card writer's handover, 2026-11-28 (second)
+# Card writer's handover, 2026-11-28 (third)
 
-Branch `writer/card` (worktree `../rondo-card`), last code commit f75b47a1, reported to the merger ("Rondo gates and
-runners cleanup", local_0b8c3661-1e68-4627-bcac-1fd036770677) as ready. The card writer owns
-`syscard/config/symbols.csv` and `records.csv`: add rows, run `syscard/tools/ramnames.py`, and put each row's evidence
-in the commit message.
+Branch `writer/card` (worktree `../rondo-card`), reported to the merger ("Rondo gates and runners cleanup",
+local_0b8c3661-1e68-4627-bcac-1fd036770677). The card writer owns `syscard/config/symbols.csv` and `records.csv`: add
+rows, run `syscard/tools/ramnames.py`, and put each row's evidence in the commit message.
 
 ## Where it stands
 
-`python3 syscard/tools/cardmap.py --progress`: card M1 46.8%, M2 46.8%; bank 02 100%. 302 routines, image 0 differing,
-ccheck 0 failed. Every filed routine is M2; nothing filed is waiting on another routine.
+`python3 syscard/tools/cardmap.py --progress`: card M1 49.3%, M2 49.3%. Banks 01 and 02 100%, bank 00 98.3%, bank 03
+8.5%, banks 04 and 17 0%. 392 routines, image 0 differing, ccheck 0 failed.
 
-## What is left (python3 of a scratch gap list: found code less filed blocks, by bank)
+## What is left
 
-- Bank 00 (424 B): the jump table's JMPs at $E000-$E0DE, the reset $E0E1-$E13A, the NMI and timer handlers
-  $E6A9-$E6CF (the timer's uses CardSoundBusy and CardPsgState around `bsr run_bank2_tasks`), $EBEC-$EC05 (the jump
-  through $2282), $FDBF, $FDCD-$FE2D (it holds psg_bios at $FE0C: PHX, PHY, MPR6 to bank 2, `_DH` ($FF) below $15 doubled
-  into X, A from `_AL`, JSR to `JMP ($FE2D,X)` at $FE2A, A out through TAY/TYA), and $FE57-$FE70 (bank 3's entry, the same
-  shape, table $FE70, 17 words).
-- Bank 01: 12 B at $CB03.
-- Banks 03 (5,371 B), 04 (5,868 B), 17 (3,920 B): the programs. Bank 03 is entered by the reset (`JMP $CF78`) and
-  $FE57's 17 commands; it uses zero page $E0-$E5, which has no rows yet. Banks 04 and 17 run at $4000 with banks 05-08 and
-  18-1B mapped above them.
+The merger has narrowed this area (2026-11-28) to banks 00, 01 and 03. Banks 04 and 17 belong to a second card writer on
+`writer/card-b`: file no routines there. Both writers add rows to `syscard/config`: before adding one, check that
+origin/main does not already name that address. The bank 00 routines that jump into banks 04 and 17 wait on that
+writer's C.
 
-## How bank 02 was done (reuse it)
+- Bank 03 less its math (`math.c`, $CD10-$CEDC, done): the code ranges $C03C-$CD10, $CF78-$D06C, $D078-$D0C2, then
+  pieces from $D2E7 to $DA50. It is entered by the reset (`JMP $CF78`) and by the entry at $FE57 (17 commands, a table
+  at $FE70). It uses zero page $E0-$E5, which has no rows yet.
+- Bank 00, filed last because each calls or jumps into the above: the reset $E0F3-$E139, cd_exec $EBEC-$EC04 (on a
+  failed read it jumps to the reset), bank 3's entry $FE57-$FE6F (the same shape as psg_bios, but it restores no X or Y
+  and A ends as the MPR6 bank pulled), and the jump table's $E000, $E00F and $E0DB.
 
-- Scratch drafter: decode a range with huc.decode, label branch targets `name_atN`, put names on operands from
-  ram.inc (exact match, else flag), and carry the known routine labels from every `@card` tag. Write the C, then copy each
-  C header into the assembly over its `; @card` line, so the two are the same text.
-- A ROM table the code reads gets a symbols.csv row and a one-member record (`aos`, base, size), read in C with
-  RD8_IDX(COL(...)). Where the code indexes from below the table (octave 1 first, tempo $23 first), the operand is written
-  `Table-1,x` or `Table-$23,x`, as `CardPsgSubNoise-4,x` is.
-- A JMP (table,X): the C reads the word, low then high, and dispatches on its value.
-- Code that jumps back into a loop (the commands' `jmp $CE07`): the handler's body returns how it ended, the loop is
-  one C function, and each handler's public C runs its body and then that loop.
+## How it is filed
+
+- `syscard/tools/draft.py` drafts assembly from the image with names and puts the same headers into the C. Write the C
+  first with `//@@name` lines, then run it. After drafting, read the C back against the assembly.
+- A ROM table the code reads gets a symbols.csv row and a one-member record, read in C with RD8_IDX(COL(...)). Where the
+  code indexes from below the table, the operand is written `Table-1,x`.
+- A JMP (table,X): the C reads the word, low then high, and dispatches on its value (`psg_bios`).
+- A routine whose callers see registers and flags it computes from the ones it was entered with takes and gives MathRegs
+  (`math.c`); one that only sets some of them gives a CardExit.
+- An entry that falls into the next routine is filed as two, and the first's C returns the second's without a frame.
+- Code that jumps back into a loop: the handler's body returns how it ended, and the loop is one C function.
 - BIT #imm sets N and V from the operand on the HuC6280 (MAME h6280: $89 uses the same bit()).
 - `cardmap.py --progress` rewrites the root README's progress block and the two SVGs: commit them with the work.

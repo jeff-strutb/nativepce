@@ -343,3 +343,27 @@ void abi_start_screen(void)
 {
     card_exit_apply(start_screen());
 }
+
+/*
+ * @card 01:CB03 print_load_error
+ * WHAT IT DOES: Writes "LOAD ERROR!" on the start screen.
+ * HOW: _AX the list at $CAF3 in bank 1, then print_text.
+ * WAITS: no.
+ * Entry: bank 1 at $C000. Exit: as print_text.
+ */
+CardExit print_load_error(void)
+{
+    CardExit e;
+
+    WR8(CZP->args[0], 0xF3);
+    WR8(CZP->args[1], 0xCA);
+    jsr_push(0xCB0E);
+    e = print_text();
+    jsr_pop();
+    return e;
+}
+
+void abi_print_load_error(void)
+{
+    card_exit_apply(print_load_error());
+}
