@@ -9,6 +9,12 @@ differing, card ccheck 0 failed. Bank 04 is at 44.2%, bank 17 at 0%.
 Bank 04 (with 05-08 at $6000-$DFFF) is the card's CD player screen. Bank 17 (with 18-1B) is the other program,
 reached from bank 04's button 8 at $55E8 (`tam`, `jsr $CB30`, `jmp $E133`); not yet read.
 
+## Since then
+
+The merger fast-forwarded main to 08c5fbe1. It asks: do not merge origin/main into this branch, rebase onto it
+(its merge rebases, and a merge commit gave it a conflict in the generated `asm/include/ram.inc`). It also asked
+for bank 04 to be carried on; the writer had already stopped at this handover.
+
 ## Rule for C, relayed by the merger session after the batch was filed
 
 No instruction-step code: typed C with parameters and return values, named fields, ordinary ifs and loops, and
