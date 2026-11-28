@@ -25,14 +25,45 @@ only by what the code does.
 
 ## What is known
 
-- 262,144 B, 32 banks of 8 KB. Bank 0 runs at $E000 and opens with a table of 81 `JMP`s.
-- Decoding from the table finds 6,977 B of code in bank 0. It also jumps out of bank 0, to code
-  at $C000-$CFFF and into RAM stubs. How much code the other banks hold is not measured.
+Measured by the card's static code map, `tools/cardmap.py` (nothing is run): `python3 syscard/tools/cardmap.py`
+for the map, `--check` for the filed routines against it, `--progress` for the pictures below.
+
+- 262,144 B with no header, 32 banks of 8 KB. Bank 0 runs at $E000 and opens with a table of 81 `JMP`s.
+  The vectors at $FFF6-$FFFF: IRQ2 and BRK $E736, IRQ1 $E870, timer $E6B3, NMI $E6A9, reset $E0F3.
+- The reset maps the I/O ports at MPR0 ($FF) and work RAM at MPR1 ($F8) ($E0F9-$E0FE); the map
+  enters every table entry with the same.
+- Roots: the 81 entries, the 5 vectors, and 7 code addresses the card itself stores in a RAM vector
+  that it jumps through: $E8D8, $E8E2 and bank 17's $54D8 at $2200, bank 17's $4202 at $2202, bank
+  04's $4FC1 at $2204 and $5008 at $2208, and $E000 at $2284.
+- 29,312 B of code are found, in six banks, at the windows the code maps them to:
+
+  | Bank | Code | Runs at | Mapped by |
+  |---|---|---|---|
+  | 00 | 7,697 B | $E000 | the CPU (MPR7) |
+  | 01 | 785 B | $C000 | the reset, `LDA #$01 : TAM #$40` at $E102 and $E11F |
+  | 02 | 5,631 B | $C000 | the entry at $FE0C (21 commands, a table at $FE2D) and run_bank2_tasks ($E6CF), which the timer and IRQ1 handlers call |
+  | 03 | 5,399 B | $C000 | the reset ($E111, then `JMP $CF78`) and the entry at $FE57 (17 commands, a table at $FE70) |
+  | 04 | 5,868 B | $4000 | the reset: banks 04-08 at $4000-$DFFF ($E12C, then `JMP $4000`) |
+  | 17 | 3,932 B | $4000 | $E133: banks 17-1B at $4000-$DFFF, then `JMP $4000`; reached from bank 04's `JMP $E133` at $5612 |
+
+  No code is reached in banks 05-16 or 18-1F, though 05-08 and 18-1B are mapped with the two
+  programs at $4000.
+- Not placed, because the program sets them at run time: jumps through the RAM vectors $2200-$220A
+  (the program's IRQ2, IRQ1, timer, NMI, vertical and horizontal sync handlers), $2282 (where
+  $EBEC jumps, to the address it was given in _BX) and $2284 (the soft reset). The card runs RAM
+  stubs it builds at $2286 (a block move) and $228E (a `TAM` or `TMA`), calls the boot program at
+  $2B26, and bank 04 runs one at $3FB0.
+- Jump tables with an index the code bounds are read to that bound: $FE2D (21 words), $FE70 (17),
+  bank 04's $40E2 (18), and the two sound players' command tables at $C40E and $CE1D (48 each: the
+  command less $D0, doubled). The rest end where their words reach one of their own targets.
+- On every followed path: no undefined opcode and no `BRK`, and no instruction starts inside
+  another found instruction.
+- Copies, counted once: psg_wave_offset and psg_wave_offset_alt (14 B, the same bytes), two 6-byte
+  decimal steps that banks 04 and 17 both hold, and one lone `RTS`: 27 B.
 - E05D reads the flags on entry (`PHP`, to restore them on the way out). Some entries leave flags
   alone: E02D (`AND`, `STA`, `RTS`) leaves C and V as they were on entry, so a caller's exit can
   show those flags.
-- The CD and ADPCM entries drive the hardware at $1800 directly and may wait on it, and 44 `TAM`s
-  in bank 0 map other banks in.
+- The CD and ADPCM entries drive the hardware at $1800 directly and may wait on it.
 
 ## The card's machine, as its C sees it
 
@@ -40,9 +71,31 @@ only by what the code does.
 `csh` for the CPU's clock, which the backup memory's routines change and leave changed for their
 caller. Registers and flags appear only in `abi_` wrappers and `_shim` functions.
 
-## Status, 2026-11-27
+## Status, 2026-11-28
 
-- 198 routines filed as C and assembly; the card's image rebuilds with all of them in place, 0
-  differing bytes.
-- ex_joysns is not filed: its soft reset jumps through a vector set at run time, which C that
-  runs no original code cannot do.
+- 198 routines filed as C and assembly, 10,856 B: 161 in bank 00, 16 in 01, 20 in 02, 1 in 03.
+  The card's image rebuilds with all of them in place, 0 differing bytes, and every C file
+  compiles.
+- Every filed routine lies in found code: 162 begin at an entry the map follows; 31 are jump table
+  targets, followed through the table's `JMP` in the same window; 5 are reached by a branch or a
+  jump inside another routine (ex_scrmod_fallback, jump_user_irq2, jump_user_irq1,
+  ad_read_to_banks, unmap_math_bank).
+- M1 (C finished: it runs no original card code): all filed routines but run_bank2_tasks (00:E6CF),
+  which calls bank 02's $CD12 and $C2EF, code with no C yet. Jumps into the program (its boot
+  code at $2B26, and the vectors it sets) are the card's interface and count as finished.
+- M2 (M1, assembly in names, C that compiles): 27 filed routines still have raw address operands
+  or the placeholder CardZpE6, among them every routine of bank 02.
+- Not filed: 18,443 B of found code, nearly all of it the programs in banks 03, 04 and 17 and the
+  sound players' remaining code in bank 02.
+
+## Progress
+
+<!-- progress:start -->
+![Progress by ROM bank](docs/progress.svg)
+
+**M1 36.7%, M2 24.6%** of 29,285 B of distinct code found by the card's static code map (every copy counted once). Generated by `syscard/tools/cardmap.py --progress`.
+
+![Every routine of the card by ROM bank, coloured by status](docs/progress-map.svg)
+
+Every box is one routine, sized by its code bytes and grouped by ROM bank: dark blue M2, light blue M1 only, amber assembly filed but C not finished, grey not filed yet. Hover a box for its name and place.
+<!-- progress:end -->

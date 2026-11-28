@@ -103,7 +103,8 @@ class St:
     """What is known at an instruction: MPRs, A, X, Y, carry, a stack of pushed values, and the values
     stored at fixed RAM addresses (ram: (address, value) pairs, most recent last), and which of those a block
     move copied from the ROM (cp: (address, ROM offset) pairs). None: unknown. A register may hold ("lt", n):
-    not known, but below n. lt: (register, n) when the carry says whether that register is below n (CMP #n)."""
+    not known, but below n, or ("ge", n): n or more. lt: (register, n) when the carry says whether that
+    register is below n (CMP #n)."""
 
     __slots__ = ("mpr", "a", "x", "y", "c", "stk", "ram", "cp", "lt")
 
@@ -347,9 +348,12 @@ class Map:
                 continue
             if (mode == "rel" or mode == "zrel") and name != "bsr":
                 taken = self.branch(name, st)
-                ts = self.below(s) if name == "bcc" else s     # the carry clear: the compared register below n
+                # the carry clear: the compared register below n; set: n or more
+                ts = self.below(s) if name == "bcc" else self.atleast(s) if name == "bcs" else s
                 if name == "bcs":
                     s = self.below(s)
+                elif name == "bcc":
+                    s = self.atleast(s)
                 if taken is not False:
                     td, why = (d + target - pc, None) if self.same(target, w0, ts, d) else self.place(target, ts.mpr)
                     if td is None:
@@ -426,6 +430,14 @@ class Map:
             return s
         reg, n = s.lt
         return s.copy(**{reg: ("lt", n)}) if getattr(s, reg) is None else s
+
+    @staticmethod
+    def atleast(s):
+        """On the path where the carry is set after CMP #n (or CPX, CPY) of a register not known: it is n or more."""
+        if s.lt is None or s.c is not None:
+            return s
+        reg, n = s.lt
+        return s.copy(**{reg: ("ge", n)}) if getattr(s, reg) is None else s
 
     @staticmethod
     def same(target, w0, s, d):
@@ -555,6 +567,8 @@ class Map:
         $0000 and $FFFF are empty slots, passed over."""
         out = []
         for k in range(first, first + 2 * TABLE_MAX, 2):
+            if any(addr < t <= addr + k + 1 for t in out):
+                break                               # the table has reached one of its own targets: that is code
             w = self.word((addr + k) & 0xFFFF, mpr)
             if w is None:
                 break
@@ -679,6 +693,9 @@ class Map:
             s.lt = None
         if name == "asl" and mode == "acc" and isinstance(st.a, tuple) and st.a[0] == "lt":
             s.a = ("lt", 2 * st.a[1] - 1)                   # doubled: an index of words
+        if (name == "sbc" and mode == "imm" and st.c == 1 and isinstance(st.a, tuple) and st.a[0] == "ge"
+                and st.a[1] >= ops[0]):
+            s.a = ("lt", 0x100 - ops[0])                    # n or more, less m (m <= n, no borrow): below $100 - m
         if name in ("tax", "tay") and isinstance(st.a, tuple) and st.a[0] == "lt":
             setattr(s, name[2], st.a)
         return s
@@ -1343,12 +1360,13 @@ def map_svg(routines, title, labels):
          f'font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">',
          f'<rect width="{W}" height="{H + T}" fill="#ffffff"/>',
          f'<text x="8" y="22" font-size="16" font-weight="600" fill="{ink}">{html.escape(title)}: '
-         f'every routine, sized by its code bytes</text>']
+         f'M1 {100 * (by["M1"] + by["M2"]) / total:.1f}%  M2 {100 * by["M2"] / total:.1f}%, every routine, '
+         f'sized by its code bytes</text>']
     lx = 8
     for k in MAP_ORDER:
-        lab = {"M2": "M2", "M1": "M1 only", "filed": "assembly filed, C not finished", "to do": "to do"}[k]
+        txt = {"M2": "M2 (counts in M1 too)", "M1": "M1, not yet M2", "filed": "assembly filed, C not finished",
+               "to do": "to do"}[k]
         o.append(f'<rect x="{lx}" y="32" width="12" height="12" fill="{MAP_COLOUR[k]}"/>')
-        txt = f"{lab} {100 * by[k] / total:.1f}%" if total else lab
         o.append(f'<text x="{lx + 16}" y="42" font-size="12" fill="{sub}">{txt}</text>')
         lx += 30 + 7 * len(txt)
     gitems = sorted(((sum(r[5] for r in rs), (k, rs)) for k, rs in groups.items()), key=lambda it: -it[0])
@@ -1423,10 +1441,13 @@ def write_progress(rows, order, routines, labels):
 def report(rom, m):
     code = m.code
     print(f"image: {len(rom.buf):,} B of ROM, {'a 512 B header skipped' if rom.header else 'no header'}")
-    print(f"roots: {len(m.roots)} ({TABLE_COUNT} jump table entries, {len(VECTORS)} vectors, "
-          f"{len(m.roots) - TABLE_COUNT - len(VECTORS)} stored in RAM vectors)")
-    for name, run, key in sorted(set(m.roots[TABLE_COUNT:]), key=lambda r: m.roots.index(r)):
-        print(f"  {name}: ${run:04X} in bank {key[0] // BANK:02X}")
+    distinct = list(dict.fromkeys((name, run, key[0]) for name, run, key in m.roots))
+    states = collections.Counter((name, run, key[0]) for name, run, key in set(m.roots))
+    print(f"roots: {len(distinct)} ({TABLE_COUNT} jump table entries, {len(VECTORS)} vectors, "
+          f"{len(distinct) - TABLE_COUNT - len(VECTORS)} code addresses the card stores in a RAM vector it jumps through)")
+    for name, run, d in distinct[TABLE_COUNT:]:
+        k = states[(name, run, d)]
+        print(f"  {name}: ${run:04X} in bank {d // BANK:02X}" + (f", entered with {k} different MPR sets" if k > 1 else ""))
     windows = collections.defaultdict(set)
     for d, runs in m.kstarts.items():
         for pc in runs:
@@ -1437,8 +1458,16 @@ def report(rom, m):
         w = " ".join(f"${k << 13:04X}" for k in sorted(windows.get(b, ())))
         print(f"  bank {b:02X}: {per[b]:6,} B" + (f"  run at {w}" if w else ""))
     print("no code found in banks:", " ".join(f"{b:02X}" for b in range(ROM_BANKS) if not per[b]))
-    print(f"met what code cannot be: {len(m.bad)}")
-    for key, d, why in sorted(set(m.bad), key=lambda t: t[1]):
+    # an instruction start that lies inside another found instruction: two decodes of the same bytes disagree
+    lens = {d: rom.decode(d, min(runs))[0] for d, runs in m.kstarts.items()}
+    inside = sorted(d for d in m.kstarts if any(d - j in lens and lens[d - j] > j for j in range(1, 7)))
+    print(f"instruction starts inside another found instruction: {len(inside)}")
+    for d in inside:
+        print(f"  {where(d)} (runs at {' '.join(f'${pc:04X}' for pc in sorted(m.kstarts[d]))})")
+    kept_bad = sorted({(key, d, why) for key, d, why in m.bad if key in m.keep}, key=lambda t: t[1])
+    print(f"met what code cannot be, on kept paths: {len(kept_bad)} "
+          f"{dict(collections.Counter(w for _, _, w in kept_bad))}; on any path: {len(set(m.bad))}")
+    for key, d, why in kept_bad:
         print(f"  {where(d)} ({why}), on the path from {where(key[0])} at ${key[1]:04X}"
               f" MPRs {' '.join(hx(p, 2) for p in key[2])}")
     print("targets not placed:", dict(m.unplaced))
