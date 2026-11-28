@@ -328,3 +328,4 @@ PsgSubStackLo = $D24B
 PsgSubStackHi = $D251
 PsgNoteFreqs = $D71A
 PsgTempos = $D7C4
+PsgBiosEntries = $FE2D

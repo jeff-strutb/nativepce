@@ -824,4 +824,14 @@ _Static_assert(sizeof(CardPsgTempos) == 0xDD, "CardPsgTempos size");
 _Static_assert(CardPsgTempos_BASE + offsetof(CardPsgTempos, list) + 0 == PsgTempos, "CardPsgTempos.list is not at PsgTempos");
 #define CPSGTEMPOS ((CardPsgTempos *)CardPsgTempos_BASE)
 
+/* CardPsgBiosEntries: one struct at $FE2D, 1 element(s), 42 bytes */
+#define CardPsgBiosEntries_BASE 0xFE2D
+#define CardPsgBiosEntries_COUNT 1
+typedef struct {
+    uint8_t list[42]; /* PsgBiosEntries */
+} CardPsgBiosEntries;
+_Static_assert(sizeof(CardPsgBiosEntries) == 0x2A, "CardPsgBiosEntries size");
+_Static_assert(CardPsgBiosEntries_BASE + offsetof(CardPsgBiosEntries, list) + 0 == PsgBiosEntries, "CardPsgBiosEntries.list is not at PsgBiosEntries");
+#define CPSGENTRIES ((CardPsgBiosEntries *)CardPsgBiosEntries_BASE)
+
 #endif

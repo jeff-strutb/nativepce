@@ -10,7 +10,7 @@
 
 enum {
     VECTOR_IRQ2 = 0x2200, VECTOR_IRQ1 = 0x2202, VECTOR_VSYNC = 0x2208,
-    VECTOR_HSYNC = 0x220A,
+    VECTOR_HSYNC = 0x220A, VECTOR_TIMER = 0x2204, VECTOR_NMI = 0x2206,
     CD_ACK = 0x80, CD_REQUEST = 0x40, CD_BUSY = 0x80, PHASE_BITS = 0xF8, PHASE_MESSAGE = 0xF8,
     IRQ_SECTOR_DONE = 0x04, IRQ_DATA_READY = 0x20, IRQ_PCM = 0x10, IRQ_ADPCM = 0x08, IRQ_HALF_AND_END = 0x0C,
     IRQ_PLAY_BITS = 0x60, IRQ_DMA_STARTED = 0x40, IRQ_ADPCM_ENDED = 0x08,
@@ -18,7 +18,7 @@ enum {
     OWED_DONE = 0x04, OWED_DMA = 0x40, OWED_DATA = 0x20, OWED_SUBCODE = 0x10, OWED_ADPCM = 0x08,
     ADPCM_BUSY = 0x08, PSG_BY_VSYNC = 0x01, VDC_RASTER = 0x20, VDC_REG_CR = 0x05, VDC_REG_BXR = 0x07, VDC_REG_BYR = 0x08,
     F5_USER_IRQ2 = 0x01, F5_USER_IRQ1 = 0x02, F5_NO_LISTS = 0x20, F5_VSYNC_USER = 0x10, F5_NO_RASTER_LISTS = 0x80,
-    F5_HSYNC_USER = 0x40, F6_VBLANK = 0x20, F6_RASTER = 0x04,
+    F5_HSYNC_USER = 0x40, F5_USER_TIMER = 0x04, F5_USER_NMI = 0x08, F6_VBLANK = 0x20, F6_RASTER = 0x04,
     MPR4_BIT = 0x10, MPR5_BIT = 0x20, MPR6_BIT = 0x40,
 };
 
@@ -559,5 +559,107 @@ void abi_card_irq1(void)
     Cpu saved = cpu;
 
     card_irq1(cpu.a, cpu.x, cpu.y);
+    cpu = saved;
+}
+
+/*
+ * @card 00:E6AD jump_user_nmi
+ * WHAT IT DOES: Goes to the program's NMI handler.
+ * HOW: JMP through $2206.
+ * WAITS: no.
+ * Entry, exit: the program's.
+ */
+void jump_user_nmi(uint8_t a, uint8_t x, uint8_t y)
+{
+    user_jump_shim(0xE6AD, VECTOR_NMI, a, x, y);
+}
+
+void abi_jump_user_nmi(void)
+{
+    jump_user_nmi(cpu.a, cpu.x, cpu.y);
+}
+
+/*
+ * @card 00:E6B0 jump_user_timer
+ * WHAT IT DOES: Goes to the program's timer handler.
+ * HOW: JMP through $2204.
+ * WAITS: no.
+ * Entry, exit: the program's.
+ */
+void jump_user_timer(uint8_t a, uint8_t x, uint8_t y)
+{
+    user_jump_shim(0xE6B0, VECTOR_TIMER, a, x, y);
+}
+
+void abi_jump_user_timer(void)
+{
+    jump_user_timer(cpu.a, cpu.x, cpu.y);
+}
+
+/*
+ * @card 00:E6A9 card_nmi
+ * WHAT IT DOES: The NMI: a program that has set its own handler (bit 3 of CardIrqFlags) has it; otherwise nothing.
+ * HOW: BBS3 on CardIrqFlags to jump_user_nmi; else RTI.
+ * WAITS: no.
+ * Entry: interrupt. Exit: RTI, every register as it was; or the program's.
+ */
+void card_nmi(uint8_t a, uint8_t x, uint8_t y)
+{
+    uint8_t flags = RD8(CZP->irq_flags);
+
+    if ((flags & F5_USER_NMI) != 0) {
+        jump_user_nmi(a, x, y);     /* the branch into it: not a call */
+    }
+}
+
+void abi_card_nmi(void)
+{
+    card_nmi(cpu.a, cpu.x, cpu.y);
+}
+
+/*
+ * @card 00:E6B3 card_timer
+ * WHAT IT DOES: The timer interrupt: a program that has set its own handler (bit 2 of CardIrqFlags) has it. Otherwise the
+ * interrupt is acknowledged and, unless one is still at it, the sound tasks run when CardPsgState is 0 (the driver running, stepped
+ * by the timer), with interrupts let back in.
+ * HOW: A, X and Y pushed; a write to IrqStatus; CardSoundBusy raised around CLI and run_bank2_tasks; Y, X and A pulled; RTI.
+ * WAITS: no.
+ * Entry: interrupt; A, X, Y the interrupted code's (A is the byte written to IrqStatus). Exit: RTI, every register as it was.
+ */
+void card_timer(uint8_t a, uint8_t x, uint8_t y)
+{
+    uint8_t flags = RD8(CZP->irq_flags);
+    uint8_t value;
+
+    if ((flags & F5_USER_TIMER) != 0) {
+        jump_user_timer(a, x, y);   /* the branch into it: not a call */
+        return;
+    }
+    push8(a);
+    push8(x);
+    push8(y);
+    WR8(CIRQP->status, a);
+    value = RD8(CZP->sound_busy);
+    if (value == 0) {
+        INC8(CZP->sound_busy);
+        cli();
+        value = RD8(CZP->psg_state);
+        if (value == 0) {
+            jsr_push(0xE6C9);
+            (void)run_bank2_tasks();
+            jsr_pop();
+        }
+        WR8(CZP->sound_busy, 0);
+    }
+    (void)pull8();
+    (void)pull8();
+    (void)pull8();
+}
+
+void abi_card_timer(void)
+{
+    Cpu saved = cpu;
+
+    card_timer(cpu.a, cpu.x, cpu.y);
     cpu = saved;
 }

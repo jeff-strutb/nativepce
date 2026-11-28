@@ -220,3 +220,16 @@ start_screen_at10:
     bne start_screen_at10
     bra start_screen_at6
 
+
+; @card 01:CB03 print_load_error
+; WHAT IT DOES: Writes "LOAD ERROR!" on the start screen.
+; HOW: _AX the list at $CAF3 in bank 1, then print_text.
+; WAITS: no.
+; Entry: bank 1 at $C000. Exit: as print_text.
+print_load_error:
+    lda #$F3
+    sta z:CardAl
+    lda #$CA
+    sta z:CardAh
+    jsr print_text
+    rts

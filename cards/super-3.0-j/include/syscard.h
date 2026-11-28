@@ -176,6 +176,8 @@ CardExit boot_display(void);
 
 CardExit text_cursor(uint8_t column, uint8_t row);
 CardExit print_text(void);
+CardExit print_load_error(void);
+CardExit psg_bios(uint8_t x, uint8_t y);
 CardExit print_text_run(uint8_t y);
 
 /* What the start screen ended with: run (with the drive's test) or select, and any wait. */

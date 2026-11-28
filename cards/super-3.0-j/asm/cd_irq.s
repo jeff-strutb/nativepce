@@ -250,3 +250,56 @@ card_irq1_at5:
     plx
     pla
     rti
+
+; @card 00:E6A9 card_nmi
+; WHAT IT DOES: The NMI: a program that has set its own handler (bit 3 of CardIrqFlags) has it; otherwise nothing.
+; HOW: BBS3 on CardIrqFlags to jump_user_nmi; else RTI.
+; WAITS: no.
+; Entry: interrupt. Exit: RTI, every register as it was; or the program's.
+card_nmi:
+    bbs3 CardIrqFlags,jump_user_nmi
+    rti
+
+; @card 00:E6AD jump_user_nmi
+; WHAT IT DOES: Goes to the program's NMI handler.
+; HOW: JMP through $2206.
+; WAITS: no.
+; Entry, exit: the program's.
+jump_user_nmi:
+    jmp (CardIrqVectors+6)
+
+; @card 00:E6B0 jump_user_timer
+; WHAT IT DOES: Goes to the program's timer handler.
+; HOW: JMP through $2204.
+; WAITS: no.
+; Entry, exit: the program's.
+jump_user_timer:
+    jmp (CardIrqVectors+4)
+
+; @card 00:E6B3 card_timer
+; WHAT IT DOES: The timer interrupt: a program that has set its own handler (bit 2 of CardIrqFlags) has it. Otherwise the
+; interrupt is acknowledged and, unless one is still at it, the sound tasks run when CardPsgState is 0 (the driver running, stepped
+; by the timer), with interrupts let back in.
+; HOW: A, X and Y pushed; a write to IrqStatus; CardSoundBusy raised around CLI and run_bank2_tasks; Y, X and A pulled; RTI.
+; WAITS: no.
+; Entry: interrupt; A, X, Y the interrupted code's (A is the byte written to IrqStatus). Exit: RTI, every register as it was.
+card_timer:
+    bbs2 CardIrqFlags,jump_user_timer
+    pha
+    phx
+    phy
+    sta a:IrqStatus
+    lda z:CardSoundBusy
+    bne card_timer_at1
+    inc z:CardSoundBusy
+    cli
+    lda z:CardPsgState
+    bne card_timer_at0
+    bsr run_bank2_tasks
+card_timer_at0:
+    stz z:CardSoundBusy
+card_timer_at1:
+    ply
+    plx
+    pla
+    rti

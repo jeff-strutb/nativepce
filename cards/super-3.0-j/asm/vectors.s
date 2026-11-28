@@ -213,3 +213,331 @@ vec_ex_memopen:
 ; Entry, exit: as ex_joysns.
 vec_ex_joysns:
     jmp ex_joysns
+
+; @card 00:E003 vec_cd_reset
+; WHAT IT DOES: The jump table's entry for cd_reset: goes to it.
+; HOW: A JMP to cd_reset, no frame of its own: the caller's JSR frame is the one cd_reset returns through.
+; WAITS: as cd_reset.
+; Entry, exit: as cd_reset.
+vec_cd_reset:
+    jmp cd_reset
+
+; @card 00:E00C vec_cd_seek
+; WHAT IT DOES: The jump table's entry for cd_seek: goes to it.
+; HOW: A JMP to cd_seek, no frame of its own: the caller's JSR frame is the one cd_seek returns through.
+; WAITS: as cd_seek.
+; Entry, exit: as cd_seek.
+vec_cd_seek:
+    jmp cd_seek
+
+; @card 00:E01E vec_cd_subq
+; WHAT IT DOES: The jump table's entry for cd_subq: goes to it.
+; HOW: A JMP to cd_subq, no frame of its own: the caller's JSR frame is the one cd_subq returns through.
+; WAITS: as cd_subq.
+; Entry, exit: as cd_subq.
+vec_cd_subq:
+    jmp cd_subq
+
+; @card 00:E021 vec_cd_dinfo
+; WHAT IT DOES: The jump table's entry for cd_dinfo: goes to it.
+; HOW: A JMP to cd_dinfo, no frame of its own: the caller's JSR frame is the one cd_dinfo returns through.
+; WAITS: as cd_dinfo.
+; Entry, exit: as cd_dinfo.
+vec_cd_dinfo:
+    jmp cd_dinfo
+
+; @card 00:E024 vec_cd_contnts
+; WHAT IT DOES: The jump table's entry for cd_contnts: goes to it.
+; HOW: A JMP to cd_contnts, no frame of its own: the caller's JSR frame is the one cd_contnts returns through.
+; WAITS: as cd_contnts.
+; Entry, exit: as cd_contnts.
+vec_cd_contnts:
+    jmp cd_contnts
+
+; @card 00:E027 vec_cd_subrd
+; WHAT IT DOES: The jump table's entry for cd_subrd: goes to it.
+; HOW: A JMP to cd_subrd, no frame of its own: the caller's JSR frame is the one cd_subrd returns through.
+; WAITS: as cd_subrd.
+; Entry, exit: as cd_subrd.
+vec_cd_subrd:
+    jmp cd_subrd
+
+; @card 00:E02A vec_cd_pcmrd
+; WHAT IT DOES: The jump table's entry for cd_pcmrd: goes to it.
+; HOW: A JMP to cd_pcmrd, no frame of its own: the caller's JSR frame is the one cd_pcmrd returns through.
+; WAITS: as cd_pcmrd.
+; Entry, exit: as cd_pcmrd.
+vec_cd_pcmrd:
+    jmp cd_pcmrd
+
+; @card 00:E030 vec_ad_reset
+; WHAT IT DOES: The jump table's entry for ad_reset: goes to it.
+; HOW: A JMP to ad_reset, no frame of its own: the caller's JSR frame is the one ad_reset returns through.
+; WAITS: as ad_reset.
+; Entry, exit: as ad_reset.
+vec_ad_reset:
+    jmp ad_reset
+
+; @card 00:E039 vec_ad_write
+; WHAT IT DOES: The jump table's entry for ad_write: goes to it.
+; HOW: A JMP to ad_write, no frame of its own: the caller's JSR frame is the one ad_write returns through.
+; WAITS: as ad_write.
+; Entry, exit: as ad_write.
+vec_ad_write:
+    jmp ad_write
+
+; @card 00:E048 vec_bm_format
+; WHAT IT DOES: The jump table's entry for bm_format: goes to it.
+; HOW: A JMP to bm_format, no frame of its own: the caller's JSR frame is the one bm_format returns through.
+; WAITS: as bm_format.
+; Entry, exit: as bm_format.
+vec_bm_format:
+    jmp bm_format
+
+; @card 00:E057 vec_bm_files
+; WHAT IT DOES: The jump table's entry for bm_files: goes to it.
+; HOW: A JMP to bm_files, no frame of its own: the caller's JSR frame is the one bm_files returns through.
+; WAITS: as bm_files.
+; Entry, exit: as bm_files.
+vec_bm_files:
+    jmp bm_files
+
+; @card 00:E066 vec_return_only
+; WHAT IT DOES: A jump table entry that does nothing: it goes to the RTS that ends check_boot_disc.
+; HOW: A JMP to $E175, that RTS: the caller's JSR frame is the one it returns through.
+; WAITS: no.
+; Entry: nothing. Exit: every register and flag as they were.
+vec_return_only:
+    jmp check_boot_disc_at1+1
+
+; @card 00:E072 vec_ex_imode
+; WHAT IT DOES: The jump table's entry for ex_imode: goes to it.
+; HOW: A JMP to ex_imode, no frame of its own: the caller's JSR frame is the one ex_imode returns through.
+; WAITS: as ex_imode.
+; Entry, exit: as ex_imode.
+vec_ex_imode:
+    jmp ex_imode
+
+; @card 00:E075 vec_ex_vmode
+; WHAT IT DOES: The jump table's entry for ex_vmode: goes to it.
+; HOW: A JMP to ex_vmode, no frame of its own: the caller's JSR frame is the one ex_vmode returns through.
+; WAITS: as ex_vmode.
+; Entry, exit: as ex_vmode.
+vec_ex_vmode:
+    jmp ex_vmode
+
+; @card 00:E078 vec_ex_hmode
+; WHAT IT DOES: The jump table's entry for ex_hmode: goes to it.
+; HOW: A JMP to ex_hmode, no frame of its own: the caller's JSR frame is the one ex_hmode returns through.
+; WAITS: as ex_hmode.
+; Entry, exit: as ex_hmode.
+vec_ex_hmode:
+    jmp ex_hmode
+
+; @card 00:E07B vec_ex_vsync
+; WHAT IT DOES: The jump table's entry for ex_vsync: goes to it.
+; HOW: A JMP to ex_vsync, no frame of its own: the caller's JSR frame is the one ex_vsync returns through.
+; WAITS: as ex_vsync.
+; Entry, exit: as ex_vsync.
+vec_ex_vsync:
+    jmp ex_vsync
+
+; @card 00:E07E vec_ex_rcron
+; WHAT IT DOES: The jump table's entry for ex_rcron: goes to it.
+; HOW: A JMP to ex_rcron, no frame of its own: the caller's JSR frame is the one ex_rcron returns through.
+; WAITS: as ex_rcron.
+; Entry, exit: as ex_rcron.
+vec_ex_rcron:
+    jmp ex_rcron
+
+; @card 00:E081 vec_ex_rcroff
+; WHAT IT DOES: The jump table's entry for ex_rcroff: goes to it.
+; HOW: A JMP to ex_rcroff, no frame of its own: the caller's JSR frame is the one ex_rcroff returns through.
+; WAITS: as ex_rcroff.
+; Entry, exit: as ex_rcroff.
+vec_ex_rcroff:
+    jmp ex_rcroff
+
+; @card 00:E084 vec_ex_irqon
+; WHAT IT DOES: The jump table's entry for ex_irqon: goes to it.
+; HOW: A JMP to ex_irqon, no frame of its own: the caller's JSR frame is the one ex_irqon returns through.
+; WAITS: as ex_irqon.
+; Entry, exit: as ex_irqon.
+vec_ex_irqon:
+    jmp ex_irqon
+
+; @card 00:E087 vec_ex_irqoff
+; WHAT IT DOES: The jump table's entry for ex_irqoff: goes to it.
+; HOW: A JMP to ex_irqoff, no frame of its own: the caller's JSR frame is the one ex_irqoff returns through.
+; WAITS: as ex_irqoff.
+; Entry, exit: as ex_irqoff.
+vec_ex_irqoff:
+    jmp ex_irqoff
+
+; @card 00:E08A vec_ex_bgon
+; WHAT IT DOES: The jump table's entry for ex_bgon: goes to it.
+; HOW: A JMP to ex_bgon, no frame of its own: the caller's JSR frame is the one ex_bgon returns through.
+; WAITS: as ex_bgon.
+; Entry, exit: as ex_bgon.
+vec_ex_bgon:
+    jmp ex_bgon
+
+; @card 00:E08D vec_ex_bgoff
+; WHAT IT DOES: The jump table's entry for ex_bgoff: goes to it.
+; HOW: A JMP to ex_bgoff, no frame of its own: the caller's JSR frame is the one ex_bgoff returns through.
+; WAITS: as ex_bgoff.
+; Entry, exit: as ex_bgoff.
+vec_ex_bgoff:
+    jmp ex_bgoff
+
+; @card 00:E090 vec_ex_spron
+; WHAT IT DOES: The jump table's entry for ex_spron: goes to it.
+; HOW: A JMP to ex_spron, no frame of its own: the caller's JSR frame is the one ex_spron returns through.
+; WAITS: as ex_spron.
+; Entry, exit: as ex_spron.
+vec_ex_spron:
+    jmp ex_spron
+
+; @card 00:E093 vec_ex_sproff
+; WHAT IT DOES: The jump table's entry for ex_sproff: goes to it.
+; HOW: A JMP to ex_sproff, no frame of its own: the caller's JSR frame is the one ex_sproff returns through.
+; WAITS: as ex_sproff.
+; Entry, exit: as ex_sproff.
+vec_ex_sproff:
+    jmp ex_sproff
+
+; @card 00:E096 vec_ex_dspon
+; WHAT IT DOES: The jump table's entry for ex_dspon: goes to it.
+; HOW: A JMP to ex_dspon, no frame of its own: the caller's JSR frame is the one ex_dspon returns through.
+; WAITS: as ex_dspon.
+; Entry, exit: as ex_dspon.
+vec_ex_dspon:
+    jmp ex_dspon
+
+; @card 00:E099 vec_ex_dspoff
+; WHAT IT DOES: The jump table's entry for ex_dspoff: goes to it.
+; HOW: A JMP to ex_dspoff, no frame of its own: the caller's JSR frame is the one ex_dspoff returns through.
+; WAITS: as ex_dspoff.
+; Entry, exit: as ex_dspoff.
+vec_ex_dspoff:
+    jmp ex_dspoff
+
+; @card 00:E09C vec_ex_dmamod
+; WHAT IT DOES: The jump table's entry for ex_dmamod: goes to it.
+; HOW: A JMP to ex_dmamod, no frame of its own: the caller's JSR frame is the one ex_dmamod returns through.
+; WAITS: as ex_dmamod.
+; Entry, exit: as ex_dmamod.
+vec_ex_dmamod:
+    jmp ex_dmamod
+
+; @card 00:E09F vec_ex_sprdma
+; WHAT IT DOES: The jump table's entry for ex_sprdma: goes to it.
+; HOW: A JMP to ex_sprdma, no frame of its own: the caller's JSR frame is the one ex_sprdma returns through.
+; WAITS: as ex_sprdma.
+; Entry, exit: as ex_sprdma.
+vec_ex_sprdma:
+    jmp ex_sprdma
+
+; @card 00:E0A5 vec_ex_sprput
+; WHAT IT DOES: The jump table's entry for ex_sprput: goes to it.
+; HOW: A JMP to ex_sprput, no frame of its own: the caller's JSR frame is the one ex_sprput returns through.
+; WAITS: as ex_sprput.
+; Entry, exit: as ex_sprput.
+vec_ex_sprput:
+    jmp ex_sprput
+
+; @card 00:E0A8 vec_ex_setrcr
+; WHAT IT DOES: The jump table's entry for ex_setrcr: goes to it.
+; HOW: A JMP to ex_setrcr, no frame of its own: the caller's JSR frame is the one ex_setrcr returns through.
+; WAITS: as ex_setrcr.
+; Entry, exit: as ex_setrcr.
+vec_ex_setrcr:
+    jmp ex_setrcr
+
+; @card 00:E0AB vec_ex_setred
+; WHAT IT DOES: The jump table's entry for ex_setred: goes to it.
+; HOW: A JMP to ex_setred, no frame of its own: the caller's JSR frame is the one ex_setred returns through.
+; WAITS: as ex_setred.
+; Entry, exit: as ex_setred.
+vec_ex_setred:
+    jmp ex_setred
+
+; @card 00:E0AE vec_ex_setwrt
+; WHAT IT DOES: The jump table's entry for ex_setwrt: goes to it.
+; HOW: A JMP to ex_setwrt, no frame of its own: the caller's JSR frame is the one ex_setwrt returns through.
+; WAITS: as ex_setwrt.
+; Entry, exit: as ex_setwrt.
+vec_ex_setwrt:
+    jmp ex_setwrt
+
+; @card 00:E0B1 vec_ex_setdma
+; WHAT IT DOES: The jump table's entry for ex_setdma: goes to it.
+; HOW: A JMP to ex_setdma, no frame of its own: the caller's JSR frame is the one ex_setdma returns through.
+; WAITS: as ex_setdma.
+; Entry, exit: as ex_setdma.
+vec_ex_setdma:
+    jmp ex_setdma
+
+; @card 00:E0B4 vec_ex_binbcd
+; WHAT IT DOES: The jump table's entry for ex_binbcd: goes to it.
+; HOW: A JMP to ex_binbcd, no frame of its own: the caller's JSR frame is the one ex_binbcd returns through.
+; WAITS: as ex_binbcd.
+; Entry, exit: as ex_binbcd.
+vec_ex_binbcd:
+    jmp ex_binbcd
+
+; @card 00:E0B7 vec_ex_bcdbin
+; WHAT IT DOES: The jump table's entry for ex_bcdbin: goes to it.
+; HOW: A JMP to ex_bcdbin, no frame of its own: the caller's JSR frame is the one ex_bcdbin returns through.
+; WAITS: as ex_bcdbin.
+; Entry, exit: as ex_bcdbin.
+vec_ex_bcdbin:
+    jmp ex_bcdbin
+
+; @card 00:E0BA vec_ex_rnd
+; WHAT IT DOES: The jump table's entry for ex_rnd: goes to it.
+; HOW: A JMP to ex_rnd, no frame of its own: the caller's JSR frame is the one ex_rnd returns through.
+; WAITS: as ex_rnd.
+; Entry, exit: as ex_rnd.
+vec_ex_rnd:
+    jmp ex_rnd
+
+; @card 00:E0D8 vec_psg_bios
+; WHAT IT DOES: The jump table's entry for psg_bios: goes to it.
+; HOW: A JMP to psg_bios, no frame of its own: the caller's JSR frame is the one psg_bios returns through.
+; WAITS: as psg_bios.
+; Entry, exit: as psg_bios.
+vec_psg_bios:
+    jmp psg_bios
+
+; @card 00:E0E1 vec_run_bank2_tasks
+; WHAT IT DOES: The jump table's entry for run_bank2_tasks: goes to it.
+; HOW: A JMP to run_bank2_tasks, no frame of its own: the caller's JSR frame is the one run_bank2_tasks returns through.
+; WAITS: as run_bank2_tasks.
+; Entry, exit: as run_bank2_tasks.
+vec_run_bank2_tasks:
+    jmp run_bank2_tasks
+
+; @card 00:E0E4 vec_ex_colorcmd
+; WHAT IT DOES: The jump table's entry for ex_colorcmd: goes to it.
+; HOW: A JMP to ex_colorcmd, no frame of its own: the caller's JSR frame is the one ex_colorcmd returns through.
+; WAITS: as ex_colorcmd.
+; Entry, exit: as ex_colorcmd.
+vec_ex_colorcmd:
+    jmp ex_colorcmd
+
+; @card 00:E0E7 vec_ad_trans_begin
+; WHAT IT DOES: The jump table's entry for ad_trans_begin: goes to it.
+; HOW: A JMP to ad_trans_begin, no frame of its own: the caller's JSR frame is the one ad_trans_begin returns through.
+; WAITS: as ad_trans_begin.
+; Entry, exit: as ad_trans_begin.
+vec_ad_trans_begin:
+    jmp ad_trans_begin
+
+; @card 00:E0EA vec_ad_trans_step
+; WHAT IT DOES: The jump table's entry for ad_trans_step: goes to it.
+; HOW: A JMP to ad_trans_step, no frame of its own: the caller's JSR frame is the one ad_trans_step returns through.
+; WAITS: as ad_trans_step.
+; Entry, exit: as ad_trans_step.
+vec_ad_trans_step:
+    jmp ad_trans_step

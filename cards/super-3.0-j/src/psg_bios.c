@@ -16,7 +16,7 @@ enum {
     CONTROL_RESET = 0x40, WAVE_BYTES = 0x20, MAIN_BALANCE_FULL = 0xFF, LFO_FREQ = 0x01, STATUS_IDLE_BOTH = 0xC0,
     STATUS_MAIN_IDLE = 0x80, STATUS_SUB_IDLE = 0x40, STATUS_TICKS = 0x0F, SONG_NONE = 0x80, TEMPO_FIRST = 0x23,
     STOP_ALL = 0x80, CHANNEL_PLAYING = 1, CHANNEL_PAUSED = 0xFF, WAVE_WRITTEN = 0x80, FADE_STEP_BITS = 0x7F, DIVIDER_BITS = 0x07,
-    STUB_BYTES = 8, SETTINGS_BYTES = 0x1E, MAIN_BYTES = 0x19D, SUB_BYTES = 0x18B
+    STUB_BYTES = 8, PSG_FUNCTIONS = 21, SETTINGS_BYTES = 0x1E, MAIN_BYTES = 0x19D, SUB_BYTES = 0x18B
 };
 
 /*
@@ -832,4 +832,112 @@ CardExit psg_dcnt(uint8_t divider)
 void abi_psg_dcnt(void)
 {
     card_exit_apply(psg_dcnt(cpu.a));
+}
+
+/* The JMP (PsgBiosEntries,X): the function the word names, with A as the entry loaded it. */
+static CardExit psg_bios_jump(uint16_t target, uint8_t a)
+{
+    switch (target) {
+    case 0xC000:
+        return psg_on();
+    case 0xC019:
+        return psg_off();
+    case 0xC043:
+        return psg_init(a);
+    case 0xC0DB:
+        return psg_bank();
+    case 0xC0E6:
+        return psg_track();
+    case 0xC0F1:
+        return psg_wave();
+    case 0xC0FC:
+        return psg_env();
+    case 0xC107:
+        return psg_fm();
+    case 0xC112:
+        return psg_pe();
+    case 0xC11D:
+        return psg_pc();
+    case 0xC128:
+        return psg_tempo(a);
+    case 0xC142:
+        return psg_play(a);
+    case 0xC151:
+        return psg_mstat();
+    case 0xC16C:
+        return psg_sstat();
+    case 0xC185:
+        return psg_mstop(a);
+    case 0xC1CA:
+        return psg_sstop(a);
+    case 0xC221:
+        return psg_astop();
+    case 0xC24A:
+        return psg_mvoff(a);
+    case 0xC27C:
+        return psg_cont(a);
+    case 0xC2CD:
+        return psg_fdout(a);
+    default: /* $C2E9: the table's 21st word, the last the bound lets through */
+        return psg_dcnt(a);
+    }
+}
+
+/*
+ * @card 00:FE0C psg_bios
+ * WHAT IT DOES: The PSG BIOS's one entry: runs the function _DH names (0 psg_on to 20 psg_dcnt) with A the caller's _AL; a
+ * number of 21 or more runs nothing.
+ * HOW: X and Y pushed, MPR6 kept on the stack and set to bank 2; below 21 the number doubled indexes PsgBiosEntries, through a
+ * JMP (table,X) that is called with a JSR; the function's A carried through Y while MPR6 is pulled back; Y and X pulled.
+ * WAITS: no.
+ * Entry: _DH the function, _AL its A; X, Y (kept). Exit: A as the function left it, or _AL when it did not set it; for a number
+ * of 21 or more A the number. X and Y the caller's, N and Z from X. C and V as the function left them: C 0 when it did not set
+ * it, 1 for a number of 21 or more; V the caller's when not set.
+ */
+CardExit psg_bios(uint8_t x, uint8_t y)
+{
+    CardExit e = { 0 };
+    CardExit step = { 0 };
+    uint16_t table = COL(CPSGENTRIES->list);
+    uint8_t value;
+    uint8_t a;
+    bool carry = true;
+
+    push8(x);
+    push8(y);
+    value = tma(MPR6);
+    push8(value);
+    tam(MPR6, 2);
+    a = RD8(CZP->args[7]);
+    if (a < PSG_FUNCTIONS) {
+        uint8_t index = (uint8_t)(a << 1);
+        uint8_t low;
+        uint8_t high;
+
+        a = RD8(CZP->args[0]);
+        jsr_push(0xFE22);
+        low = RD8_IDX(table, index);
+        high = RD8_IDX((uint16_t)(table + 1), index);
+        step = psg_bios_jump((uint16_t)(low | (high << 8)), a);
+        jsr_pop();
+        if (step.set_a) {
+            a = step.a;
+        }
+        carry = step.set_c && step.c;
+    }
+    value = pull8();
+    tam(MPR6, value);
+    y = pull8();
+    x = pull8();
+    e = with_c(with_y(with_x(exit_a(a), x), y), carry);
+    e.nz = x;
+    if (step.set_v) {
+        e = with_v(e, step.v);
+    }
+    return e;
+}
+
+void abi_psg_bios(void)
+{
+    card_exit_apply(psg_bios(cpu.x, cpu.y));
 }

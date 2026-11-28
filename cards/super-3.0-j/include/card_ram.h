@@ -331,5 +331,6 @@
 #define PsgSubStackHi 0xD251 /* the sub track's call stack of each channel: high byte */
 #define PsgNoteFreqs 0xD71A /* bank 2's note frequencies: 85 words, low byte first, a semitone each from $D5D down to $1B */
 #define PsgTempos 0xD7C4 /* bank 2's timer reloads for the tempo numbers $23 to $FF; read as PsgTempos-$23 plus the number */
+#define PsgBiosEntries 0xFE2D /* the entry at $FE0C: a word for each of the PSG BIOS's 21 functions, numbered by _DH */
 
 #endif
