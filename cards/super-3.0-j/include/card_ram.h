@@ -331,5 +331,37 @@
 #define PsgSubStackHi 0xD251 /* the sub track's call stack of each channel: high byte */
 #define PsgNoteFreqs 0xD71A /* bank 2's note frequencies: 85 words, low byte first, a semitone each from $D5D down to $1B */
 #define PsgTempos 0xD7C4 /* bank 2's timer reloads for the tempo numbers $23 to $FF; read as PsgTempos-$23 plus the number */
+#define CardPlayerPlaying 0x2002 /* the CD player's: bit 0 set while a play is on */
+#define CardPlayerPaused 0x2003 /* the player's: bit 0 set while paused */
+#define CardPlayerTimeMode 0x2009 /* the player's time display, 0 to 3: bit 0 clear measures the track, set the disc or the program */
+#define CardPlayerProgramMode 0x200B /* the player's: not 0 while the program list is in use */
+#define CardPlayerProgramShown 0x200D /* the player's: bit 0 set while a flag of the program display is on */
+#define CardPlayerTrack 0x2011 /* the player's current track in packed decimal */
+#define CardPlayerProgramAt 0x2012 /* the player's place in the program list */
+#define CardPlayerProgramLast 0x2014 /* the last used place in the program list */
+#define CardPlayerSeconds 0x201B /* seconds counted up by the player's timer handler */
+#define CardPlayerSubqIndex 0x204C /* cd_subq's answer to the player: the index */
+#define CardPlayerSubqTrackTime 0x204D /* cd_subq's answer: the time within the track, minutes seconds frames */
+#define CardPlayerSubqDiscTime 0x2050 /* cd_subq's answer: the time on the disc, minutes seconds frames */
+#define CardPlayerTimeResult 0x2043 /* a time the player works on: minutes seconds frames, the amount taken away and where the difference is left */
+#define CardPlayerTimeFrom 0x2046 /* the time player_msf_subtract takes from */
+#define CardPlayerNextStart 0x2053 /* where the track after the current one starts */
+#define CardPlayerTrackStart 0x2056 /* where the current track starts */
+#define CardPlayerDigits 0x205C /* the track number typed on the digit buttons */
+#define CardPlayerTimeSum 0x2062 /* the sum of times: minutes seconds frames */
+#define CardPlayerRepeatFrom 0x2065 /* the first track of the repeated span */
+#define CardPlayerRepeatTo 0x2066 /* the last track of the repeated span */
+#define CardPlayerTimeSaved 0x206D /* the sum kept while another is made */
+#define CardPlayerTocFromAt 0x2075 /* the offset player_toc_entry reads at */
+#define CardPlayerTocToAt 0x2076 /* the offset player_toc_entry writes at */
+#define CardPlayerTocPointer 0x2077 /* where player_toc_entry reads: low then high */
+#define CardPlayerTocPointerHi 0x2078 /* where player_toc_entry reads: high byte */
+#define CardPlayerTocTarget 0x2079 /* where player_toc_entry writes: low then high */
+#define CardPlayerTocTargetHi 0x207A /* where player_toc_entry writes: high byte */
+#define CardPlayerProgram 0x3DBC /* the player's program list: a track number each, $FF where none */
+#define CardPlayerToc 0x3E20 /* where each track starts, four bytes a track, and the disc's end after the last */
+#define CardVecCdDinfo 0xE021 /* the jump table's entry for cd_dinfo */
+#define CardVecExBcdbin 0xE0B7 /* the jump table's entry for ex_bcdbin */
+#define CardPlayerProgramCount 0x2013 /* how many tracks are in the program list */
 
 #endif

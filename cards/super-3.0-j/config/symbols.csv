@@ -328,3 +328,35 @@ D24B,abs,PsgSubStackLo,"the sub track's call stack of each channel: low byte (Ca
 D251,abs,PsgSubStackHi,"the sub track's call stack of each channel: high byte"
 D71A,abs,PsgNoteFreqs,"bank 2's note frequencies: 85 words, low byte first, a semitone each from $D5D down to $1B"
 D7C4,abs,PsgTempos,"bank 2's timer reloads for the tempo numbers $23 to $FF; read as PsgTempos-$23 plus the number"
+02,zp,CardPlayerPlaying,the CD player's: bit 0 set while a play is on
+03,zp,CardPlayerPaused,the player's: bit 0 set while paused
+09,zp,CardPlayerTimeMode,"the player's time display, 0 to 3: bit 0 clear measures the track, set the disc or the program"
+0B,zp,CardPlayerProgramMode,the player's: not 0 while the program list is in use
+0D,zp,CardPlayerProgramShown,the player's: bit 0 set while a flag of the program display is on
+11,zp,CardPlayerTrack,the player's current track in packed decimal
+12,zp,CardPlayerProgramAt,the player's place in the program list
+14,zp,CardPlayerProgramLast,the last used place in the program list
+1B,zp,CardPlayerSeconds,seconds counted up by the player's timer handler
+4C,zp,CardPlayerSubqIndex,cd_subq's answer to the player: the index
+4D,zp,CardPlayerSubqTrackTime,"cd_subq's answer: the time within the track, minutes seconds frames"
+50,zp,CardPlayerSubqDiscTime,"cd_subq's answer: the time on the disc, minutes seconds frames"
+43,zp,CardPlayerTimeResult,"a time the player works on: minutes seconds frames, the amount taken away and where the difference is left"
+46,zp,CardPlayerTimeFrom,the time player_msf_subtract takes from
+53,zp,CardPlayerNextStart,where the track after the current one starts
+56,zp,CardPlayerTrackStart,where the current track starts
+5C,zp,CardPlayerDigits,the track number typed on the digit buttons
+62,zp,CardPlayerTimeSum,the sum of times: minutes seconds frames
+65,zp,CardPlayerRepeatFrom,the first track of the repeated span
+66,zp,CardPlayerRepeatTo,the last track of the repeated span
+6D,zp,CardPlayerTimeSaved,the sum kept while another is made
+75,zp,CardPlayerTocFromAt,the offset player_toc_entry reads at
+76,zp,CardPlayerTocToAt,the offset player_toc_entry writes at
+77,zp,CardPlayerTocPointer,where player_toc_entry reads: low then high
+78,zp,CardPlayerTocPointerHi,where player_toc_entry reads: high byte
+79,zp,CardPlayerTocTarget,where player_toc_entry writes: low then high
+7A,zp,CardPlayerTocTargetHi,where player_toc_entry writes: high byte
+3DBC,abs,CardPlayerProgram,"the player's program list: a track number each, $FF where none"
+3E20,abs,CardPlayerToc,"where each track starts, four bytes a track, and the disc's end after the last"
+E021,abs,CardVecCdDinfo,the jump table's entry for cd_dinfo
+E0B7,abs,CardVecExBcdbin,the jump table's entry for ex_bcdbin
+13,zp,CardPlayerProgramCount,how many tracks are in the program list
