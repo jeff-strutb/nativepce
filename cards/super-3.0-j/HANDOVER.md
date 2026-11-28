@@ -23,6 +23,14 @@ writer's C.
   failed read it jumps to the reset), bank 3's entry $FE57-$FE6F (the same shape as psg_bios, but it restores no X or Y
   and A ends as the MPR6 bank pulled), and the jump table's $E000, $E00F and $E0DB.
 
+## The rule for C, relayed by the merger after the work above
+
+"No instruction-step code. Write typed C: parameters and return values, named fields, ordinary ifs and loops, with
+registers and flags only in the abi_ wrapper where a caller uses them." Bank 3's math in `math.c` (MathRegs and flag
+bytes passed through the bodies) was written before it and does not meet it; nor, likely, do other filed bodies that
+follow registers and flags. None of that has been rewritten or surveyed. Check the rule against
+docs/rondo/PLAN.md and PROCEDURE.md on origin/main before writing more C.
+
 ## How it is filed
 
 - `syscard/tools/draft.py` drafts assembly from the image with names and puts the same headers into the C. Write the C
@@ -30,8 +38,6 @@ writer's C.
 - A ROM table the code reads gets a symbols.csv row and a one-member record, read in C with RD8_IDX(COL(...)). Where the
   code indexes from below the table, the operand is written `Table-1,x`.
 - A JMP (table,X): the C reads the word, low then high, and dispatches on its value (`psg_bios`).
-- A routine whose callers see registers and flags it computes from the ones it was entered with takes and gives MathRegs
-  (`math.c`); one that only sets some of them gives a CardExit.
 - An entry that falls into the next routine is filed as two, and the first's C returns the second's without a frame.
 - Code that jumps back into a loop: the handler's body returns how it ended, and the loop is one C function.
 - BIT #imm sets N and V from the operand on the HuC6280 (MAME h6280: $89 uses the same bit()).
