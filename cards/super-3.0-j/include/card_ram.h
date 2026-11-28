@@ -504,5 +504,14 @@
 #define CardMgrActTable 0xD8B6 /* by screen, the routine that reads its buttons */
 #define CardMgrMenuTable 0xD8D2 /* by menu line, the routine it runs */
 #define CardMgrResultTexts 0xD95A /* the text a format's result shows */
+#define CardPlayerIntroSeconds 0x2018 /* how far into a track the intro scan plays: packed decimal seconds */
+#define CardPlayerSeekSeconds 0x2019 /* the seconds one step of rewind or fast forward moves */
+#define CardPlayerTimeModeOff 0x201F /* bit 0 set while the time mode's lamp is out */
+#define CardPlayerDriveFlags 0x203B /* bit 0 set when the disc is gone or changed, bit 1 when the drive is to be reset */
+#define CardPlayerSubqStatus 0x2049 /* cd_subq's answer: its first byte */
+#define CardPlayerSubqTrack 0x204B /* cd_subq's answer: the track */
+#define CardPlayerSpanFrom 0x2067 /* where the span being repeated starts on the disc: minutes, seconds, frames */
+#define CardPlayerSpanTo 0x206A /* where the span being repeated ends on the disc: minutes, seconds, frames */
+#define CardPlayerShuffleDrawing 0x200F /* bit 0 set while a shuffle's next track is being drawn */
 
 #endif

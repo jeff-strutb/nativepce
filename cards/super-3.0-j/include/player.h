@@ -140,6 +140,9 @@ static inline Held held_after(Held held, CardExit e)
 /* SMBn: one read and one write of a zero page byte. */
 #define SMB(field, bit) RMW8(field, old_, old_ | (1u << (bit)))
 
+/* RMBn: one read and one write of a zero page byte. */
+#define RMB(field, bit) RMW8(field, old_, old_ & ~(1u << (bit)))
+
 /* A byte of zero page by its offset, as zp,X reaches it: the offset wraps in the page. */
 static inline uint16_t zp_at(uint8_t offset)
 {
@@ -181,6 +184,12 @@ static inline void row_to_address(uint16_t low_at, uint16_t high_at, uint8_t row
 static inline uint8_t bcd_to_binary(uint8_t bcd, uint8_t x)
 {
     return ex_bcdbin(bcd, x).value;
+}
+
+/* ex_binbcd as the player calls it: the packed decimal value, or the byte given. */
+static inline uint8_t binary_to_bcd(uint8_t value, uint8_t x)
+{
+    return ex_binbcd(value, x).value;
 }
 
 /* The CPU's registers, for the abi_ wrappers only. */
@@ -230,6 +239,29 @@ Held player_program_reload(Held held);
 Held player_program_clear_list(Held held);
 Held player_read_toc(Held held);
 void player_clear_seconds(void);
+
+/* player_drive.c */
+Held player_start_play(Held held);
+Held player_resume_play(Held held);
+Held player_seek_track(Held held);
+Held player_drive_result(Held held);
+Held player_seek_span_from(Held held);
+Held player_read_subq(Held held);
+
+/* player_show.c */
+Held player_clear_playing(void);
+Held player_set_paused(void);
+Held player_clear_modes(void);
+Held player_show_time_mode(void);
+Held player_hide_time_mode(void);
+Held player_show_program_place(void);
+Held player_show_index_label(void);
+Held player_update_time(Held held);
+Held player_follow_track(Held held);
+Held player_show_time(Held held);
+Held player_show_no_time(Held held);
+Held player_show_track_marks(Held held);
+Held player_mark_current_track(Held held);
 
 /* player_screen.c */
 WidgetLoaded player_widget_load(uint8_t widget);

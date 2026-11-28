@@ -501,3 +501,12 @@ D870,abs,CardMgrCursorPlaces,"by cursor kind, a word pointing at its places: an 
 D8B6,abs,CardMgrActTable,"by screen, the routine that reads its buttons"
 D8D2,abs,CardMgrMenuTable,"by menu line, the routine it runs"
 D95A,abs,CardMgrResultTexts,the text a format's result shows
+18,zp,CardPlayerIntroSeconds,how far into a track the intro scan plays: packed decimal seconds
+19,zp,CardPlayerSeekSeconds,the seconds one step of rewind or fast forward moves
+1F,zp,CardPlayerTimeModeOff,bit 0 set while the time mode's lamp is out
+3B,zp,CardPlayerDriveFlags,"bit 0 set when the disc is gone or changed, bit 1 when the drive is to be reset"
+49,zp,CardPlayerSubqStatus,cd_subq's answer: its first byte, the drive's state
+4B,zp,CardPlayerSubqTrack,cd_subq's answer: the track
+67,zp,CardPlayerSpanFrom,"where the span being repeated starts on the disc: minutes, seconds, frames"
+6A,zp,CardPlayerSpanTo,"where the span being repeated ends on the disc: minutes, seconds, frames"
+0F,zp,CardPlayerShuffleDrawing,bit 0 set while a shuffle's next track is being drawn
