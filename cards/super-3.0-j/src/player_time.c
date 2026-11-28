@@ -10,8 +10,30 @@
 enum {
     LAST_FRAME_AND_ONE = 0x75, SECONDS_AND_ONE = 0x60, FRAMES_CARRY_FIX = 0x25, SECONDS_CARRY_FIX = 0x40,
     NO_TRACK = 0xFF, TOC_ENTRY_BYTES = 4, TOC_FIRST_PAGE_ENTRIES = 0x31, TOC_SECOND_PAGE_OFFSET = 0xC4,
-    DISC_INFO_TRACK_START = 2, PROGRAM_BYTES = 100, TIME_BYTES = 3
+    DISC_INFO_TRACK_START = 2, PROGRAM_BYTES = 100, TIME_BYTES = 3, ZERO_PAGE_HIGH = 0x20,
+    MINUTES = 0, SECONDS = 1, FRAMES = 2
 };
+
+/* Where player_toc_entry is to put a track's start: a zero page field, its low byte stored first. */
+static void aim_toc_target(uint16_t field)
+{
+    WR8(CZP->toc_target.lo, (uint8_t)field);
+    WR8(CZP->toc_target.hi, ZERO_PAGE_HIGH);
+}
+
+static void clear_time_result(void)
+{
+    WR8(CZP->time_result[0], 0);
+    WR8(CZP->time_result[1], 0);
+    WR8(CZP->time_result[2], 0);
+}
+
+static void clear_time_sum(void)
+{
+    WR8(CZP->time_sum[0], 0);
+    WR8(CZP->time_sum[1], 0);
+    WR8(CZP->time_sum[2], 0);
+}
 
 /*
  * @card 04:4226 player_track_start_times
@@ -22,38 +44,35 @@ enum {
  * Entry: the track at CardPlayerTrack. Exit: out of range: A the track, C 1, N and Z from its compare.
  * Else as player_toc_entry's second call leaves them.
  */
-Regs player_track_start_times(Regs r)
+Held player_track_start_times(Held held)
 {
-    lda(&r, RD8(CZP->track));
+    uint8_t track;
+    bool on_disc;
+
+    held.a = RD8(CZP->track);
     jsr_push(0x422B);
-    r = player_check_track(r);
+    on_disc = player_check_track(held.a);
     jsr_pop();
-    if (r.c) {
-        return r;
+    if (!on_disc) {
+        return held;
     }
-    pha(&r);
-    ldx(&r, (uint8_t)ADDR_OF(CZP->track_start));
-    WR8(CZP->toc_target.lo, r.x);
-    ldx(&r, 0x20);
-    WR8(CZP->toc_target.hi, r.x);
+    push8(held.a);
+    aim_toc_target(ADDR_OF(CZP->track_start));
     jsr_push(0x4239);
-    r = player_toc_entry(r);
+    held = player_toc_entry(held.a, ZERO_PAGE_HIGH);
     jsr_pop();
-    pla(&r);
+    track = pull8();
     jsr_push(0x423D);
-    r = player_bcd_increment(r);
+    track = player_bcd_increment(track);
     jsr_pop();
-    ldx(&r, (uint8_t)ADDR_OF(CZP->next_start));
-    WR8(CZP->toc_target.lo, r.x);
-    ldx(&r, 0x20);
-    WR8(CZP->toc_target.hi, r.x);
+    aim_toc_target(ADDR_OF(CZP->next_start));
     jsr_push(0x4248);
-    r = player_toc_entry(r);
+    held = player_toc_entry(track, ZERO_PAGE_HIGH);
     jsr_pop();
-    return r;
+    return held;
 }
 
-PLAYER_ABI(player_track_start_times)
+HELD_ABI(player_track_start_times)
 
 /*
  * @card 04:4249 player_toc_entry
@@ -65,50 +84,54 @@ PLAYER_ABI(player_track_start_times)
  * Entry: A the track (packed decimal), the destination at CardPlayerTocTarget. Exit: A the third byte,
  * Y 2 and N and Z from it, X kept, C from the second shift, V from the arithmetic on the way.
  */
-Regs player_toc_entry(Regs r)
+Held player_toc_entry(uint8_t track, uint8_t x)
 {
-    ldx(&r, (uint8_t)ADDR_OF(CPLAYER->toc));
-    WR8(CZP->toc_pointer.lo, r.x);
-    ldx(&r, (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8));
-    WR8(CZP->toc_pointer.hi, r.x);
+    uint8_t index;
+    uint8_t offset;
+    uint8_t at;
+    uint8_t byte;
+    Held held;
+
+    WR8(CZP->toc_pointer.lo, (uint8_t)ADDR_OF(CPLAYER->toc));
+    WR8(CZP->toc_pointer.hi, (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8));
     jsr_push(0x4254);
-    bcd_to_binary(&r);
+    index = (uint8_t)(bcd_to_binary(track, x) - 1);
     jsr_pop();
-    lda(&r, (uint8_t)(r.a - 1));
-    compare(&r, r.a, TOC_FIRST_PAGE_ENTRIES);
-    if (r.c) {
-        r.c = true;
-        sbc(&r, TOC_FIRST_PAGE_ENTRIES);
-        pha(&r);
-        r.c = false;
-        lda(&r, RD8(CZP->toc_pointer.lo));
-        adc(&r, TOC_SECOND_PAGE_OFFSET);
-        WR8(CZP->toc_pointer.lo, r.a);
-        lda(&r, RD8(CZP->toc_pointer.hi));
-        adc(&r, 0);
-        WR8(CZP->toc_pointer.hi, r.a);
-        pla(&r);
+    if (index >= TOC_FIRST_PAGE_ENTRIES) {
+        Sum low;
+        Sum high;
+
+        push8((uint8_t)(index - TOC_FIRST_PAGE_ENTRIES));
+        low = add8(RD8(CZP->toc_pointer.lo), TOC_SECOND_PAGE_OFFSET, false);
+        WR8(CZP->toc_pointer.lo, low.value);
+        high = add8(RD8(CZP->toc_pointer.hi), 0, low.carry);
+        WR8(CZP->toc_pointer.hi, high.value);
+        index = pull8();
     }
-    asl_a(&r);
-    asl_a(&r);
-    WR8(CZP->toc_from_at, r.a);
-    ldy(&r, r.a);
+    offset = (uint8_t)(index * TOC_ENTRY_BYTES);
+    WR8(CZP->toc_from_at, offset);
     WR8(CZP->toc_to_at, 0);
     for (unsigned i = 0; i < TIME_BYTES - 1; i++) {
-        lda(&r, RD8_PTR_Y(CZP->toc_pointer.lo, r.y));
+        byte = RD8_PTR_Y(CZP->toc_pointer.lo, offset);
         (void)INC8(CZP->toc_from_at);
-        ldy(&r, RD8(CZP->toc_to_at));
-        WR8_PTR_Y(CZP->toc_target.lo, r.y, r.a);
+        at = RD8(CZP->toc_to_at);
+        WR8_PTR_Y(CZP->toc_target.lo, at, byte);
         (void)INC8(CZP->toc_to_at);
-        ldy(&r, RD8(CZP->toc_from_at));
+        offset = RD8(CZP->toc_from_at);
     }
-    lda(&r, RD8_PTR_Y(CZP->toc_pointer.lo, r.y));
-    ldy(&r, RD8(CZP->toc_to_at));
-    WR8_PTR_Y(CZP->toc_target.lo, r.y, r.a);
-    return r;
+    byte = RD8_PTR_Y(CZP->toc_pointer.lo, offset);
+    at = RD8(CZP->toc_to_at);
+    WR8_PTR_Y(CZP->toc_target.lo, at, byte);
+    held.a = byte;
+    held.x = x;
+    held.y = at;
+    return held;
 }
 
-PLAYER_ABI(player_toc_entry)
+void abi_player_toc_entry(void)
+{
+    abi_leave(player_toc_entry(cpu.a, cpu.x));
+}
 
 /*
  * @card 04:41BC player_take_digit_track
@@ -117,21 +140,27 @@ PLAYER_ABI(player_toc_entry)
  * WAITS: no.
  * Entry: nothing. Exit: A the typed number; C 0 taken, C 1 not; N and Z from the check's compare.
  */
-Regs player_take_digit_track(Regs r)
+DigitTrack player_take_digit_track(void)
 {
-    lda(&r, RD8(CZP->digits));
+    DigitTrack typed;
+
+    typed.digits = RD8(CZP->digits);
     jsr_push(0x41C0);
-    r = player_check_track(r);
+    typed.taken = player_check_track(typed.digits);
     jsr_pop();
-    if (r.c) {
-        return r;
+    if (typed.taken) {
+        WR8(CZP->track, typed.digits);
     }
-    WR8(CZP->track, r.a);
-    r.c = false;
-    return r;
+    return typed;
 }
 
-PLAYER_ABI(player_take_digit_track)
+void abi_player_take_digit_track(void)
+{
+    DigitTrack typed = player_take_digit_track();
+
+    cpu.a = typed.digits;
+    abi_flag(P_C, !typed.taken);
+}
 
 /*
  * @card 04:41C6 player_check_track
@@ -140,21 +169,18 @@ PLAYER_ABI(player_take_digit_track)
  * WAITS: no.
  * Entry: A. Exit: C 0 in range, C 1 not; N and Z from the last compare. A, X, Y, V kept.
  */
-Regs player_check_track(Regs r)
+bool player_check_track(uint8_t track)
 {
-    compare(&r, r.a, rd8(CardDiscFirstTrack));
-    if (r.c) {
-        compare(&r, r.a, rd8(CardDiscFirstTrack + 1));
-        if (r.z || !r.c) {
-            r.c = false;
-            return r;
-        }
+    if (track < rd8(CardDiscFirstTrack)) {
+        return false;
     }
-    r.c = true;
-    return r;
+    return track <= rd8(CardDiscFirstTrack + 1);
 }
 
-PLAYER_ABI(player_check_track)
+void abi_player_check_track(void)
+{
+    abi_flag(P_C, !player_check_track(cpu.a));
+}
 
 /*
  * @card 04:41D6 player_check_repeat_span
@@ -163,21 +189,18 @@ PLAYER_ABI(player_check_track)
  * WAITS: no.
  * Entry: A. Exit: C 0 inside, C 1 outside; N and Z from the last compare. A, X, Y, V kept.
  */
-Regs player_check_repeat_span(Regs r)
+bool player_check_repeat_span(uint8_t track)
 {
-    compare(&r, r.a, RD8(CZP->repeat_from));
-    if (r.c) {
-        compare(&r, r.a, RD8(CZP->repeat_to));
-        if (r.z || !r.c) {
-            r.c = false;
-            return r;
-        }
+    if (track < RD8(CZP->repeat_from)) {
+        return false;
     }
-    r.c = true;
-    return r;
+    return track <= RD8(CZP->repeat_to);
 }
 
-PLAYER_ABI(player_check_repeat_span)
+void abi_player_check_repeat_span(void)
+{
+    abi_flag(P_C, !player_check_repeat_span(cpu.a));
+}
 
 /*
  * @card 04:4590 player_program_next
@@ -188,36 +211,28 @@ PLAYER_ABI(player_check_repeat_span)
  * Entry: CardPlayerProgramAt. Exit: A the track, Y the place; C 1 when it went back to the start, else 0; N and
  * Z from the load, or from the compare with $FF when the place went up. X, V kept.
  */
-Regs player_program_next(Regs r)
+Held player_program_next(Held held)
 {
-    bool wrap;
+    uint8_t place = RD8(CZP->program_at);
+    bool restart = place >= RD8(CZP->program_last);
+    uint8_t track;
 
-    ldy(&r, RD8(CZP->program_at));
-    compare(&r, r.y, RD8(CZP->program_last));
-    wrap = r.c;
     for (;;) {
-        if (wrap) {
-            ldy(&r, 0);
-            r.c = true;
-        } else {
-            ldy(&r, (uint8_t)(r.y + 1));
-        }
-        WR8(CZP->program_at, r.y);
-        lda(&r, RD8_IDX(COL(CPLAYER->program), r.y));
-        if (r.c) {
+        place = restart ? 0 : (uint8_t)(place + 1);
+        WR8(CZP->program_at, place);
+        track = RD8_IDX(COL(CPLAYER->program), place);
+        if (restart || track != NO_TRACK) {
             break;
         }
-        compare(&r, r.a, NO_TRACK);
-        if (!r.z) {
-            break;
-        }
-        wrap = true;
+        restart = true;
     }
-    WR8(CZP->track, r.a);
-    return r;
+    WR8(CZP->track, track);
+    held.a = track;
+    held.y = place;
+    return held;
 }
 
-PLAYER_ABI(player_program_next)
+HELD_ABI(player_program_next)
 
 /*
  * @card 04:45A9 player_program_previous
@@ -226,19 +241,19 @@ PLAYER_ABI(player_program_next)
  * WAITS: no.
  * Entry: CardPlayerProgramAt. Exit: A the track and N and Z from it, Y the place. X, C, V kept.
  */
-Regs player_program_previous(Regs r)
+Held player_program_previous(Held held)
 {
-    ldy(&r, RD8(CZP->program_at));
-    if (!r.z) {
-        ldy(&r, (uint8_t)(r.y - 1));
-        WR8(CZP->program_at, r.y);
+    held.y = RD8(CZP->program_at);
+    if (held.y != 0) {
+        held.y--;
+        WR8(CZP->program_at, held.y);
     }
-    lda(&r, RD8_IDX(COL(CPLAYER->program), r.y));
-    WR8(CZP->track, r.a);
-    return r;
+    held.a = RD8_IDX(COL(CPLAYER->program), held.y);
+    WR8(CZP->track, held.a);
+    return held;
 }
 
-PLAYER_ABI(player_program_previous)
+HELD_ABI(player_program_previous)
 
 /*
  * @card 04:4C77 player_position_to_track_start
@@ -247,16 +262,18 @@ PLAYER_ABI(player_program_previous)
  * WAITS: no.
  * Entry: A, X, Y (pushed by the block move). Exit: all registers and flags kept.
  */
-Regs player_position_to_track_start(Regs r)
+void player_position_to_track_start(Held held)
 {
-    tii(&r, ADDR_OF(CZP->track_start), ADDR_OF(CZP->subq_disc_time), TIME_BYTES);
+    tii(held, ADDR_OF(CZP->track_start), ADDR_OF(CZP->subq_disc_time), TIME_BYTES);
     WR8(CZP->subq_track_time[0], 0);
     WR8(CZP->subq_track_time[1], 0);
     WR8(CZP->subq_track_time[2], 0);
-    return r;
 }
 
-PLAYER_ABI(player_position_to_track_start)
+void abi_player_position_to_track_start(void)
+{
+    player_position_to_track_start(abi_held());
+}
 
 /*
  * @card 04:4C85 player_busy_or_paused
@@ -265,14 +282,19 @@ PLAYER_ABI(player_position_to_track_start)
  * WAITS: no.
  * Entry: nothing. Exit: A the two ORed, N and Z from it. X, Y, C, V kept.
  */
-Regs player_busy_or_paused(Regs r)
+uint8_t player_busy_or_paused(void)
 {
-    lda(&r, RD8(CZP->playing));
-    lda(&r, (uint8_t)(r.a | RD8(CZP->paused)));
-    return r;
+    uint8_t state = RD8(CZP->playing);
+
+    state |= RD8(CZP->paused);
+    return state;
 }
 
-PLAYER_ABI(player_busy_or_paused)
+void abi_player_busy_or_paused(void)
+{
+    cpu.a = player_busy_or_paused();
+    abi_nz(cpu.a);
+}
 
 /*
  * @card 04:4D66 player_msf_length
@@ -285,23 +307,24 @@ PLAYER_ABI(player_busy_or_paused)
  * Entry: A, X, Y (pushed by the block moves). Exit: the time at CardPlayerTimeResult, as player_msf_subtract
  * leaves it, with its registers and flags; X, Y kept.
  */
-Regs player_msf_length(Regs r)
+Held player_msf_length(Held held)
 {
-    tii(&r, ADDR_OF(CZP->subq_disc_time), ADDR_OF(CZP->time_result), TIME_BYTES);
+    tii(held, ADDR_OF(CZP->subq_disc_time), ADDR_OF(CZP->time_result), TIME_BYTES);
     if ((RD8(CZP->time_mode) & 0x01) == 0) {
-        tii(&r, ADDR_OF(CZP->next_start), ADDR_OF(CZP->time_from), TIME_BYTES);
-        return player_msf_subtract(r);
+        tii(held, ADDR_OF(CZP->next_start), ADDR_OF(CZP->time_from), TIME_BYTES);
+        held.a = player_msf_subtract().a;
+        return held;
     }
     if ((RD8(CZP->program_shown) & 0x01) == 0) {
-        lda(&r, RD8(CZP->program_mode));
-        if (!r.z) {
-            return player_msf_program_remaining(r);
+        held.a = RD8(CZP->program_mode);
+        if (held.a != 0) {
+            return player_msf_program_remaining(held);
         }
     }
-    return player_msf_remaining_of_disc(r);
+    return player_msf_remaining_of_disc(held);
 }
 
-PLAYER_ABI(player_msf_length)
+HELD_ABI(player_msf_length)
 
 /*
  * @card 04:4D80 player_msf_program_remaining
@@ -311,16 +334,17 @@ PLAYER_ABI(player_msf_length)
  * WAITS: no.
  * Entry: A, X, Y. Exit: as player_msf_subtract's.
  */
-Regs player_msf_program_remaining(Regs r)
+Held player_msf_program_remaining(Held held)
 {
     jsr_push(0x4D83);
-    r = player_program_elapsed_time(r);
+    held = player_program_elapsed_time(held);
     jsr_pop();
-    tii(&r, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_from), TIME_BYTES);
-    return player_msf_subtract(r);
+    tii(held, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_from), TIME_BYTES);
+    held.a = player_msf_subtract().a;
+    return held;
 }
 
-PLAYER_ABI(player_msf_program_remaining)
+HELD_ABI(player_msf_program_remaining)
 
 /*
  * @card 04:4D8C player_msf_remaining_of_disc
@@ -329,13 +353,14 @@ PLAYER_ABI(player_msf_program_remaining)
  * WAITS: no.
  * Entry: A, X, Y (pushed by the block move). Exit: as player_msf_subtract's.
  */
-Regs player_msf_remaining_of_disc(Regs r)
+Held player_msf_remaining_of_disc(Held held)
 {
-    tii(&r, ADDR_OF(CRAM->disc_length), ADDR_OF(CZP->time_from), TIME_BYTES);
-    return player_msf_subtract(r);
+    tii(held, ADDR_OF(CRAM->disc_length), ADDR_OF(CZP->time_from), TIME_BYTES);
+    held.a = player_msf_subtract().a;
+    return held;
 }
 
-PLAYER_ABI(player_msf_remaining_of_disc)
+HELD_ABI(player_msf_remaining_of_disc)
 
 /*
  * @card 04:4D93 player_msf_subtract
@@ -347,41 +372,48 @@ PLAYER_ABI(player_msf_remaining_of_disc)
  * Entry: the two times. Exit: C 0 the difference stands, C 1 it went below zero; A the last digits worked out,
  * N and Z from them. X, Y, V kept.
  */
-Regs player_msf_subtract(Regs r)
+/*
+ * Seconds or frames of the amount taken away from those of CardPlayerTimeFrom; a borrow makes the difference up
+ * with the radix and adds one to the next amount taken away.
+ */
+static void subtract_unit(unsigned unit, uint8_t radix)
 {
-    lda(&r, RD8(CZP->time_from[2]));
-    r.c = true;
-    sbc_decimal(&r, RD8(CZP->time_result[2]));
-    WR8(CZP->time_result[2], r.a);
-    if (!r.c) {
-        adc_decimal(&r, LAST_FRAME_AND_ONE);
-        WR8(CZP->time_result[2], r.a);
-        lda(&r, RD8(CZP->time_result[1]));
-        r.c = false;
-        adc_decimal(&r, 1);
-        WR8(CZP->time_result[1], r.a);
+    unsigned next = unit - 1;
+    uint8_t from = RD8(CZP->time_from[unit]);
+    Bcd part = bcd_sub(from, RD8(CZP->time_result[unit]), true);
+
+    WR8(CZP->time_result[unit], part.value);
+    if (!part.carry) {
+        part = bcd_add(part.value, radix, false);
+        WR8(CZP->time_result[unit], part.value);
+        part = bcd_add(RD8(CZP->time_result[next]), 1, false);
+        WR8(CZP->time_result[next], part.value);
     }
-    lda(&r, RD8(CZP->time_from[1]));
-    r.c = true;
-    sbc_decimal(&r, RD8(CZP->time_result[1]));
-    WR8(CZP->time_result[1], r.a);
-    if (!r.c) {
-        adc_decimal(&r, SECONDS_AND_ONE);
-        WR8(CZP->time_result[1], r.a);
-        lda(&r, RD8(CZP->time_result[0]));
-        r.c = false;
-        adc_decimal(&r, 1);
-        WR8(CZP->time_result[0], r.a);
-    }
-    lda(&r, RD8(CZP->time_from[0]));
-    r.c = true;
-    sbc_decimal(&r, RD8(CZP->time_result[0]));
-    WR8(CZP->time_result[0], r.a);
-    r.c = !r.c;
-    return r;
 }
 
-PLAYER_ABI(player_msf_subtract)
+Difference player_msf_subtract(void)
+{
+    uint8_t from;
+    Bcd minutes;
+    Difference difference;
+
+    subtract_unit(FRAMES, LAST_FRAME_AND_ONE);
+    subtract_unit(SECONDS, SECONDS_AND_ONE);
+    from = RD8(CZP->time_from[MINUTES]);
+    minutes = bcd_sub(from, RD8(CZP->time_result[MINUTES]), true);
+    WR8(CZP->time_result[MINUTES], minutes.value);
+    difference.a = minutes.value;
+    difference.negative = !minutes.carry;
+    return difference;
+}
+
+void abi_player_msf_subtract(void)
+{
+    Difference difference = player_msf_subtract();
+
+    cpu.a = difference.a;
+    abi_flag(P_C, difference.negative);
+}
 
 /*
  * @card 04:4DCB player_program_total_time
@@ -390,17 +422,14 @@ PLAYER_ABI(player_msf_subtract)
  * WAITS: no.
  * Entry: CardPlayerProgramLast. Exit: as player_program_sum_times's.
  */
-Regs player_program_total_time(Regs r)
+Held player_program_total_time(Held held)
 {
-    WR8(CZP->time_sum[0], 0);
-    WR8(CZP->time_sum[1], 0);
-    WR8(CZP->time_sum[2], 0);
-    ldx(&r, RD8(CZP->program_last));
-    ldx(&r, (uint8_t)(r.x + 1));
-    return player_program_sum_times(r);
+    clear_time_sum();
+    held.x = (uint8_t)(RD8(CZP->program_last) + 1);
+    return player_program_sum_times(held);
 }
 
-PLAYER_ABI(player_program_total_time)
+HELD_ABI(player_program_total_time)
 
 /*
  * @card 04:4DD4 player_program_sum_times
@@ -410,33 +439,30 @@ PLAYER_ABI(player_program_total_time)
  * WAITS: no.
  * Entry: X, the sum at CardPlayerTimeSum. Exit: X 0, Y the places gone through, Z 1, N 0.
  */
-Regs player_program_sum_times(Regs r)
+Held player_program_sum_times(Held held)
 {
-    ldy(&r, 0);
+    held.y = 0;
     do {
-        lda(&r, RD8_IDX(COL(CPLAYER->program), r.y));
-        if (!r.z) {
-            compare(&r, r.a, NO_TRACK);
-            if (!r.z) {
-                phx(&r);
-                phy(&r);
-                jsr_push(0x4DE2);
-                r = player_track_length(r);
-                jsr_pop();
-                jsr_push(0x4DE5);
-                r = player_msf_add_to_sum(r);
-                jsr_pop();
-                ply(&r);
-                plx(&r);
-            }
+        held.a = RD8_IDX(COL(CPLAYER->program), held.y);
+        if (held.a != 0 && held.a != NO_TRACK) {
+            push8(held.x);
+            push8(held.y);
+            jsr_push(0x4DE2);
+            held = player_track_length(held);
+            jsr_pop();
+            jsr_push(0x4DE5);
+            held.a = player_msf_add_to_sum();
+            jsr_pop();
+            held.y = pull8();
+            held.x = pull8();
         }
-        ldy(&r, (uint8_t)(r.y + 1));
-        ldx(&r, (uint8_t)(r.x - 1));
-    } while (!r.z);
-    return r;
+        held.y++;
+        held.x--;
+    } while (held.x != 0);
+    return held;
 }
 
-PLAYER_ABI(player_program_sum_times)
+HELD_ABI(player_program_sum_times)
 
 /*
  * @card 04:4DEC player_track_length
@@ -447,43 +473,38 @@ PLAYER_ABI(player_program_sum_times)
  * Entry: A the track. Exit: the length at CardPlayerTimeResult. Out of range: A kept, C 1. Else as
  * player_msf_subtract leaves them.
  */
-Regs player_track_length(Regs r)
+Held player_track_length(Held held)
 {
-    WR8(CZP->time_result[0], 0);
-    WR8(CZP->time_result[1], 0);
-    WR8(CZP->time_result[2], 0);
+    uint8_t track;
+    bool on_disc;
+
+    clear_time_result();
     jsr_push(0x4DF5);
-    r = player_check_track(r);
+    on_disc = player_check_track(held.a);
     jsr_pop();
-    if (r.c) {
-        return r;
+    if (!on_disc) {
+        return held;
     }
-    pha(&r);
-    ldx(&r, (uint8_t)ADDR_OF(CZP->time_result));
-    WR8(CZP->toc_target.lo, r.x);
-    ldx(&r, 0x20);
-    WR8(CZP->toc_target.hi, r.x);
+    push8(held.a);
+    aim_toc_target(ADDR_OF(CZP->time_result));
     jsr_push(0x4E03);
-    r = player_toc_entry(r);
+    (void)player_toc_entry(held.a, ZERO_PAGE_HIGH);
     jsr_pop();
-    pla(&r);
-    ldx(&r, (uint8_t)ADDR_OF(CZP->time_from));
-    WR8(CZP->toc_target.lo, r.x);
-    ldx(&r, 0x20);
-    WR8(CZP->toc_target.hi, r.x);
+    track = pull8();
+    aim_toc_target(ADDR_OF(CZP->time_from));
     jsr_push(0x4E0F);
-    r = player_bcd_increment(r);
+    track = player_bcd_increment(track);
     jsr_pop();
     jsr_push(0x4E12);
-    r = player_toc_entry(r);
+    held = player_toc_entry(track, ZERO_PAGE_HIGH);
     jsr_pop();
     jsr_push(0x4E15);
-    r = player_msf_subtract(r);
+    held.a = player_msf_subtract().a;
     jsr_pop();
-    return r;
+    return held;
 }
 
-PLAYER_ABI(player_track_length)
+HELD_ABI(player_track_length)
 
 /*
  * @card 04:4E16 player_program_elapsed_time
@@ -495,41 +516,40 @@ PLAYER_ABI(player_track_length)
  * Entry: A, X, Y. Exit: A, N and Z, C, V as the arithmetic on the way leaves them (player_msf_add_to_sum last);
  * X 0 when tracks were added, else CardPlayerProgramAt.
  */
-Regs player_program_elapsed_time(Regs r)
+Held player_program_elapsed_time(Held held)
 {
-    tii(&r, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_saved), TIME_BYTES);
-    WR8(CZP->time_sum[0], 0);
-    WR8(CZP->time_sum[1], 0);
-    WR8(CZP->time_sum[2], 0);
-    ldx(&r, RD8(CZP->program_at));
-    if (!r.z) {
+    tii(held, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_saved), TIME_BYTES);
+    clear_time_sum();
+    held.x = RD8(CZP->program_at);
+    if (held.x != 0) {
         jsr_push(0x4E29);
-        r = player_program_sum_times(r);
+        held = player_program_sum_times(held);
         jsr_pop();
     }
-    tii(&r, ADDR_OF(CZP->subq_track_time), ADDR_OF(CZP->time_result), TIME_BYTES);
-    lda(&r, RD8(CZP->subq_index));
-    if (r.z) {
-        tii(&r, ADDR_OF(CZP->subq_disc_time), ADDR_OF(CZP->time_from), TIME_BYTES);
-        tii(&r, ADDR_OF(CZP->track_start), ADDR_OF(CZP->time_result), TIME_BYTES);
+    tii(held, ADDR_OF(CZP->subq_track_time), ADDR_OF(CZP->time_result), TIME_BYTES);
+    held.a = RD8(CZP->subq_index);
+    if (held.a == 0) {
+        Difference into_track;
+
+        tii(held, ADDR_OF(CZP->subq_disc_time), ADDR_OF(CZP->time_from), TIME_BYTES);
+        tii(held, ADDR_OF(CZP->track_start), ADDR_OF(CZP->time_result), TIME_BYTES);
         jsr_push(0x4E45);
-        r = player_msf_subtract(r);
+        into_track = player_msf_subtract();
         jsr_pop();
-        if (r.c) {
-            WR8(CZP->time_result[0], 0);
-            WR8(CZP->time_result[1], 0);
-            WR8(CZP->time_result[2], 0);
+        held.a = into_track.a;
+        if (into_track.negative) {
+            clear_time_result();
         }
     }
     jsr_push(0x4E4F);
-    r = player_msf_add_to_sum(r);
+    held.a = player_msf_add_to_sum();
     jsr_pop();
-    tii(&r, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_result), TIME_BYTES);
-    tii(&r, ADDR_OF(CZP->time_saved), ADDR_OF(CZP->time_sum), TIME_BYTES);
-    return r;
+    tii(held, ADDR_OF(CZP->time_sum), ADDR_OF(CZP->time_result), TIME_BYTES);
+    tii(held, ADDR_OF(CZP->time_saved), ADDR_OF(CZP->time_sum), TIME_BYTES);
+    return held;
 }
 
-PLAYER_ABI(player_program_elapsed_time)
+HELD_ABI(player_program_elapsed_time)
 
 /*
  * @card 04:4E5E player_msf_add_to_sum
@@ -539,66 +559,49 @@ PLAYER_ABI(player_program_elapsed_time)
  * WAITS: no (the decimal flag is set inside).
  * Entry: the two times. Exit: A the sum's minutes, N and Z from it, C from the last addition. X, Y, V kept.
  */
-Regs player_msf_add_to_sum(Regs r)
+/*
+ * Frames or seconds added into the sum; past the radix the sum is brought back and one is added to the next
+ * amount of CardPlayerTimeResult. fix makes the digits up when the addition itself carried.
+ */
+static void add_unit(unsigned unit, uint8_t radix, uint8_t fix)
 {
-    bool carried;
+    unsigned next = unit - 1;
+    uint8_t sum = RD8(CZP->time_sum[unit]);
+    Bcd part = bcd_add(sum, RD8(CZP->time_result[unit]), false);
+    bool carried = part.carry;
 
-    lda(&r, RD8(CZP->time_sum[2]));
-    r.c = false;
-    adc_decimal(&r, RD8(CZP->time_result[2]));
-    WR8(CZP->time_sum[2], r.a);
-    carried = r.c;
+    WR8(CZP->time_sum[unit], part.value);
     if (carried) {
-        r.c = false;
-        adc_decimal(&r, FRAMES_CARRY_FIX);
-        WR8(CZP->time_sum[2], r.a);
-    } else {
-        compare(&r, r.a, LAST_FRAME_AND_ONE);
-        carried = r.c;
-        if (carried) {
-            r.c = true;
-            sbc_decimal(&r, LAST_FRAME_AND_ONE);
-            WR8(CZP->time_sum[2], r.a);
-        }
+        part = bcd_add(part.value, fix, false);
+        WR8(CZP->time_sum[unit], part.value);
+    } else if (part.value >= radix) {
+        carried = true;
+        part = bcd_sub(part.value, radix, true);
+        WR8(CZP->time_sum[unit], part.value);
     }
     if (carried) {
-        lda(&r, RD8(CZP->time_result[1]));
-        r.c = false;
-        adc_decimal(&r, 1);
-        WR8(CZP->time_result[1], r.a);
+        part = bcd_add(RD8(CZP->time_result[next]), 1, false);
+        WR8(CZP->time_result[next], part.value);
     }
-    lda(&r, RD8(CZP->time_sum[1]));
-    r.c = false;
-    adc_decimal(&r, RD8(CZP->time_result[1]));
-    WR8(CZP->time_sum[1], r.a);
-    carried = r.c;
-    if (carried) {
-        r.c = false;
-        adc_decimal(&r, SECONDS_CARRY_FIX);
-        WR8(CZP->time_sum[1], r.a);
-    } else {
-        compare(&r, r.a, SECONDS_AND_ONE);
-        carried = r.c;
-        if (carried) {
-            r.c = true;
-            sbc_decimal(&r, SECONDS_AND_ONE);
-            WR8(CZP->time_sum[1], r.a);
-        }
-    }
-    if (carried) {
-        lda(&r, RD8(CZP->time_result[0]));
-        r.c = false;
-        adc_decimal(&r, 1);
-        WR8(CZP->time_result[0], r.a);
-    }
-    lda(&r, RD8(CZP->time_sum[0]));
-    r.c = false;
-    adc_decimal(&r, RD8(CZP->time_result[0]));
-    WR8(CZP->time_sum[0], r.a);
-    return r;
 }
 
-PLAYER_ABI(player_msf_add_to_sum)
+uint8_t player_msf_add_to_sum(void)
+{
+    uint8_t sum;
+    Bcd minutes;
+
+    add_unit(FRAMES, LAST_FRAME_AND_ONE, FRAMES_CARRY_FIX);
+    add_unit(SECONDS, SECONDS_AND_ONE, SECONDS_CARRY_FIX);
+    sum = RD8(CZP->time_sum[MINUTES]);
+    minutes = bcd_add(sum, RD8(CZP->time_result[MINUTES]), false);
+    WR8(CZP->time_sum[MINUTES], minutes.value);
+    return minutes.value;
+}
+
+void abi_player_msf_add_to_sum(void)
+{
+    cpu.a = player_msf_add_to_sum();
+}
 
 /*
  * @card 04:4EA8 player_bcd_increment
@@ -607,14 +610,15 @@ PLAYER_ABI(player_msf_add_to_sum)
  * WAITS: no (the decimal flag is set inside).
  * Entry: A. Exit: A one more, N, Z, C from the addition. X, Y, V kept.
  */
-Regs player_bcd_increment(Regs r)
+uint8_t player_bcd_increment(uint8_t value)
 {
-    r.c = false;
-    adc_decimal(&r, 1);
-    return r;
+    return bcd_add(value, 1, false).value;
 }
 
-PLAYER_ABI(player_bcd_increment)
+void abi_player_bcd_increment(void)
+{
+    cpu.a = player_bcd_increment(cpu.a);
+}
 
 /*
  * @card 04:4EAE player_bcd_decrement
@@ -623,14 +627,21 @@ PLAYER_ABI(player_bcd_increment)
  * WAITS: no (the decimal flag is set inside).
  * Entry: A. Exit: A one less, N, Z, C from the subtraction. X, Y, V kept.
  */
-Regs player_bcd_decrement(Regs r)
+Decremented player_bcd_decrement(uint8_t value)
 {
-    r.c = true;
-    sbc_decimal(&r, 1);
-    return r;
+    Bcd less = bcd_sub(value, 1, true);
+    Decremented result = { less.value, !less.carry };
+
+    return result;
 }
 
-PLAYER_ABI(player_bcd_decrement)
+void abi_player_bcd_decrement(void)
+{
+    Decremented result = player_bcd_decrement(cpu.a);
+
+    cpu.a = result.value;
+    abi_flag(P_C, !result.borrowed);
+}
 
 /*
  * @card 04:4EB4 player_program_reload
@@ -639,18 +650,18 @@ PLAYER_ABI(player_bcd_decrement)
  * WAITS: through cd_dinfo.
  * Entry: A, X, Y. Exit: as player_read_toc's.
  */
-Regs player_program_reload(Regs r)
+Held player_program_reload(Held held)
 {
     jsr_push(0x4EB6);
-    r = player_program_clear_list(r);
+    held = player_program_clear_list(held);
     jsr_pop();
     jsr_push(0x4EB8);
-    r = player_read_toc(r);
+    held = player_read_toc(held);
     jsr_pop();
-    return r;
+    return held;
 }
 
-PLAYER_ABI(player_program_reload)
+HELD_ABI(player_program_reload)
 
 /*
  * @card 04:4EB9 player_program_clear_list
@@ -660,17 +671,17 @@ PLAYER_ABI(player_program_reload)
  * WAITS: no.
  * Entry: X, Y (pushed by the block move). Exit: A $FF, N 1, Z 0. X, Y, C, V kept.
  */
-Regs player_program_clear_list(Regs r)
+Held player_program_clear_list(Held held)
 {
-    lda(&r, NO_TRACK);
-    WR8(CPLAYER->program[0], r.a);
-    tii(&r, ADDR_OF(CPLAYER->program), ADDR_OF(CPLAYER->program[1]), PROGRAM_BYTES - 2);
+    held.a = NO_TRACK;
+    WR8(CPLAYER->program[0], held.a);
+    tii(held, ADDR_OF(CPLAYER->program), ADDR_OF(CPLAYER->program[1]), PROGRAM_BYTES - 2);
     WR8(CZP->program_at, 0);
     WR8(CZP->program_count, 0);
-    return r;
+    return held;
 }
 
-PLAYER_ABI(player_program_clear_list)
+HELD_ABI(player_program_clear_list)
 
 /*
  * @card 04:4ECA player_read_toc
@@ -681,50 +692,45 @@ PLAYER_ABI(player_program_clear_list)
  * Entry: X (passed on to cd_dinfo). Exit: A the length's last byte and N and Z from it, Y 6, C 1; X, V as
  * the loop leaves them.
  */
-Regs player_read_toc(Regs r)
+Held player_read_toc(Held held)
 {
-    lda(&r, (uint8_t)ADDR_OF(CPLAYER->toc));
-    WR8(CZP->b.lo, r.a);
-    lda(&r, (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8));
-    WR8(CZP->b.hi, r.a);
-    lda(&r, rd8(CardDiscFirstTrack));
-    WR8(CZP->a.hi, r.a);
+    uint8_t track;
+
+    WR8(CZP->b.lo, (uint8_t)ADDR_OF(CPLAYER->toc));
+    WR8(CZP->b.hi, (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8));
+    track = rd8(CardDiscFirstTrack);
+    WR8(CZP->a.hi, track);
     for (;;) {
-        lda(&r, DISC_INFO_TRACK_START);
-        WR8(CZP->a.lo, r.a);
+        Sum low;
+        Sum high;
+
+        WR8(CZP->a.lo, DISC_INFO_TRACK_START);
+        held.a = DISC_INFO_TRACK_START;
         jsr_push(0x4EDE);
-        take(&r, cd_dinfo(r.a, r.x));
+        held = held_after(held, cd_dinfo(held.a, held.x));
         jsr_pop();
-        lda(&r, RD8(CZP->a.hi));
-        compare(&r, r.a, rd8(CardDiscFirstTrack + 1));
-        if (r.z) {
+        track = RD8(CZP->a.hi);
+        if (track == rd8(CardDiscFirstTrack + 1)) {
             break;
         }
         jsr_push(0x4EE7);
-        r = player_bcd_increment(r);
+        track = player_bcd_increment(track);
         jsr_pop();
-        WR8(CZP->a.hi, r.a);
-        r.c = false;
-        lda(&r, RD8(CZP->b.lo));
-        adc(&r, TOC_ENTRY_BYTES);
-        WR8(CZP->b.lo, r.a);
-        lda(&r, 0);
-        adc(&r, RD8(CZP->b.hi));
-        WR8(CZP->b.hi, r.a);
+        WR8(CZP->a.hi, track);
+        low = add8(RD8(CZP->b.lo), TOC_ENTRY_BYTES, false);
+        WR8(CZP->b.lo, low.value);
+        high = add8(0, RD8(CZP->b.hi), low.carry);
+        WR8(CZP->b.hi, high.value);
     }
-    ldy(&r, TOC_ENTRY_BYTES);
-    lda(&r, RD8(CRAM->disc_length[0]));
-    WR8_PTR_Y(CZP->b.lo, r.y, r.a);
-    ldy(&r, (uint8_t)(r.y + 1));
-    lda(&r, RD8(CRAM->disc_length[1]));
-    WR8_PTR_Y(CZP->b.lo, r.y, r.a);
-    ldy(&r, (uint8_t)(r.y + 1));
-    lda(&r, RD8(CRAM->disc_length[2]));
-    WR8_PTR_Y(CZP->b.lo, r.y, r.a);
-    return r;
+    for (unsigned i = 0; i < TIME_BYTES; i++) {
+        held.y = (uint8_t)(TOC_ENTRY_BYTES + i);
+        held.a = RD8(CRAM->disc_length[i]);
+        WR8_PTR_Y(CZP->b.lo, held.y, held.a);
+    }
+    return held;
 }
 
-PLAYER_ABI(player_read_toc)
+HELD_ABI(player_read_toc)
 
 /*
  * @card 04:4FBE player_clear_seconds
@@ -733,10 +739,12 @@ PLAYER_ABI(player_read_toc)
  * WAITS: no.
  * Entry: nothing. Exit: all registers and flags kept.
  */
-Regs player_clear_seconds(Regs r)
+void player_clear_seconds(void)
 {
     WR8(CZP->seconds, 0);
-    return r;
 }
 
-PLAYER_ABI(player_clear_seconds)
+void abi_player_clear_seconds(void)
+{
+    player_clear_seconds();
+}

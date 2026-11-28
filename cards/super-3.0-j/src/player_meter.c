@@ -8,9 +8,9 @@
 #include "player.h"
 
 enum {
-    VDC_MAWR = 0, VDC_DATA = 2, METER_STEPS = 0x80, METER_LIMIT = 0x50, METER_ROW_CELLS = 0x10,
-    METER_ROW_FIRST = 0x05, METER_COLUMN = 0x04, TILE_LEVEL = 0x63, TILE_PEAK = 0x64, TILE_EMPTY = 0x65,
-    TILE_PIXELS = 8, EDGE_TILES_HIGH = 0x30, BAT_PALETTE = 0x20, BAT_TILE_PAGE = 0x03
+    METER_STEPS = 0x80, METER_LIMIT = 0x50, METER_ROW_CELLS = 0x10, METER_ROW_FIRST = 0x05, METER_COLUMN = 0x04,
+    TILE_LEVEL = 0x63, TILE_PEAK = 0x64, TILE_EMPTY = 0x65, TILE_PIXELS = 8, EDGE_TILES_HIGH = 0x30,
+    BAT_PALETTE = 0x20, BAT_TILE_PAGE = 0x03, COLUMN_MASK = 0x3F
 };
 
 /*
@@ -22,83 +22,81 @@ enum {
  * WAITS: until the PCM port has latched the channel wanted.
  * Entry: A (the first latch). Exit: A 0, N 0, Z 1; X, Y, C, V as the last row leaves them.
  */
-Regs player_level_meter(Regs r)
+/* The size of a channel's sample at CardPlayerMeterLevel as 0 to $80 cells, by the table of thresholds. */
+static uint8_t level_cells(void)
+{
+    uint8_t at = 0;
+    uint8_t cells = 0;
+
+    do {
+        uint8_t step = rd8((uint16_t)(CardPlayerLevelSteps + at));
+        Sum difference;
+
+        at++;
+        difference = sub8(step, RD8(CZP->meter_level.lo), true);
+        step = rd8((uint16_t)(CardPlayerLevelSteps + at));
+        difference = sub8(step, RD8(CZP->meter_level.hi), difference.carry);
+        if (difference.carry) {
+            break;
+        }
+        at++;
+        cells++;
+    } while (cells != METER_STEPS);
+    return cells;
+}
+
+void player_level_meter(uint8_t latch)
 {
     WR8(CZP->meter_side, 0);
     for (;;) {
-        do {
-            CdPcmRead sample;
+        CdPcmRead sample;
+        uint8_t cells;
+        uint8_t side;
+        uint8_t row;
 
-            jsr_push(0x50F4);
-            sample = cd_pcmrd(r.a);
-            jsr_pop();
-            r.x = sample.low;
-            r.y = sample.high;
-            lda(&r, sample.more);
-            r.c = false;
-            compare(&r, r.a, RD8(CZP->meter_side));
-        } while (!r.z);
-        WR8(CZP->pcm_side, r.a);
-        WR8(CZP->meter_level.lo, r.x);
-        WR8(CZP->meter_level.hi, r.y);
-        lda(&r, r.y);
-        compare(&r, r.a, 0x80);
-        if (r.c) {
-            lda(&r, (uint8_t)(r.a ^ 0xFF));
-            WR8(CZP->meter_level.hi, r.a);
-            lda(&r, r.x);
-            lda(&r, (uint8_t)(r.a ^ 0xFF));
-            r.c = false;
-            adc(&r, 1);
-            WR8(CZP->meter_level.lo, r.a);
-            r.a = 0;
-            adc(&r, RD8(CZP->meter_level.hi));
-            WR8(CZP->meter_level.hi, r.a);
-        }
-        ldy(&r, 0);
-        ldx(&r, 0);
         do {
-            lda(&r, rd8((uint16_t)(CardPlayerLevelSteps + r.y)));
-            ldy(&r, (uint8_t)(r.y + 1));
-            r.c = true;
-            sbc(&r, RD8(CZP->meter_level.lo));
-            lda(&r, rd8((uint16_t)(CardPlayerLevelSteps + r.y)));
-            sbc(&r, RD8(CZP->meter_level.hi));
-            if (r.c) {
-                break;
-            }
-            ldy(&r, (uint8_t)(r.y + 1));
-            ldx(&r, (uint8_t)(r.x + 1));
-            compare(&r, r.x, METER_STEPS);
-        } while (!r.z);
-        WR8(CZP->meter_peak, r.x);
-        WR8(CZP->meter_level.lo, r.x);
-        compare(&r, r.x, METER_LIMIT);
-        if (r.c) {
-            lda(&r, METER_LIMIT);
-            WR8(CZP->meter_level.lo, r.a);
+            jsr_push(0x50F4);
+            sample = cd_pcmrd(latch);
+            jsr_pop();
+            latch = sample.more;
+        } while (latch != RD8(CZP->meter_side));
+        WR8(CZP->pcm_side, latch);
+        WR8(CZP->meter_level.lo, sample.low);
+        WR8(CZP->meter_level.hi, sample.high);
+        if (sample.high >= 0x80) {
+            Sum low;
+            Sum high;
+
+            WR8(CZP->meter_level.hi, (uint8_t)(sample.high ^ 0xFF));
+            low = add8((uint8_t)(sample.low ^ 0xFF), 1, false);
+            WR8(CZP->meter_level.lo, low.value);
+            high = add8(0, RD8(CZP->meter_level.hi), low.carry);
+            WR8(CZP->meter_level.hi, high.value);
         }
-        ldx(&r, METER_COLUMN);
-        lda(&r, RD8(CZP->pcm_side));
-        lda(&r, (uint8_t)(r.a ^ 0x01));
-        asl_a(&r);
-        r.c = false;
-        adc(&r, METER_ROW_FIRST);
-        ldy(&r, r.a);
-        lda(&r, RD8(CZP->pcm_side));
+        cells = level_cells();
+        WR8(CZP->meter_peak, cells);
+        WR8(CZP->meter_level.lo, cells);
+        if (cells >= METER_LIMIT) {
+            WR8(CZP->meter_level.lo, METER_LIMIT);
+        }
+        side = RD8(CZP->pcm_side);
+        row = (uint8_t)(((side ^ 0x01) << 1) + METER_ROW_FIRST);
+        side = RD8(CZP->pcm_side);
         jsr_push(0x5146);
-        r = player_meter_row(r);
+        player_meter_row(side, METER_COLUMN, row);
         jsr_pop();
-        lda(&r, RD8(CZP->meter_side));
-        lda(&r, (uint8_t)(r.a ^ 0x01));
-        if (r.z) {
-            return r;
+        latch = (uint8_t)(RD8(CZP->meter_side) ^ 0x01);
+        if (latch == 0) {
+            return;
         }
-        WR8(CZP->meter_side, r.a);
+        WR8(CZP->meter_side, latch);
     }
 }
 
-PLAYER_ABI(player_level_meter)
+void abi_player_level_meter(void)
+{
+    player_level_meter(cpu.a);
+}
 
 /*
  * @card 04:5615 player_meter_row
@@ -110,98 +108,90 @@ PLAYER_ABI(player_level_meter)
  * Entry: A the side, X the column, Y the row; the level and peak. Exit: A 0 and Z 1 when the row's count is
  * done, X the edge pair; Y 0 or as left on the way.
  */
-Regs player_meter_row(Regs r)
+void player_meter_row(uint8_t side, uint8_t column, uint8_t row)
 {
-    asl_a(&r);
-    WR8(CZP->meter_edge, r.a);
+    uint8_t level;
+    uint8_t peak;
+
+    WR8(CZP->meter_edge, (uint8_t)(side << 1));
     jsr_push(0x561B);
-    r = player_meter_address(r);
+    player_meter_address(column, row);
     jsr_pop();
-    lda(&r, METER_ROW_CELLS);
-    WR8(CZP->meter_cells, r.a);
-    lda(&r, RD8(CZP->meter_level.lo));
-    if (!r.z) {
-        lsr_a(&r);
-        lsr_a(&r);
-        lsr_a(&r);
-        ldy(&r, r.a);
-        while (!r.z) {
-            lda(&r, TILE_LEVEL);
+    WR8(CZP->meter_cells, METER_ROW_CELLS);
+    level = RD8(CZP->meter_level.lo);
+    if (level != 0) {
+        for (unsigned whole = level / TILE_PIXELS; whole != 0; whole--) {
             jsr_push(0x562E);
-            r = player_meter_cell(r);
+            player_meter_cell(TILE_LEVEL);
             jsr_pop();
             jsr_push(0x5631);
-            r = player_meter_step(r);
+            player_meter_step();
             jsr_pop();
-            ldy(&r, (uint8_t)(r.y - 1));
         }
-        lda(&r, RD8(CZP->meter_level.lo));
-        if (!r.z) {
-            WR8(CZP->meter_left, r.a);
-            lda(&r, RD8(CZP->meter_peak));
-            compare(&r, r.a, TILE_PIXELS);
-            if (r.c) {
-                lda(&r, TILE_PIXELS);
+        level = RD8(CZP->meter_level.lo);
+        if (level != 0) {
+            uint8_t edge;
+            uint8_t tile;
+
+            WR8(CZP->meter_left, level);
+            peak = RD8(CZP->meter_peak);
+            if (peak >= TILE_PIXELS) {
+                peak = TILE_PIXELS;
             }
-            WR8(CZP->meter_right, r.a);
-            ldx(&r, RD8(CZP->meter_edge));
-            lda(&r, rd8((uint16_t)(CardPlayerMeterEdgeTiles + r.x)));
+            WR8(CZP->meter_right, peak);
+            edge = RD8(CZP->meter_edge);
+            tile = rd8((uint16_t)(CardPlayerMeterEdgeTiles + edge));
             jsr_push(0x564C);
-            r = player_meter_edge_tile(r);
+            tile = player_meter_edge_tile(tile);
             jsr_pop();
             jsr_push(0x564F);
-            r = player_meter_cell(r);
+            player_meter_cell(tile);
             jsr_pop();
             WR8(CZP->meter_level.lo, 0);
             jsr_push(0x5654);
-            r = player_meter_step(r);
+            player_meter_step();
             jsr_pop();
         }
     }
-    lda(&r, RD8(CZP->meter_peak));
-    if (!r.z) {
-        lsr_a(&r);
-        lsr_a(&r);
-        lsr_a(&r);
-        ldy(&r, r.a);
-        while (!r.z) {
-            lda(&r, TILE_PEAK);
+    peak = RD8(CZP->meter_peak);
+    if (peak != 0) {
+        for (unsigned whole = peak / TILE_PIXELS; whole != 0; whole--) {
             jsr_push(0x5663);
-            r = player_meter_cell(r);
+            player_meter_cell(TILE_PEAK);
             jsr_pop();
             jsr_push(0x5666);
-            r = player_meter_step(r);
+            player_meter_step();
             jsr_pop();
-            ldy(&r, (uint8_t)(r.y - 1));
         }
-        lda(&r, RD8(CZP->meter_peak));
-        if (!r.z) {
-            WR8(CZP->meter_right, r.a);
+        peak = RD8(CZP->meter_peak);
+        if (peak != 0) {
+            uint8_t edge;
+            uint8_t tile;
+
+            WR8(CZP->meter_right, peak);
             WR8(CZP->meter_left, 0);
-            ldx(&r, RD8(CZP->meter_edge));
-            lda(&r, rd8((uint16_t)(CardPlayerMeterEdgeTiles + 1 + r.x)));
+            edge = RD8(CZP->meter_edge);
+            tile = rd8((uint16_t)(CardPlayerMeterEdgeTiles + 1 + edge));
             jsr_push(0x5679);
-            r = player_meter_edge_tile(r);
+            tile = player_meter_edge_tile(tile);
             jsr_pop();
             jsr_push(0x567C);
-            r = player_meter_cell(r);
+            player_meter_cell(tile);
             jsr_pop();
         }
     }
-    for (;;) {
-        lda(&r, RD8(CZP->meter_cells));
-        if (r.z) {
-            return r;
-        }
-        ldx(&r, RD8(CZP->meter_edge));
-        lda(&r, TILE_EMPTY);
+    while (RD8(CZP->meter_cells) != 0) {
+        (void)RD8(CZP->meter_edge);
         jsr_push(0x5687);
-        r = player_meter_cell(r);
+        player_meter_cell(TILE_EMPTY);
         jsr_pop();
     }
 }
 
-PLAYER_ABI(player_meter_row)
+void abi_player_meter_row(void)
+{
+    player_meter_row(cpu.a, cpu.x, cpu.y);
+}
 
 /*
  * @card 04:568A player_meter_step
@@ -210,25 +200,25 @@ PLAYER_ABI(player_meter_row)
  * WAITS: no.
  * Entry: nothing. Exit: A the peak's result before the floor, N and Z from it, C no borrow, V from it.
  */
-Regs player_meter_step(Regs r)
+void player_meter_step(void)
 {
-    lda(&r, RD8(CZP->meter_level.lo));
-    if (!r.z) {
-        r.c = true;
-        sbc(&r, TILE_PIXELS);
-        WR8(CZP->meter_level.lo, r.a);
+    uint8_t level = RD8(CZP->meter_level.lo);
+    uint8_t peak;
+
+    if (level != 0) {
+        WR8(CZP->meter_level.lo, (uint8_t)(level - TILE_PIXELS));
     }
-    lda(&r, RD8(CZP->meter_peak));
-    r.c = true;
-    sbc(&r, TILE_PIXELS);
-    WR8(CZP->meter_peak, r.a);
-    if (r.n) {
+    peak = (uint8_t)(RD8(CZP->meter_peak) - TILE_PIXELS);
+    WR8(CZP->meter_peak, peak);
+    if (peak & 0x80) {
         WR8(CZP->meter_peak, 0);
     }
-    return r;
 }
 
-PLAYER_ABI(player_meter_step)
+void abi_player_meter_step(void)
+{
+    player_meter_step();
+}
 
 /*
  * @card 04:56A3 player_meter_edge_tile
@@ -238,38 +228,34 @@ PLAYER_ABI(player_meter_step)
  * Entry: A the tile, CardPlayerMeterLeft and Right the pixel counts. Exit: A the tile and N and Z from it;
  * X 0, Y 4, C 1.
  */
-Regs player_meter_edge_tile(Regs r)
+uint8_t player_meter_edge_tile(uint8_t tile)
 {
-    pha(&r);
+    uint8_t shifted = tile;
+
+    push8(tile);
     WR8(CZP->meter_plane0, 0);
     for (unsigned i = 0; i < 4; i++) {
-        asl_a(&r);
-        {
-            uint8_t carried = r.c ? 0x01 : 0;
-            uint8_t held;
+        uint8_t out = (uint8_t)(shifted >> 7);
 
-            RMW8(CZP->meter_plane0, old_, (uint8_t)((held = old_) << 1) | carried);
-            r.c = (held & 0x80) != 0;
-        }
+        shifted = (uint8_t)(shifted << 1);
+        RMW8(CZP->meter_plane0, old_, (uint8_t)(old_ << 1) | out);
     }
-    pha(&r);
-    select_vdc(&r, VDC_MAWR);
-    pla(&r);
-    r.c = false;
-    adc(&r, 0);
-    WR8(CVDC->data_lo, r.a);
-    lda(&r, RD8(CZP->meter_plane0));
-    adc(&r, EDGE_TILES_HIGH);
-    WR8(CVDC->data_hi, r.a);
-    select_vdc(&r, VDC_DATA);
+    push8(shifted);
+    select_vdc(VDC_MAWR);
+    shifted = pull8();
+    WR8(CVDC->data_lo, shifted);
+    WR8(CVDC->data_hi, (uint8_t)(RD8(CZP->meter_plane0) + EDGE_TILES_HIGH));
+    select_vdc(VDC_DATA);
     jsr_push(0x56D2);
-    r = player_meter_edge_rows(r);
+    player_meter_edge_rows();
     jsr_pop();
-    pla(&r);
-    return r;
+    return pull8();
 }
 
-PLAYER_ABI(player_meter_edge_tile)
+void abi_player_meter_edge_tile(void)
+{
+    cpu.a = player_meter_edge_tile(cpu.a);
+}
 
 /*
  * @card 04:56D4 player_meter_edge_rows
@@ -280,56 +266,47 @@ PLAYER_ABI(player_meter_edge_tile)
  * WAITS: no.
  * Entry: the counts. Exit: A the last high byte, X 0, Y 4, C 1, N 0, Z 1.
  */
-Regs player_meter_edge_rows(Regs r)
+void player_meter_edge_rows(void)
 {
-    ldx(&r, RD8(CZP->meter_right));
-    lda(&r, rd8((uint16_t)(CardPlayerMeterMasks + r.x)));
-    WR8(CZP->meter_right, r.a);
-    ldx(&r, RD8(CZP->meter_left));
-    lda(&r, rd8((uint16_t)(CardPlayerMeterMasks + r.x)));
-    WR8(CZP->meter_left, r.a);
-    lda(&r, (uint8_t)(r.a ^ RD8(CZP->meter_right)));
-    WR8(CZP->meter_right, r.a);
-    ldy(&r, 0);
-    do {
+    uint8_t count = RD8(CZP->meter_right);
+    uint8_t mask = rd8((uint16_t)(CardPlayerMeterMasks + count));
+
+    WR8(CZP->meter_right, mask);
+    count = RD8(CZP->meter_left);
+    mask = rd8((uint16_t)(CardPlayerMeterMasks + count));
+    WR8(CZP->meter_left, mask);
+    mask = (uint8_t)(mask ^ RD8(CZP->meter_right));
+    WR8(CZP->meter_right, mask);
+    for (unsigned pair = 0; pair < 4; pair += 2) {
         WR8(CZP->meter_plane0, 0);
         WR8(CZP->meter_plane1, 0);
-        lda(&r, rd8((uint16_t)(CardPlayerMeterPlanes + r.y)));
-        if (!r.z) {
-            lda(&r, RD8(CZP->meter_left));
-            WR8(CZP->meter_plane0, r.a);
+        if (rd8((uint16_t)(CardPlayerMeterPlanes + pair)) != 0) {
+            mask = RD8(CZP->meter_left);
+            WR8(CZP->meter_plane0, mask);
         }
-        lda(&r, rd8((uint16_t)(CardPlayerMeterPlanes + 1 + r.y)));
-        if (!r.z) {
-            lda(&r, RD8(CZP->meter_left));
-            WR8(CZP->meter_plane1, r.a);
+        if (rd8((uint16_t)(CardPlayerMeterPlanes + 1 + pair)) != 0) {
+            mask = RD8(CZP->meter_left);
+            WR8(CZP->meter_plane1, mask);
         }
-        lda(&r, rd8((uint16_t)(CardPlayerMeterPlanes + 4 + r.y)));
-        if (!r.z) {
-            lda(&r, RD8(CZP->meter_right));
-            bit_flags(&r, r.a, TSB8(CZP->meter_plane0, r.a));
+        if (rd8((uint16_t)(CardPlayerMeterPlanes + 4 + pair)) != 0) {
+            mask = RD8(CZP->meter_right);
+            (void)TSB8(CZP->meter_plane0, mask);
         }
-        lda(&r, rd8((uint16_t)(CardPlayerMeterPlanes + 5 + r.y)));
-        if (!r.z) {
-            lda(&r, RD8(CZP->meter_right));
-            bit_flags(&r, r.a, TSB8(CZP->meter_plane1, r.a));
+        if (rd8((uint16_t)(CardPlayerMeterPlanes + 5 + pair)) != 0) {
+            mask = RD8(CZP->meter_right);
+            (void)TSB8(CZP->meter_plane1, mask);
         }
-        ldx(&r, TILE_PIXELS);
-        do {
-            lda(&r, RD8(CZP->meter_plane0));
-            WR8(CVDC->data_lo, r.a);
-            lda(&r, RD8(CZP->meter_plane1));
-            WR8(CVDC->data_hi, r.a);
-            ldx(&r, (uint8_t)(r.x - 1));
-        } while (!r.z);
-        ldy(&r, (uint8_t)(r.y + 1));
-        ldy(&r, (uint8_t)(r.y + 1));
-        compare(&r, r.y, 4);
-    } while (!r.z);
-    return r;
+        for (unsigned line = 0; line < TILE_PIXELS; line++) {
+            WR8(CVDC->data_lo, RD8(CZP->meter_plane0));
+            WR8(CVDC->data_hi, RD8(CZP->meter_plane1));
+        }
+    }
 }
 
-PLAYER_ABI(player_meter_edge_rows)
+void abi_player_meter_edge_rows(void)
+{
+    player_meter_edge_rows();
+}
 
 /*
  * @card 04:5737 player_meter_cell
@@ -339,33 +316,26 @@ PLAYER_ABI(player_meter_edge_rows)
  * WAITS: no.
  * Entry: A the tile. Exit: A the word's high byte, N and Z from the count left, C and V from the addition.
  */
-Regs player_meter_cell(Regs r)
+void player_meter_cell(uint8_t tile)
 {
-    pha(&r);
-    select_vdc(&r, VDC_MAWR);
-    lda(&r, RD8(CZP->meter_at.lo));
-    WR8(CVDC->data_lo, r.a);
-    lda(&r, RD8(CZP->meter_at.hi));
-    WR8(CVDC->data_hi, r.a);
-    select_vdc(&r, VDC_DATA);
-    pla(&r);
-    r.c = false;
-    adc(&r, 0);
-    WR8(CVDC->data_lo, r.a);
-    lda(&r, BAT_TILE_PAGE);
-    adc(&r, 0);
-    lda(&r, (uint8_t)(r.a & 0x0F));
-    lda(&r, (uint8_t)(r.a | BAT_PALETTE));
-    WR8(CVDC->data_hi, r.a);
-    set_nz(&r, INC8(CZP->meter_at.lo));
-    if (r.z) {
-        set_nz(&r, INC8(CZP->meter_at.hi));
+    push8(tile);
+    select_vdc(VDC_MAWR);
+    WR8(CVDC->data_lo, RD8(CZP->meter_at.lo));
+    WR8(CVDC->data_hi, RD8(CZP->meter_at.hi));
+    select_vdc(VDC_DATA);
+    tile = pull8();
+    WR8(CVDC->data_lo, tile);
+    WR8(CVDC->data_hi, (uint8_t)((BAT_TILE_PAGE & 0x0F) | BAT_PALETTE));
+    if (INC8(CZP->meter_at.lo) == 0) {
+        (void)INC8(CZP->meter_at.hi);
     }
-    set_nz(&r, DEC8(CZP->meter_cells));
-    return r;
+    (void)DEC8(CZP->meter_cells);
 }
 
-PLAYER_ABI(player_meter_cell)
+void abi_player_meter_cell(void)
+{
+    player_meter_cell(cpu.a);
+}
 
 /*
  * @card 04:576B player_meter_address
@@ -375,23 +345,13 @@ PLAYER_ABI(player_meter_cell)
  * Entry: X, Y. Exit: the address at CardPlayerMeterAt; A the column's bits; C from the last shift; N and V from
  * the low byte before the bits were set, Z from its AND with them.
  */
-Regs player_meter_address(Regs r)
+void player_meter_address(uint8_t column, uint8_t row)
 {
-    WR8(CZP->meter_at.lo, 0);
-    WR8(CZP->meter_at.hi, r.y);
-    for (unsigned i = 0; i < 3; i++) {
-        uint8_t held;
-        uint8_t carried;
-
-        RMW8(CZP->meter_at.hi, old_, (held = old_) >> 1);
-        carried = (held & 0x01) != 0 ? 0x80 : 0;
-        RMW8(CZP->meter_at.lo, old_, ((held = old_) >> 1) | carried);
-        r.c = (held & 0x01) != 0;
-    }
-    lda(&r, r.x);
-    lda(&r, (uint8_t)(r.a & 0x3F));
-    bit_flags(&r, r.a, TSB8(CZP->meter_at.lo, r.a));
-    return r;
+    row_to_address(ADDR_OF(CZP->meter_at.lo), ADDR_OF(CZP->meter_at.hi), row);
+    (void)TSB8(CZP->meter_at.lo, (uint8_t)(column & COLUMN_MASK));
 }
 
-PLAYER_ABI(player_meter_address)
+void abi_player_meter_address(void)
+{
+    player_meter_address(cpu.x, cpu.y);
+}

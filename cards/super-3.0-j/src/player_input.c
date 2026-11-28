@@ -8,11 +8,20 @@
 #include "player.h"
 
 enum {
-    VDC_MAWR = 0, VDC_DATA = 2, SPRITE_BYTES = 8, TICK_BIT = 0x01, TIMER_IRQ_BIT = 0x04, TICKS_HALF = 0x1E,
-    TICKS_SECOND = 0x3C, KEY_I = 0x01, KEY_II = 0x02, KEY_SELECT = 0x04, KEY_DIRECTIONS = 0xF0, NO_MOVE = 0xFF,
+    SPRITE_BYTES = 8, TICK_BIT = 0x01, TIMER_IRQ_BIT = 0x04, TICKS_HALF = 0x1E, TICKS_SECOND = 0x3C,
+    KEY_I = 0x01, KEY_II = 0x02, KEY_SELECT = 0x04, KEY_DIRECTIONS = 0xF0, NO_MOVE = 0xFF,
     NUMBER_SPRITES_AT = 0x10D4, NUMBER_SPRITE_BYTES = 0x18, NUMBER_SPRITE_WORDS = 0x0C, NUMBERS_FIRST_CURSOR = 0x17,
     CURSOR_X_ORIGIN = 0x20, CURSOR_Y_ORIGIN = 0x40, PADS = 5, REPEAT_FIRST_WAIT = 0x1C, REPEAT_WAIT = 4
 };
+
+/* From $50A7: the cursor's sprite put. */
+static Held cursor_shown(Held held)
+{
+    jsr_push(0x50AA);
+    held = player_cursor_put(held);
+    jsr_pop();
+    return held;
+}
 
 /*
  * @card 04:4FC1 player_timer_irq
@@ -24,24 +33,20 @@ enum {
  */
 void player_timer_irq(uint8_t a, uint8_t x, uint8_t y)
 {
-    Regs r = { a, x, y, false, false, false, false };
-
-    pha(&r);
-    phx(&r);
-    phy(&r);
-    WR8(CIRQP->status, r.a);
-    lda(&r, TIMER_IRQ_BIT);
-    WR8(CIRQP->disable, r.a);
+    push8(a);
+    push8(x);
+    push8(y);
+    WR8(CIRQP->status, a);
+    WR8(CIRQP->disable, TIMER_IRQ_BIT);
     cli();
-    lda(&r, TICK_BIT);
-    bit_flags(&r, r.a, TSB8(CZP->tick_owed, r.a));
+    (void)TSB8(CZP->tick_owed, TICK_BIT);
     jsr_push(0x4FD4);
-    r = player_tick(r);
+    player_tick();
     jsr_pop();
     WR8(CIRQP->disable, 0);
-    ply(&r);
-    plx(&r);
-    pla(&r);
+    (void)pull8();
+    (void)pull8();
+    (void)pull8();
 }
 
 void abi_player_timer_irq(void)
@@ -61,38 +66,37 @@ void abi_player_timer_irq(void)
  * WAITS: no.
  * Entry: nothing. Exit: as the flags of its last step; A the ticks (or CardPlayerDigitTime).
  */
-Regs player_tick(Regs r)
+void player_tick(void)
 {
-    bit_flags(&r, TICK_BIT, RD8(CZP->tick_owed));
-    if (r.z) {
-        return r;
+    uint8_t ticks;
+
+    if ((RD8(CZP->tick_owed) & TICK_BIT) == 0) {
+        return;
     }
-    lda(&r, TICK_BIT);
-    bit_flags(&r, r.a, TRB8(CZP->tick_owed, r.a));
+    (void)TRB8(CZP->tick_owed, TICK_BIT);
     (void)INC8(CZP->ticks);
-    lda(&r, RD8(CZP->ticks));
-    compare(&r, r.a, TICKS_HALF);
-    if (r.z) {
-        set_nz(&r, INC8(CZP->blink));
+    ticks = RD8(CZP->ticks);
+    if (ticks == TICKS_HALF) {
+        (void)INC8(CZP->blink);
     }
-    compare(&r, r.a, TICKS_SECOND);
-    if (r.z) {
-        set_nz(&r, INC8(CZP->blink));
-        set_nz(&r, INC8(CZP->seconds));
-        set_nz(&r, INC8(CPLAYER->fade_seconds));
+    if (ticks == TICKS_SECOND) {
+        (void)INC8(CZP->blink);
+        (void)INC8(CZP->seconds);
+        (void)INC8(CPLAYER->fade_seconds);
         WR8(CZP->ticks, 0);
         if ((RD8(CZP->playing) & 0x01) != 0) {
-            lda(&r, RD8(CZP->digit_time));
-            if (!r.z) {
-                set_nz(&r, DEC8(CZP->digit_time));
+            if (RD8(CZP->digit_time) != 0) {
+                (void)DEC8(CZP->digit_time);
             }
         }
     }
-    set_nz(&r, INC8(CRAM->rnd_stir));
-    return r;
+    (void)INC8(CRAM->rnd_stir);
 }
 
-PLAYER_ABI(player_tick)
+void abi_player_tick(void)
+{
+    player_tick();
+}
 
 /*
  * @card 04:5008 player_vsync
@@ -102,41 +106,38 @@ PLAYER_ABI(player_tick)
  * WAITS: for the PCM latch, in the meters.
  * Entry: through CardUserVsyncVector. Exit: as the last part leaves them.
  */
-Regs player_vsync(Regs r)
+void player_vsync(uint8_t y)
 {
+    Held held;
+
     jsr_push(0x500B);
-    r = player_pad_repeat(r);
+    held.a = player_pad_repeat();
     jsr_pop();
+    held.x = PADS;
+    held.y = y;
     if ((RD8(CZP->vram_busy) & 0x01) != 0) {
-        return r;
+        return;
     }
     jsr_push(0x5011);
-    r = player_pad_act(r);
+    held = player_pad_act(held);
     jsr_pop();
     jsr_push(0x5014);
-    r = player_level_meter(r);
+    player_level_meter(held.a);
     jsr_pop();
     jsr_push(0x5017);
-    r = player_draw_numbers(r);
+    player_draw_numbers();
     jsr_pop();
     jsr_push(0x501A);
-    r = player_blink_program_flag(r);
+    player_blink_program_flag();
     jsr_pop();
     jsr_push(0x501D);
-    r = player_blink_step(r);
+    player_blink_step();
     jsr_pop();
-    return r;
 }
 
-PLAYER_ABI(player_vsync)
-
-/* From $50A7: the cursor's sprite put. */
-static Regs cursor_shown(Regs r)
+void abi_player_vsync(void)
 {
-    jsr_push(0x50AA);
-    r = player_cursor_put(r);
-    jsr_pop();
-    return r;
+    player_vsync(cpu.y);
 }
 
 /*
@@ -148,78 +149,69 @@ static Regs cursor_shown(Regs r)
  * WAITS: no.
  * Entry: nothing. Exit: as the path taken leaves them.
  */
-Regs player_pad_act(Regs r)
+Held player_pad_act(Held held)
 {
+    uint8_t move;
+
     if ((RD8(CZP->pad_off) & 0x01) != 0) {
-        return cursor_shown(r);
+        return cursor_shown(held);
     }
-    lda(&r, RD8(CPLAYER->pad_keys[0]));
-    if (r.z) {
-        return cursor_shown(r);
+    held.a = RD8(CPLAYER->pad_keys[0]);
+    if (held.a == 0) {
+        return cursor_shown(held);
     }
-    ldx(&r, r.a);
-    lda(&r, (uint8_t)(r.a & KEY_I));
-    if (!r.z) {
-        lda(&r, 0x01);
-        WR8(CPLAYER->pressed, r.a);
-        lda(&r, RD8(CZP->cursor));
-        WR8(CZP->command, r.a);
-        return cursor_shown(r);
+    held.x = held.a;
+    if (held.x & KEY_I) {
+        WR8(CPLAYER->pressed, 0x01);
+        held.a = RD8(CZP->cursor);
+        WR8(CZP->command, held.a);
+        return cursor_shown(held);
     }
-    lda(&r, r.x);
-    lda(&r, (uint8_t)(r.a & KEY_II));
-    if (!r.z) {
-        lda(&r, RD8(CZP->number_pad));
-        lda(&r, (uint8_t)(r.a ^ 0x01));
-        WR8(CZP->number_pad, r.a);
-        if (!r.z) {
-            return player_numbers_show(r);
+    if (held.x & KEY_II) {
+        held.a = (uint8_t)(RD8(CZP->number_pad) ^ 0x01);
+        WR8(CZP->number_pad, held.a);
+        if (held.a != 0) {
+            return player_numbers_show(held);
         }
-        return player_numbers_hide(r);
+        return player_numbers_hide();
     }
-    lda(&r, r.x);
-    lda(&r, (uint8_t)(r.a & KEY_SELECT));
-    if (!r.z) {
+    held.a = (uint8_t)(held.x & KEY_SELECT);
+    if (held.a != 0) {
         jsr_push(0x5051);
-        r = player_next_palette(r);
+        held = player_next_palette(held);
         jsr_pop();
-        return cursor_shown(r);
+        return cursor_shown(held);
     }
-    lda(&r, r.x);
-    lda(&r, (uint8_t)(r.a & KEY_DIRECTIONS));
-    if (r.z) {
-        return cursor_shown(r);
+    held.a = (uint8_t)(held.x & KEY_DIRECTIONS);
+    if (held.a == 0) {
+        return cursor_shown(held);
     }
-    WR8(CZP->direction, r.a);
-    lda(&r, 3);
+    WR8(CZP->direction, held.a);
+    held.a = 3;
     if ((RD8(CZP->direction) & 0x80) == 0) {
-        lda(&r, 2);
+        held.a = 2;
         if ((RD8(CZP->direction) & 0x40) == 0) {
-            lda(&r, 1);
+            held.a = 1;
             if ((RD8(CZP->direction) & 0x20) == 0) {
                 if ((RD8(CZP->direction) & 0x10) == 0) {
-                    return cursor_shown(r);
+                    return cursor_shown(held);
                 }
-                r.a = 0;
+                held.a = 0;
             }
         }
     }
-    WR8(CZP->direction, r.a);
-    lda(&r, RD8(CZP->cursor));
-    asl_a(&r);
-    asl_a(&r);
-    r.c = false;
-    adc(&r, RD8(CZP->direction));
-    ldy(&r, r.a);
-    lda(&r, rd8((uint16_t)(CardPlayerCursorMoves + r.y)));
-    compare(&r, r.a, NO_MOVE);
-    if (r.z) {
-        return cursor_shown(r);
+    WR8(CZP->direction, held.a);
+    held.y = (uint8_t)(RD8(CZP->cursor) << 2);
+    held.y = (uint8_t)(held.y + RD8(CZP->direction));
+    move = rd8((uint16_t)(CardPlayerCursorMoves + held.y));
+    held.a = move;
+    if (move == NO_MOVE) {
+        return cursor_shown(held);
     }
-    return player_cursor_move(r);
+    return player_cursor_move(move);
 }
 
-PLAYER_ABI(player_pad_act)
+HELD_ABI(player_pad_act)
 
 /*
  * @card 04:507F player_cursor_move
@@ -229,40 +221,40 @@ PLAYER_ABI(player_pad_act)
  * WAITS: no.
  * Entry: A the button. Exit: as player_cursor_put's.
  */
-Regs player_cursor_move(Regs r)
+Held player_cursor_move(uint8_t button)
 {
-    WR8(CZP->cursor, r.a);
+    WidgetLoaded widget;
+    uint8_t cells;
+    Sum y;
+    Held held;
+
+    WR8(CZP->cursor, button);
     jsr_push(0x5083);
-    r = player_widget_load(r);
+    widget = player_widget_load(button);
     jsr_pop();
     WR8(CZP->cursor_sprite[3], 0);
     WR8(CZP->cursor_sprite[1], 0);
-    lda(&r, RD8(CZP->widget_cursor_x));
-    r.c = false;
-    adc(&r, RD8(CZP->widget_column));
-    asl_a(&r);
-    asl_a(&r);
-    asl_a(&r);
-    r.c = false;
-    adc(&r, CURSOR_X_ORIGIN);
-    WR8(CZP->cursor_sprite[2], r.a);
-    lda(&r, RD8(CZP->widget_cursor_y));
-    r.c = false;
-    adc(&r, RD8(CZP->widget_row));
-    asl_a(&r);
-    asl_a(&r);
-    asl_a(&r);
-    r.c = false;
-    adc(&r, CURSOR_Y_ORIGIN);
-    WR8(CZP->cursor_sprite[0], r.a);
-    if (r.c) {
-        lda(&r, 0x01);
-        WR8(CZP->cursor_sprite[1], r.a);
+    cells = RD8(CZP->widget_cursor_x);
+    cells = (uint8_t)(cells + RD8(CZP->widget_column));
+    WR8(CZP->cursor_sprite[2], (uint8_t)((uint8_t)(cells << 3) + CURSOR_X_ORIGIN));
+    cells = RD8(CZP->widget_cursor_y);
+    cells = (uint8_t)(cells + RD8(CZP->widget_row));
+    y = add8((uint8_t)(cells << 3), CURSOR_Y_ORIGIN, false);
+    WR8(CZP->cursor_sprite[0], y.value);
+    held.a = y.value;
+    if (y.carry) {
+        held.a = 0x01;
+        WR8(CZP->cursor_sprite[1], held.a);
     }
-    return cursor_shown(r);
+    held.x = widget.x;
+    held.y = widget.y;
+    return cursor_shown(held);
 }
 
-PLAYER_ABI(player_cursor_move)
+void abi_player_cursor_move(void)
+{
+    abi_leave(player_cursor_move(cpu.a));
+}
 
 /*
  * @card 04:525B player_numbers_show
@@ -272,21 +264,17 @@ PLAYER_ABI(player_cursor_move)
  * WAITS: no.
  * Entry: A, X, Y (pushed by the block move). Exit: as player_cursor_move's.
  */
-Regs player_numbers_show(Regs r)
+Held player_numbers_show(Held held)
 {
-    select_vdc(&r, VDC_MAWR);
-    st1((uint8_t)NUMBER_SPRITES_AT);
-    st2((uint8_t)(NUMBER_SPRITES_AT >> 8));
-    select_vdc(&r, VDC_DATA);
-    tia(&r, CardPlayerNumberPadSprites, ADDR_OF(CVDC->data_lo), NUMBER_SPRITE_BYTES);
-    SMB(CZP->number_pad, 0);
-    lda(&r, RD8(CZP->cursor));
-    WR8(CZP->pad_return, r.a);
-    lda(&r, NUMBERS_FIRST_CURSOR);
-    return player_cursor_move(r);
+    aim_vdc_write(NUMBER_SPRITES_AT);
+    held.a = VDC_DATA;
+    tia(held, CardPlayerNumberPadSprites, ADDR_OF(CVDC->data_lo), NUMBER_SPRITE_BYTES);
+    (void)SMB(CZP->number_pad, 0);
+    WR8(CZP->pad_return, RD8(CZP->cursor));
+    return player_cursor_move(NUMBERS_FIRST_CURSOR);
 }
 
-PLAYER_ABI(player_numbers_show)
+HELD_ABI(player_numbers_show)
 
 /*
  * @card 04:5297 player_numbers_hide
@@ -296,25 +284,25 @@ PLAYER_ABI(player_numbers_show)
  * WAITS: no.
  * Entry: nothing. Exit: as player_cursor_move's.
  */
-Regs player_numbers_hide(Regs r)
+Held player_numbers_hide(void)
 {
-    select_vdc(&r, VDC_MAWR);
-    st1((uint8_t)NUMBER_SPRITES_AT);
-    st2((uint8_t)(NUMBER_SPRITES_AT >> 8));
-    select_vdc(&r, VDC_DATA);
-    ldx(&r, NUMBER_SPRITE_WORDS);
-    do {
+    uint8_t button;
+
+    aim_vdc_write(NUMBER_SPRITES_AT);
+    for (unsigned i = 0; i < NUMBER_SPRITE_WORDS; i++) {
         st1(0x00);
         st2(0x00);
-        ldx(&r, (uint8_t)(r.x - 1));
-    } while (!r.z);
+    }
     WR8(CZP->number_pad, 0);
-    lda(&r, RD8(CZP->pad_return));
-    WR8(CZP->cursor, r.a);
-    return player_cursor_move(r);
+    button = RD8(CZP->pad_return);
+    WR8(CZP->cursor, button);
+    return player_cursor_move(button);
 }
 
-PLAYER_ABI(player_numbers_hide)
+void abi_player_numbers_hide(void)
+{
+    abi_leave(player_numbers_hide());
+}
 
 /*
  * @card 04:5596 player_pad_repeat
@@ -325,46 +313,46 @@ PLAYER_ABI(player_numbers_hide)
  * WAITS: no.
  * Entry: nothing. Exit: X 5, C 1, Z 1, N 0; A the last value loaded.
  */
-Regs player_pad_repeat(Regs r)
+uint8_t player_pad_repeat(void)
 {
-    ldx(&r, 0);
-    do {
-        bool stands = true;
+    uint8_t last = 0;
 
-        lda(&r, RD8_IDX(COL(CRAM->pad_now), r.x));
-        WR8_IDX(COL(CPLAYER->pad_keys), r.x, r.a);
-        if (r.z) {
-            WR8_IDX(COL(CPLAYER->pad_wait), r.x, 0);
-            stands = false;
+    for (unsigned pad = 0; pad < PADS; pad++) {
+        bool stands = false;
+
+        last = RD8_IDX(COL(CRAM->pad_now), pad);
+        WR8_IDX(COL(CPLAYER->pad_keys), pad, last);
+        if (last == 0) {
+            WR8_IDX(COL(CPLAYER->pad_wait), pad, 0);
         } else {
-            lda(&r, RD8_IDX(COL(CPLAYER->pad_wait), r.x));
-            if (r.z) {
-                lda(&r, REPEAT_FIRST_WAIT);
-                WR8_IDX(COL(CPLAYER->pad_wait), r.x, r.a);
+            last = RD8_IDX(COL(CPLAYER->pad_wait), pad);
+            if (last == 0) {
+                last = REPEAT_FIRST_WAIT;
+                WR8_IDX(COL(CPLAYER->pad_wait), pad, last);
+                stands = true;
             } else {
-                uint16_t wait = (uint16_t)(COL(CPLAYER->pad_wait) + r.x);
-                uint8_t left = (uint8_t)(rd8(wait) - 1);
+                uint8_t left = (uint8_t)(RD8_IDX(COL(CPLAYER->pad_wait), pad) - 1);
 
-                wr8(wait, left);
-                set_nz(&r, left);
-                if (r.z) {
-                    lda(&r, REPEAT_WAIT);
-                    WR8_IDX(COL(CPLAYER->pad_wait), r.x, r.a);
-                } else {
-                    stands = false;
+                WR8_IDX(COL(CPLAYER->pad_wait), pad, left);
+                if (left == 0) {
+                    last = REPEAT_WAIT;
+                    WR8_IDX(COL(CPLAYER->pad_wait), pad, last);
+                    stands = true;
                 }
             }
         }
         if (!stands) {
-            WR8_IDX(COL(CPLAYER->pad_keys), r.x, 0);
+            WR8_IDX(COL(CPLAYER->pad_keys), pad, 0);
         }
-        ldx(&r, (uint8_t)(r.x + 1));
-        compare(&r, r.x, PADS);
-    } while (!r.c);
-    return r;
+    }
+    return last;
 }
 
-PLAYER_ABI(player_pad_repeat)
+void abi_player_pad_repeat(void)
+{
+    cpu.a = player_pad_repeat();
+    cpu.x = PADS;
+}
 
 /*
  * @card 04:553E player_wait_press
@@ -373,21 +361,20 @@ PLAYER_ABI(player_pad_repeat)
  * WAITS: up to A seconds, on the interrupts.
  * Entry: A the seconds. Exit: X the buttons and N, Z from it when pressed; else C 0 and the compare's N, Z.
  */
-Regs player_wait_press(Regs r)
+Held player_wait_press(Held held)
 {
     WR8(CRAM->pad_pressed[0], 0);
     WR8(CZP->seconds, 0);
     do {
-        ldx(&r, RD8(CRAM->pad_pressed[0]));
-        if (!r.z) {
-            return r;
+        held.x = RD8(CRAM->pad_pressed[0]);
+        if (held.x != 0) {
+            break;
         }
-        compare(&r, r.a, RD8(CZP->seconds));
-    } while (r.c);
-    return r;
+    } while (held.a >= RD8(CZP->seconds));
+    return held;
 }
 
-PLAYER_ABI(player_wait_press)
+HELD_ABI(player_wait_press)
 
 /*
  * @card 04:554D player_wait_frames
@@ -396,15 +383,15 @@ PLAYER_ABI(player_wait_press)
  * WAITS: for Y vertical syncs.
  * Entry: Y (0 means 256). Exit: Y 0, Z 1, N 0; the rest as ex_vsync leaves them.
  */
-Regs player_wait_frames(Regs r)
+Held player_wait_frames(Held held)
 {
     do {
         jsr_push(0x5550);
-        take(&r, ex_vsync());
+        held = held_after(held, ex_vsync());
         jsr_pop();
-        ldy(&r, (uint8_t)(r.y - 1));
-    } while (!r.z);
-    return r;
+        held.y--;
+    } while (held.y != 0);
+    return held;
 }
 
-PLAYER_ABI(player_wait_frames)
+HELD_ABI(player_wait_frames)
