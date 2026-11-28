@@ -513,3 +513,38 @@ D95A,abs,CardMgrResultTexts,the text a format's result shows
 1D,zp,CardPlayerPausedSeconds,the count of seconds kept while paused
 23,zp,CardPlayerDigit,the value of the digit button just pressed
 59,zp,CardPlayerSecondDigit,bit 0 set once the first of the intro scan's two digits is typed
+DC,zp,CardGrpMask,the graphics routines: the dots of a word a draw changes
+DD,zp,CardGrpMaskInverse,the graphics routines: the inverse of CardGrpMask
+DE,zp,CardGrpDotColumn,"the tile column, in dots, of the word CardGrpPlanes holds, $FF none; scratch while a character is drawn"
+DF,zp,CardGrpDotRow,"the row of the word CardGrpPlanes holds, $FF none; scratch while a character is drawn"
+E0,zp,CardGrpPlanes,the four plane bytes last written for a dot; scratch while a character is drawn
+E4,zp,CardGrpStack,"where a flood fill keeps its stack of seeds, as grp_set_base was given it"
+E5,zp,CardGrpStackHi,the fill stack's address: high byte
+2616,abs,CardGrpBase,where the bitmap starts in VRAM
+2617,abs,CardGrpBaseHi,the bitmap's VRAM address: high byte
+2618,abs,CardGrpMode,"the character mode: bits 0-1 a 12 dot font, bit 2 glyphs from the caller"
+2619,abs,CardGrpGlyph,"a character's 32 glyph bytes; in a border fill, by colour, whether it is a border"
+2639,abs,CardGrpBit,the last dot's column within its tile
+263A,abs,CardGrpSeedColor,the colour a flood fill replaces
+263B,abs,CardGrpSeedRow,the row of the fill's seed being worked
+263C,abs,CardGrpLineCount,a sloped line's dots drawn
+263D,abs,CardGrpError,a sloped line's error
+263E,abs,CardGrpErrorHi,a sloped line's error: high byte
+2641,abs,CardGrpMajor,a sloped line's longer distance
+2642,abs,CardGrpMinor,a sloped line's shorter distance
+2643,abs,CardGrpSteep,not 0 when a sloped line is longer down than across
+2644,abs,CardGrpSpan,the whole tiles a horizontal line crosses
+2645,abs,CardGrpStackTop,the bytes on a flood fill's stack
+2641,abs,CardGrpRowBitsLo,"grp_char_dots: the glyph row being drawn, low byte"
+2642,abs,CardGrpRowBitsHi,"grp_char_dots: the glyph row being drawn, high byte"
+2643,abs,CardGrpDotColor,grp_char_dots: the colour of the glyph's set dots
+22BD,abs,CardGrpTextColumn,grp_show_text: the column of the next character
+22BE,abs,CardGrpTextRow,grp_show_text: the row of the text's line
+C000,abs,CardGrpBits,"bank 3: a column's bit, 0 to 7"
+C008,abs,CardGrpRowHigh,bank 3: the high byte of each tile row's place in the bitmap
+C028,abs,CardGrpMapSteps,bank 3: the map row step by width setting
+C02C,abs,CardGrpFromMasks,bank 3: the dots from a column to the right edge of its tile
+C034,abs,CardGrpToMasks,bank 3: the dots from a tile's left edge to a column
+FE70,abs,CardGrpEntries,"the graphics entry's 17 functions, by _DH"
+263F,abs,CardGrpAcross,"the graphics routines' working byte: a line's step across, a font dot's width less one, the map's row step, a character's column"
+2640,abs,CardGrpDown,"the graphics routines' working byte: a line's step down, a font dot's height less one, the map's width setting, a character's row"

@@ -3,6 +3,12 @@
 
 record,CardZeroPage,aos,2000,1,100,CZP
 member,CardZeroPage,args,u8[8],F8,CardAl,
+member,CardZeroPage,grp_mask,u8,DC,CardGrpMask,
+member,CardZeroPage,grp_mask_inverse,u8,DD,CardGrpMaskInverse,
+member,CardZeroPage,grp_dot_column,u8,DE,CardGrpDotColumn,
+member,CardZeroPage,grp_dot_row,u8,DF,CardGrpDotRow,
+member,CardZeroPage,grp_planes,u8[4],E0,CardGrpPlanes,
+member,CardZeroPage,grp_stack,u16le,E4,CardGrpStack|CardGrpStackHi,
 member,CardZeroPage,sound_busy,u8,E6,CardSoundBusy,
 member,CardZeroPage,psg_state,u8,E7,CardPsgState,
 member,CardZeroPage,psg_ptr,u16le,E8,CardPsgPtr|CardPsgPtrHi,
@@ -176,6 +182,7 @@ member,CardRam,adpcm_rate,u8,AA,CardAdpcmRate,
 member,CardRam,byte_count,u16le,B3,CardByteCount|CardByteCountHi,
 member,CardRam,saved_mprs,u8[8],B5,CardSavedMprs,
 member,CardRam,font_shift,u8,BD,CardFontShift,
+member,CardRam,text_row,u8,BE,CardGrpTextRow,
 member,CardRam,ad_trans_sent,u8,C1,CardAdTransSent,
 member,CardRam,ad_trans_step,u8,C2,CardAdTransStep,
 member,CardRam,ad_trans_address,u8,C3,CardAdTransAddress,
@@ -246,6 +253,7 @@ alias,CardRam,adpcm_address,adpcm_address_word.lo,
 # font.c and math.c name parts of the eight saved MPRs for their own use; the same bytes.
 alias,CardRam,font_saved_mprs,saved_mprs+3[2],CardFontSavedMprs
 alias,CardRam,saved_mpr6,saved_mprs+6,CardSavedMpr6
+alias,CardRam,text_column,font_shift,CardGrpTextColumn
 
 # The backup memory, bank $F7, seen at $8000 while the card maps it to MPR4: 2 KB.
 record,BackupMemory,aos,8000,1,800,CBM
@@ -532,3 +540,33 @@ member,CardManagerTables,cursor_pointers,u8[8],804,CardMgrCursorPlaces,
 member,CardManagerTables,act_table,u8[12],84A,CardMgrActTable,
 member,CardManagerTables,menu_table,u8[6],866,CardMgrMenuTable,
 member,CardManagerTables,result_texts,u8[2],8EE,CardMgrResultTexts,
+
+record,CardGraphicsRam,aos,2616,1,30,CGRP
+member,CardGraphicsRam,base,u16le,00,CardGrpBase|CardGrpBaseHi,
+member,CardGraphicsRam,mode,u8,02,CardGrpMode,
+member,CardGraphicsRam,glyph,u8[32],03,CardGrpGlyph,
+member,CardGraphicsRam,bit,u8,23,CardGrpBit,
+member,CardGraphicsRam,seed_color,u8,24,CardGrpSeedColor,
+member,CardGraphicsRam,seed_row,u8,25,CardGrpSeedRow,
+member,CardGraphicsRam,line_count,u8,26,CardGrpLineCount,
+member,CardGraphicsRam,error,u16le,27,CardGrpError|CardGrpErrorHi,
+member,CardGraphicsRam,across,u8,29,CardGrpAcross,
+member,CardGraphicsRam,down,u8,2A,CardGrpDown,
+member,CardGraphicsRam,major,u8,2B,CardGrpMajor,
+member,CardGraphicsRam,minor,u8,2C,CardGrpMinor,
+member,CardGraphicsRam,steep,u8,2D,CardGrpSteep,
+member,CardGraphicsRam,span,u8,2E,CardGrpSpan,
+member,CardGraphicsRam,stack_top,u8,2F,CardGrpStackTop,
+alias,CardGraphicsRam,row_bits_lo,major,CardGrpRowBitsLo
+alias,CardGraphicsRam,row_bits_hi,minor,CardGrpRowBitsHi
+alias,CardGraphicsRam,dot_color,steep,CardGrpDotColor
+
+record,CardGraphicsTables,aos,C000,1,3C,CGRPT
+member,CardGraphicsTables,bits,u8[8],00,CardGrpBits,
+member,CardGraphicsTables,row_high,u8[32],08,CardGrpRowHigh,
+member,CardGraphicsTables,map_steps,u8[4],28,CardGrpMapSteps,
+member,CardGraphicsTables,from_masks,u8[8],2C,CardGrpFromMasks,
+member,CardGraphicsTables,to_masks,u8[8],34,CardGrpToMasks,
+
+record,CardGraphicsEntries,aos,FE70,1,22,CGRPE
+member,CardGraphicsEntries,list,u8[34],00,CardGrpEntries,

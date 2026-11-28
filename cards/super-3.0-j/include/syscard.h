@@ -653,4 +653,42 @@ void bm_act_delete_ask(void);
 void bm_act_formatted(void);
 void bm_act_deleted(void);
 
+/* The graphics routines (bank 3, graphics.c), their entry and its jump table entry. */
+enum { GRP_FUNCTIONS = 17 };
+CardExit vec_ex_imode(uint8_t mode);
+CardExit grp_box(void);
+CardExit grp_fill_box(void);
+CardExit grp_fill_rows(void);
+CardExit grp_line(void);
+CardExit grp_vline(void);
+CardExit grp_line_sloped(void);
+CardExit grp_dot(void);
+CardExit grp_dot_read(void);
+CardExit grp_dot_cached(void);
+CardExit grp_point(void);
+CardExit grp_paint(void);
+CardExit grp_paint_scan(uint8_t from, uint8_t last);
+CardExit grp_paint_border(void);
+CardExit grp_paint_border_scan(uint8_t from, uint8_t last);
+CardExit grp_border_colors(void);
+CardExit grp_clear(void);
+CardExit grp_hline(uint8_t first, uint8_t last);
+void grp_fill_tiles(uint8_t count);
+CardExit grp_plot_mask(uint8_t mask);
+CardExit grp_char_dots(void);
+CardExit grp_char(void);
+CardExit grp_char_plane(uint8_t mask);
+CardExit grp_dot_address(void);
+void grp_set_base(void);
+void grp_forget_dot(void);
+void grp_set_mode(void);
+CardExit grp_map_fill(void);
+void grp_get_base(void);
+CardExit grp_order_columns(void);
+CardExit grp_order_rows(void);
+CardExit grp_load_glyph(void);
+CardExit grp_show_text(void);
+CardExit grp_bios(void);
+CardExit vec_grp_bios(void);
+
 #endif

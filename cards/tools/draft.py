@@ -46,7 +46,7 @@ for s,e,name,hdr in R:
         n,op,mode,ops,t=huc.decode(buf,d,pc); assert op,(hex(pc))
         ins.append((pc,n,op,mode,ops,t)); pc+=n
     assert pc==e,(name,hex(pc))
-    local=sorted({i[5] for i in ins if i[3] in('rel','zrel') and i[5] not in labels and s<=i[5]<e})
+    local=sorted({i[5] for i in ins if (i[3] in('rel','zrel') or (i[2] in('jmp','jsr') and i[3]=='abs')) and i[5] not in labels and s<=i[5]<e})
     lab={a:f"{name}_at{k}" for k,a in enumerate(local)}
     def tgt(a):
         if a in lab: return lab[a]

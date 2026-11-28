@@ -119,7 +119,13 @@ typedef struct {
     uint8_t meter_right; /* CardPlayerMeterRight */
     uint8_t meter_plane0; /* CardPlayerMeterPlane0 */
     uint8_t meter_plane1; /* CardPlayerMeterPlane1 */
-    uint8_t _gap_009E[72]; /* no name yet: $209E-$20E5 */
+    uint8_t _gap_009E[62]; /* no name yet: $209E-$20DB */
+    uint8_t grp_mask; /* CardGrpMask */
+    uint8_t grp_mask_inverse; /* CardGrpMaskInverse */
+    uint8_t grp_dot_column; /* CardGrpDotColumn */
+    uint8_t grp_dot_row; /* CardGrpDotRow */
+    uint8_t grp_planes[4]; /* CardGrpPlanes */
+    U16LE grp_stack; /* CardGrpStack +1 */
     uint8_t sound_busy; /* CardSoundBusy */
     uint8_t psg_state; /* CardPsgState */
     U16LE psg_ptr; /* CardPsgPtr +1 */
@@ -237,6 +243,13 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_left) + 0 == Car
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_right) + 0 == CardPlayerMeterRight, "CardZeroPage.meter_right is not at CardPlayerMeterRight");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_plane0) + 0 == CardPlayerMeterPlane0, "CardZeroPage.meter_plane0 is not at CardPlayerMeterPlane0");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_plane1) + 0 == CardPlayerMeterPlane1, "CardZeroPage.meter_plane1 is not at CardPlayerMeterPlane1");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_mask) + 0 == CardGrpMask, "CardZeroPage.grp_mask is not at CardGrpMask");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_mask_inverse) + 0 == CardGrpMaskInverse, "CardZeroPage.grp_mask_inverse is not at CardGrpMaskInverse");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_dot_column) + 0 == CardGrpDotColumn, "CardZeroPage.grp_dot_column is not at CardGrpDotColumn");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_dot_row) + 0 == CardGrpDotRow, "CardZeroPage.grp_dot_row is not at CardGrpDotRow");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_planes) + 0 == CardGrpPlanes, "CardZeroPage.grp_planes is not at CardGrpPlanes");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_stack) + 0 == CardGrpStack, "CardZeroPage.grp_stack is not at CardGrpStack");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, grp_stack) + 1 == CardGrpStackHi, "CardZeroPage.grp_stack is not at CardGrpStackHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, sound_busy) + 0 == CardSoundBusy, "CardZeroPage.sound_busy is not at CardSoundBusy");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_state) + 0 == CardPsgState, "CardZeroPage.psg_state is not at CardPsgState");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_ptr) + 0 == CardPsgPtr, "CardZeroPage.psg_ptr is not at CardPsgPtr");
@@ -346,8 +359,9 @@ typedef struct {
     uint8_t _gap_00AB[8]; /* no name yet: $22AB-$22B2 */
     U16LE byte_count; /* CardByteCount +1 */
     union { uint8_t saved_mprs[8]; struct { uint8_t _pad_font_saved_mprs[3]; uint8_t font_saved_mprs[2]; }; struct { uint8_t _pad_saved_mpr6[6]; uint8_t saved_mpr6; }; }; /* CardSavedMprs */
-    uint8_t font_shift; /* CardFontShift */
-    uint8_t _gap_00BE[3]; /* no name yet: $22BE-$22C0 */
+    union { uint8_t font_shift; uint8_t text_column; }; /* CardFontShift */
+    uint8_t text_row; /* CardGrpTextRow */
+    uint8_t _gap_00BF[2]; /* no name yet: $22BF-$22C0 */
     uint8_t ad_trans_sent; /* CardAdTransSent */
     uint8_t ad_trans_step; /* CardAdTransStep */
     uint8_t ad_trans_address; /* CardAdTransAddress */
@@ -456,6 +470,8 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, saved_mprs) + 0 == CardSavedMprs
 _Static_assert(CardRam_BASE + offsetof(CardRam, font_saved_mprs) == CardFontSavedMprs, "CardRam.font_saved_mprs is not at CardFontSavedMprs");
 _Static_assert(CardRam_BASE + offsetof(CardRam, saved_mpr6) == CardSavedMpr6, "CardRam.saved_mpr6 is not at CardSavedMpr6");
 _Static_assert(CardRam_BASE + offsetof(CardRam, font_shift) + 0 == CardFontShift, "CardRam.font_shift is not at CardFontShift");
+_Static_assert(CardRam_BASE + offsetof(CardRam, text_column) == CardGrpTextColumn, "CardRam.text_column is not at CardGrpTextColumn");
+_Static_assert(CardRam_BASE + offsetof(CardRam, text_row) + 0 == CardGrpTextRow, "CardRam.text_row is not at CardGrpTextRow");
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_sent) + 0 == CardAdTransSent, "CardRam.ad_trans_sent is not at CardAdTransSent");
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_step) + 0 == CardAdTransStep, "CardRam.ad_trans_step is not at CardAdTransStep");
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_address) + 0 == CardAdTransAddress, "CardRam.ad_trans_address is not at CardAdTransAddress");
@@ -1314,5 +1330,76 @@ _Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, act_table) +
 _Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, menu_table) + 0 == CardMgrMenuTable, "CardManagerTables.menu_table is not at CardMgrMenuTable");
 _Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, result_texts) + 0 == CardMgrResultTexts, "CardManagerTables.result_texts is not at CardMgrResultTexts");
 #define CMGRT ((CardManagerTables *)CardManagerTables_BASE)
+
+/* CardGraphicsRam: one struct at $2616, 1 element(s), 48 bytes */
+#define CardGraphicsRam_BASE 0x2616
+#define CardGraphicsRam_COUNT 1
+typedef struct {
+    U16LE base; /* CardGrpBase +1 */
+    uint8_t mode; /* CardGrpMode */
+    uint8_t glyph[32]; /* CardGrpGlyph */
+    uint8_t bit; /* CardGrpBit */
+    uint8_t seed_color; /* CardGrpSeedColor */
+    uint8_t seed_row; /* CardGrpSeedRow */
+    uint8_t line_count; /* CardGrpLineCount */
+    U16LE error; /* CardGrpError +1 */
+    uint8_t across; /* CardGrpAcross */
+    uint8_t down; /* CardGrpDown */
+    union { uint8_t major; uint8_t row_bits_lo; }; /* CardGrpMajor */
+    union { uint8_t minor; uint8_t row_bits_hi; }; /* CardGrpMinor */
+    union { uint8_t steep; uint8_t dot_color; }; /* CardGrpSteep */
+    uint8_t span; /* CardGrpSpan */
+    uint8_t stack_top; /* CardGrpStackTop */
+} CardGraphicsRam;
+_Static_assert(sizeof(CardGraphicsRam) == 0x30, "CardGraphicsRam size");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, base) + 0 == CardGrpBase, "CardGraphicsRam.base is not at CardGrpBase");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, base) + 1 == CardGrpBaseHi, "CardGraphicsRam.base is not at CardGrpBaseHi");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, mode) + 0 == CardGrpMode, "CardGraphicsRam.mode is not at CardGrpMode");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, glyph) + 0 == CardGrpGlyph, "CardGraphicsRam.glyph is not at CardGrpGlyph");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, bit) + 0 == CardGrpBit, "CardGraphicsRam.bit is not at CardGrpBit");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, seed_color) + 0 == CardGrpSeedColor, "CardGraphicsRam.seed_color is not at CardGrpSeedColor");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, seed_row) + 0 == CardGrpSeedRow, "CardGraphicsRam.seed_row is not at CardGrpSeedRow");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, line_count) + 0 == CardGrpLineCount, "CardGraphicsRam.line_count is not at CardGrpLineCount");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, error) + 0 == CardGrpError, "CardGraphicsRam.error is not at CardGrpError");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, error) + 1 == CardGrpErrorHi, "CardGraphicsRam.error is not at CardGrpErrorHi");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, across) + 0 == CardGrpAcross, "CardGraphicsRam.across is not at CardGrpAcross");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, down) + 0 == CardGrpDown, "CardGraphicsRam.down is not at CardGrpDown");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, major) + 0 == CardGrpMajor, "CardGraphicsRam.major is not at CardGrpMajor");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, row_bits_lo) == CardGrpRowBitsLo, "CardGraphicsRam.row_bits_lo is not at CardGrpRowBitsLo");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, minor) + 0 == CardGrpMinor, "CardGraphicsRam.minor is not at CardGrpMinor");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, row_bits_hi) == CardGrpRowBitsHi, "CardGraphicsRam.row_bits_hi is not at CardGrpRowBitsHi");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, steep) + 0 == CardGrpSteep, "CardGraphicsRam.steep is not at CardGrpSteep");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, dot_color) == CardGrpDotColor, "CardGraphicsRam.dot_color is not at CardGrpDotColor");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, span) + 0 == CardGrpSpan, "CardGraphicsRam.span is not at CardGrpSpan");
+_Static_assert(CardGraphicsRam_BASE + offsetof(CardGraphicsRam, stack_top) + 0 == CardGrpStackTop, "CardGraphicsRam.stack_top is not at CardGrpStackTop");
+#define CGRP ((CardGraphicsRam *)CardGraphicsRam_BASE)
+
+/* CardGraphicsTables: one struct at $C000, 1 element(s), 60 bytes */
+#define CardGraphicsTables_BASE 0xC000
+#define CardGraphicsTables_COUNT 1
+typedef struct {
+    uint8_t bits[8]; /* CardGrpBits */
+    uint8_t row_high[32]; /* CardGrpRowHigh */
+    uint8_t map_steps[4]; /* CardGrpMapSteps */
+    uint8_t from_masks[8]; /* CardGrpFromMasks */
+    uint8_t to_masks[8]; /* CardGrpToMasks */
+} CardGraphicsTables;
+_Static_assert(sizeof(CardGraphicsTables) == 0x3C, "CardGraphicsTables size");
+_Static_assert(CardGraphicsTables_BASE + offsetof(CardGraphicsTables, bits) + 0 == CardGrpBits, "CardGraphicsTables.bits is not at CardGrpBits");
+_Static_assert(CardGraphicsTables_BASE + offsetof(CardGraphicsTables, row_high) + 0 == CardGrpRowHigh, "CardGraphicsTables.row_high is not at CardGrpRowHigh");
+_Static_assert(CardGraphicsTables_BASE + offsetof(CardGraphicsTables, map_steps) + 0 == CardGrpMapSteps, "CardGraphicsTables.map_steps is not at CardGrpMapSteps");
+_Static_assert(CardGraphicsTables_BASE + offsetof(CardGraphicsTables, from_masks) + 0 == CardGrpFromMasks, "CardGraphicsTables.from_masks is not at CardGrpFromMasks");
+_Static_assert(CardGraphicsTables_BASE + offsetof(CardGraphicsTables, to_masks) + 0 == CardGrpToMasks, "CardGraphicsTables.to_masks is not at CardGrpToMasks");
+#define CGRPT ((CardGraphicsTables *)CardGraphicsTables_BASE)
+
+/* CardGraphicsEntries: one struct at $FE70, 1 element(s), 34 bytes */
+#define CardGraphicsEntries_BASE 0xFE70
+#define CardGraphicsEntries_COUNT 1
+typedef struct {
+    uint8_t list[34]; /* CardGrpEntries */
+} CardGraphicsEntries;
+_Static_assert(sizeof(CardGraphicsEntries) == 0x22, "CardGraphicsEntries size");
+_Static_assert(CardGraphicsEntries_BASE + offsetof(CardGraphicsEntries, list) + 0 == CardGrpEntries, "CardGraphicsEntries.list is not at CardGrpEntries");
+#define CGRPE ((CardGraphicsEntries *)CardGraphicsEntries_BASE)
 
 #endif

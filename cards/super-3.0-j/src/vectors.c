@@ -78,6 +78,7 @@ void abi_ex_scrsiz(void);
 void abi_ex_dotmod(void);
 void abi_ex_scrmod(void);
 void abi_ex_satclr(void);
+void abi_grp_bios(void);
 void abi_ma_mul8u(void);
 void abi_ex_memopen(void);
 
@@ -1404,4 +1405,21 @@ MathRegs vec_ma_div8u(MathRegs r)
 void abi_vec_ma_div8u(void)
 {
     abi_ma_div8u();
+}
+
+/*
+ * @card 00:E0DB vec_grp_bios
+ * WHAT IT DOES: The jump table's entry for grp_bios: goes to it.
+ * HOW: A JMP to grp_bios, no frame of its own: the caller's JSR frame is the one grp_bios returns through.
+ * WAITS: as grp_bios.
+ * Entry, exit: as grp_bios.
+ */
+CardExit vec_grp_bios(void)
+{
+    return grp_bios();
+}
+
+void abi_vec_grp_bios(void)
+{
+    abi_grp_bios();
 }

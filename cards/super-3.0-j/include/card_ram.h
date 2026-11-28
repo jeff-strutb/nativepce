@@ -516,5 +516,40 @@
 #define CardPlayerPausedSeconds 0x201D /* the count of seconds kept while paused */
 #define CardPlayerDigit 0x2023 /* the value of the digit button just pressed */
 #define CardPlayerSecondDigit 0x2059 /* bit 0 set once the first of the intro scan's two digits is typed */
+#define CardGrpMask 0x20DC /* the graphics routines: the dots of a word a draw changes */
+#define CardGrpMaskInverse 0x20DD /* the graphics routines: the inverse of CardGrpMask */
+#define CardGrpDotColumn 0x20DE /* the tile column, in dots, of the word CardGrpPlanes holds, $FF none; scratch while a character is drawn */
+#define CardGrpDotRow 0x20DF /* the row of the word CardGrpPlanes holds, $FF none; scratch while a character is drawn */
+#define CardGrpPlanes 0x20E0 /* the four plane bytes last written for a dot; scratch while a character is drawn */
+#define CardGrpStack 0x20E4 /* where a flood fill keeps its stack of seeds, as grp_set_base was given it */
+#define CardGrpStackHi 0x20E5 /* the fill stack's address: high byte */
+#define CardGrpBase 0x2616 /* where the bitmap starts in VRAM */
+#define CardGrpBaseHi 0x2617 /* the bitmap's VRAM address: high byte */
+#define CardGrpMode 0x2618 /* the character mode: bits 0-1 a 12 dot font, bit 2 glyphs from the caller */
+#define CardGrpGlyph 0x2619 /* a character's 32 glyph bytes; in a border fill, by colour, whether it is a border */
+#define CardGrpBit 0x2639 /* the last dot's column within its tile */
+#define CardGrpSeedColor 0x263A /* the colour a flood fill replaces */
+#define CardGrpSeedRow 0x263B /* the row of the fill's seed being worked */
+#define CardGrpLineCount 0x263C /* a sloped line's dots drawn */
+#define CardGrpError 0x263D /* a sloped line's error */
+#define CardGrpErrorHi 0x263E /* a sloped line's error: high byte */
+#define CardGrpMajor 0x2641 /* a sloped line's longer distance */
+#define CardGrpMinor 0x2642 /* a sloped line's shorter distance */
+#define CardGrpSteep 0x2643 /* not 0 when a sloped line is longer down than across */
+#define CardGrpSpan 0x2644 /* the whole tiles a horizontal line crosses */
+#define CardGrpStackTop 0x2645 /* the bytes on a flood fill's stack */
+#define CardGrpRowBitsLo 0x2641 /* grp_char_dots: the glyph row being drawn, low byte */
+#define CardGrpRowBitsHi 0x2642 /* grp_char_dots: the glyph row being drawn, high byte */
+#define CardGrpDotColor 0x2643 /* grp_char_dots: the colour of the glyph's set dots */
+#define CardGrpTextColumn 0x22BD /* grp_show_text: the column of the next character */
+#define CardGrpTextRow 0x22BE /* grp_show_text: the row of the text's line */
+#define CardGrpBits 0xC000 /* bank 3: a column's bit, 0 to 7 */
+#define CardGrpRowHigh 0xC008 /* bank 3: the high byte of each tile row's place in the bitmap */
+#define CardGrpMapSteps 0xC028 /* bank 3: the map row step by width setting */
+#define CardGrpFromMasks 0xC02C /* bank 3: the dots from a column to the right edge of its tile */
+#define CardGrpToMasks 0xC034 /* bank 3: the dots from a tile's left edge to a column */
+#define CardGrpEntries 0xFE70 /* the graphics entry's 17 functions, by _DH */
+#define CardGrpAcross 0x263F /* the graphics routines' working byte: a line's step across, a font dot's width less one, the map's row step, a character's column */
+#define CardGrpDown 0x2640 /* the graphics routines' working byte: a line's step down, a font dot's height less one, the map's width setting, a character's row */
 
 #endif

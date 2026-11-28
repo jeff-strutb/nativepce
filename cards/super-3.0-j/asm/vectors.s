@@ -621,3 +621,11 @@ vec_ma_mul16s:
 ; Entry, exit: as ma_div8u.
 vec_ma_div8u:
     jmp ma_div8u
+
+; @card 00:E0DB vec_grp_bios
+; WHAT IT DOES: The jump table's entry for grp_bios: goes to it.
+; HOW: A JMP to grp_bios, no frame of its own: the caller's JSR frame is the one grp_bios returns through.
+; WAITS: as grp_bios.
+; Entry, exit: as grp_bios.
+vec_grp_bios:
+    jmp grp_bios
