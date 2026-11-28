@@ -1,12 +1,12 @@
 ; @card 00:E6CF run_bank2_tasks
-; WHAT IT DOES: Runs the card's CD player tasks in its bank 2: the first (at $CD12) when CardPlayerMode is not zero, the second (at $C2EF)
-; unless it is 1; each that answers 0 marks itself done in CardPlayerDone ($22DE: bit 6 for the first, bit 7 for the second). Then
-; the PSG's timer is loaded from $22D4 once, unless the reset mark's bit 0 is set, and the PSG's channel select put back.
-; HOW: MPR4, MPR5 and MPR6 kept on the stack; MPR4 and MPR5 set from $22EB and $22EC, MPR6 to bank 2; the tasks called; the MPRs
+; WHAT IT DOES: Steps the card's PSG BIOS player in bank 2: the sub track (psg_sub_step) when CardPsgMode is not 0, the main track
+; (psg_main_step) unless it is 1; a track whose step answers 0 (no channel playing) is marked idle in CardPsgStatus (bit 6 the sub
+; track, bit 7 the main). Then, unless the driver is stepped by the vertical sync (CardPsgState's bit 0), the timer is loaded from
+; CardPsgTempo once (its bit 7 marks it written), and the PSG's channel select put back from CardPsgSelect.
+; HOW: MPR4, MPR5 and MPR6 kept on the stack; MPR4 and MPR5 set from CardPsgBanks, MPR6 to bank 2; the steps called; the MPRs
 ; pulled back.
 ; WAITS: no.
-; Entry: X, Y (the interrupted code's). Exit: A $22ED's byte, N and Z from it, C and V as the last compare left them. X, Y as the tasks left them.
-; The tasks themselves, in bank 2, are original code: no script runs them.
+; Entry: nothing. Exit: A CardPsgSelect's byte, N and Z from it, C 1; X, Y and V as the last step left them.
 run_bank2_tasks:
     tma #$10
     pha
@@ -22,7 +22,7 @@ run_bank2_tasks:
     tam #$40
     lda a:CardPsgMode
     beq run_bank2_tasks_at0
-    jsr $CD12
+    jsr psg_sub_step
     cmp #$00
     bne run_bank2_tasks_at0
     lda a:CardPsgStatus
@@ -32,7 +32,7 @@ run_bank2_tasks_at0:
     lda a:CardPsgMode
     cmp #$01
     beq run_bank2_tasks_at1
-    jsr $C2EF
+    jsr psg_main_step
     cmp #$00
     bne run_bank2_tasks_at1
     lda a:CardPsgStatus

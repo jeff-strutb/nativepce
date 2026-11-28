@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="264" viewBox="0 0 760 264" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="760" height="264" fill="#ffffff"/>
-<text x="16" y="28" font-size="17" font-weight="600" fill="#24292f">System Card 3.0: M1 36.7%  M2 36.7%</text>
+<text x="16" y="28" font-size="17" font-weight="600" fill="#24292f">System Card 3.0: M1 46.8%  M2 46.8%</text>
 <text x="16" y="48" font-size="12" fill="#57606a">29,285 B of distinct code found, every copy counted once. Dark: M2. Light: M1 only. Grey: to do.</text>
 <text x="182" y="82" font-size="12" text-anchor="end" fill="#24292f" font-weight="600">Whole card</text>
 <rect x="190" y="70" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="70" width="176.1" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="70" width="176.1" height="16" rx="3" fill="#1f6feb"/>
-<text x="678" y="82" font-size="11" fill="#57606a">37% of 28.6 KB</text>
+<rect x="190" y="70" width="224.4" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="70" width="224.4" height="16" rx="3" fill="#1f6feb"/>
+<text x="678" y="82" font-size="11" fill="#57606a">47% of 28.6 KB</text>
 <text x="182" y="110" font-size="12" text-anchor="end" fill="#24292f">Bank 00 ($E000)</text>
 <rect x="190" y="98" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="98" width="447.3" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="98" width="447.3" height="16" rx="3" fill="#1f6feb"/>
-<text x="678" y="110" font-size="11" fill="#57606a">93% of 7.5 KB</text>
+<rect x="190" y="98" width="453.6" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="98" width="453.6" height="16" rx="3" fill="#1f6feb"/>
+<text x="678" y="110" font-size="11" fill="#57606a">94% of 7.5 KB</text>
 <text x="182" y="132" font-size="12" text-anchor="end" fill="#24292f">Bank 01 ($C000)</text>
 <rect x="190" y="120" width="480" height="16" rx="3" fill="#e6e9ed"/>
 <rect x="190" y="120" width="472.7" height="16" rx="3" fill="#8cb4f5"/>
@@ -19,9 +19,9 @@
 <text x="678" y="132" font-size="11" fill="#57606a">98% of 0.8 KB</text>
 <text x="182" y="154" font-size="12" text-anchor="end" fill="#24292f">Bank 02 ($C000)</text>
 <rect x="190" y="142" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="142" width="236.5" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="142" width="236.5" height="16" rx="3" fill="#1f6feb"/>
-<text x="678" y="154" font-size="11" fill="#57606a">49% of 5.5 KB</text>
+<rect x="190" y="142" width="480.0" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="142" width="480.0" height="16" rx="3" fill="#1f6feb"/>
+<text x="678" y="154" font-size="11" fill="#57606a">100% of 5.5 KB</text>
 <text x="182" y="176" font-size="12" text-anchor="end" fill="#24292f">Bank 03 ($C000)</text>
 <rect x="190" y="164" width="480" height="16" rx="3" fill="#e6e9ed"/>
 <rect x="190" y="164" width="2.6" height="16" rx="3" fill="#8cb4f5"/>

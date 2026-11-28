@@ -317,5 +317,19 @@
 #define CardPsgMainFadeTicks 0x248A /* the fade so far, taken from every volume; at $1E every channel is stopped (the main track) */
 #define PsgEnvelopeList 0xD8A1 /* bank 2's built-in volume envelopes: 16 pointers, low byte first */
 #define PsgWaves 0xD9A6 /* bank 2's built-in waveforms: $2D of 32 samples */
+#define CardPsgWaveStub 0x22E3 /* psg_init's copy of a TIN to PsgWave and an RTS (8 bytes): a program sets its source and calls it to write a waveform */
+#define PsgWaveStubCode 0xC0C7 /* bank 2's TIN $0000,PsgWave,$20 and RTS that psg_init copies to CardPsgWaveStub; its zero source word is what psg_init's TAI clears with */
+#define PsgModeDividers 0xC0CF /* psg_init: the main track's divider for each mode 0 to 5 */
+#define PsgModeTempos 0xC0D5 /* psg_init: the tempo number psg_tempo is given for each mode 0 to 5 */
+#define PsgMainCommands 0xC40E /* the main track's command handlers: a word for each command $D0 to $FF */
+#define PsgMainOctaves 0xC4F7 /* the main track's octave offsets into PsgNoteFreqs, octaves 1 to 8 ($18 a step); read as PsgMainOctaves-1 plus the octave */
+#define PsgMainStackLo 0xC84E /* the main track's call stack of each channel: low byte (CardPsgMainStack plus 12 a channel) */
+#define PsgMainStackHi 0xC854 /* the main track's call stack of each channel: high byte */
+#define PsgSubCommands 0xCE1D /* the sub track's command handlers: a word for each command $D0 to $FF */
+#define PsgSubOctaves 0xCF06 /* the sub track's octave offsets into PsgNoteFreqs, octaves 1 to 8 ($18 a step); read as PsgSubOctaves-1 plus the octave */
+#define PsgSubStackLo 0xD24B /* the sub track's call stack of each channel: low byte (CardPsgSubStack plus 9 a channel) */
+#define PsgSubStackHi 0xD251 /* the sub track's call stack of each channel: high byte */
+#define PsgNoteFreqs 0xD71A /* bank 2's note frequencies: 85 words, low byte first, a semitone each from $D5D down to $1B */
+#define PsgTempos 0xD7C4 /* bank 2's timer reloads for the tempo numbers $23 to $FF; read as PsgTempos-$23 plus the number */
 
 #endif

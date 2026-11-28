@@ -102,21 +102,6 @@ void abi_jump_user_irq1(void)
     jump_user_irq1(cpu.a, cpu.x, cpu.y);
 }
 
-/* The same with the flags the instruction before the JSR left: the N, Z and C (or V) bits in `flags` under `mask` are set, the rest kept. */
-static void call_original_flags_shim(uint16_t ret, uint16_t target, uint8_t *a, uint8_t *x, uint8_t *y, uint8_t *p, uint8_t flags,
-                                     uint8_t mask)
-{
-    cpu.a = *a;
-    cpu.x = *x;
-    cpu.y = *y;
-    cpu.p = (uint8_t)((cpu.p & ~mask) | (flags & mask));
-    call_orig(ret, target);
-    *a = cpu.a;
-    *x = cpu.x;
-    *y = cpu.y;
-    *p = cpu.p;
-}
-
 /* What a routine called leaves in the registers the handler goes on with. */
 static void take(CardExit e, uint8_t *a, uint8_t *x, uint8_t *y)
 {
@@ -401,21 +386,20 @@ void abi_card_irq2(void)
 
 /*
  * @card 00:E6CF run_bank2_tasks
- * WHAT IT DOES: Runs the card's CD player tasks in its bank 2: the first (at $CD12) when CardPlayerMode is not zero, the second (at $C2EF)
- * unless it is 1; each that answers 0 marks itself done in CardPlayerDone ($22DE: bit 6 for the first, bit 7 for the second). Then
- * the PSG's timer is loaded from $22D4 once, unless the reset mark's bit 0 is set, and the PSG's channel select put back.
- * HOW: MPR4, MPR5 and MPR6 kept on the stack; MPR4 and MPR5 set from $22EB and $22EC, MPR6 to bank 2; the tasks called; the MPRs
+ * WHAT IT DOES: Steps the card's PSG BIOS player in bank 2: the sub track (psg_sub_step) when CardPsgMode is not 0, the main track
+ * (psg_main_step) unless it is 1; a track whose step answers 0 (no channel playing) is marked idle in CardPsgStatus (bit 6 the sub
+ * track, bit 7 the main). Then, unless the driver is stepped by the vertical sync (CardPsgState's bit 0), the timer is loaded from
+ * CardPsgTempo once (its bit 7 marks it written), and the PSG's channel select put back from CardPsgSelect.
+ * HOW: MPR4, MPR5 and MPR6 kept on the stack; MPR4 and MPR5 set from CardPsgBanks, MPR6 to bank 2; the steps called; the MPRs
  * pulled back.
  * WAITS: no.
- * Entry: X, Y (the interrupted code's). Exit: A $22ED's byte, N and Z from it, C and V as the last compare left them. X, Y as the tasks left them.
- * The tasks themselves, in bank 2, are original code: no script runs them.
+ * Entry: nothing. Exit: A CardPsgSelect's byte, N and Z from it, C 1; X, Y and V as the last step left them.
  */
-CardExit run_bank2_tasks(uint8_t x, uint8_t y)
+CardExit run_bank2_tasks(void)
 {
     CardExit e = { 0 };
+    CardExit step;
     uint8_t value;
-    uint8_t a;
-    uint8_t p = 0;
     uint8_t mode;
 
     value = tma(MPR4_BIT);
@@ -431,21 +415,22 @@ CardExit run_bank2_tasks(uint8_t x, uint8_t y)
     tam(MPR6_BIT, 2);
     mode = RD8(CRAM->psg_mode);
     if (mode != 0) {
-        a = mode;
-        call_original_flags_shim(0xE6EE, 0xCD12, &a, &x, &y, &p, (uint8_t)(mode & 0x80 ? P_N : 0) | (mode == 0 ? P_Z : 0), P_N | P_Z);
-        if (a == 0) {
+        jsr_push(0xE6EE);
+        step = psg_sub_step();
+        jsr_pop();
+        e = card_exit_over(e, step);
+        if (step.a == 0) {
             value = RD8(CRAM->psg_status);
             WR8(CRAM->psg_status, (uint8_t)(value | 0x40));
         }
     }
     mode = RD8(CRAM->psg_mode);
     if (mode != 1) {
-        uint8_t compare = (uint8_t)(mode - 1);
-        uint8_t flags = (uint8_t)((compare & 0x80 ? P_N : 0) | (compare == 0 ? P_Z : 0) | (mode >= 1 ? P_C : 0));
-
-        a = mode;
-        call_original_flags_shim(0xE704, 0xC2EF, &a, &x, &y, &p, flags, P_N | P_Z | P_C);
-        if (a == 0) {
+        jsr_push(0xE704);
+        step = psg_main_step();
+        jsr_pop();
+        e = card_exit_over(e, step);
+        if (step.a == 0) {
             value = RD8(CRAM->psg_status);
             WR8(CRAM->psg_status, (uint8_t)(value | 0x80));
         }
@@ -466,18 +451,12 @@ CardExit run_bank2_tasks(uint8_t x, uint8_t y)
     tam(MPR4_BIT, value);
     value = RD8(CRAM->psg_select);
     WR8(CPSGP->select, value);
-    e.a = e.nz = value;
-    e.x = x;
-    e.y = y;
-    e.c = true;
-    e.v = (p & P_V) != 0;
-    e.set_a = e.set_nz = e.set_x = e.set_y = e.set_c = e.set_v = true;
-    return e;
+    return card_exit_over(e, with_c(exit_a(value), true));
 }
 
 void abi_run_bank2_tasks(void)
 {
-    card_exit_apply(run_bank2_tasks(cpu.x, cpu.y));
+    card_exit_apply(run_bank2_tasks());
 }
 
 /*
@@ -532,7 +511,7 @@ void card_irq1(uint8_t a, uint8_t x, uint8_t y)
             a = RD8(CZP->psg_state);
             if (a == PSG_BY_VSYNC) {
                 jsr_push(0xE8B1);
-                step = run_bank2_tasks(x, y);
+                step = run_bank2_tasks();
                 jsr_pop();
                 take(step, &a, &x, &y);
             }

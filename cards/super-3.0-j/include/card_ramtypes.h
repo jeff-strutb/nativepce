@@ -151,7 +151,7 @@ typedef struct {
     uint8_t psg_channel; /* CardPsgChannel */
     uint8_t psg_song; /* CardPsgSong */
     uint8_t psg_song_wave; /* CardPsgSongWave */
-    uint8_t _gap_00E3[8]; /* no name yet: $22E3-$22EA */
+    uint8_t psg_wave_stub[8]; /* CardPsgWaveStub */
     uint8_t psg_banks[2]; /* CardPsgBanks */
     uint8_t psg_select; /* CardPsgSelect */
     uint8_t _gap_00EE[18]; /* no name yet: $22EE-$22FF */
@@ -252,6 +252,7 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, psg_mode) + 0 == CardPsgMode, "C
 _Static_assert(CardRam_BASE + offsetof(CardRam, psg_channel) + 0 == CardPsgChannel, "CardRam.psg_channel is not at CardPsgChannel");
 _Static_assert(CardRam_BASE + offsetof(CardRam, psg_song) + 0 == CardPsgSong, "CardRam.psg_song is not at CardPsgSong");
 _Static_assert(CardRam_BASE + offsetof(CardRam, psg_song_wave) + 0 == CardPsgSongWave, "CardRam.psg_song_wave is not at CardPsgSongWave");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_wave_stub) + 0 == CardPsgWaveStub, "CardRam.psg_wave_stub is not at CardPsgWaveStub");
 _Static_assert(CardRam_BASE + offsetof(CardRam, psg_banks) + 0 == CardPsgBanks, "CardRam.psg_banks is not at CardPsgBanks");
 _Static_assert(CardRam_BASE + offsetof(CardRam, psg_select) + 0 == CardPsgSelect, "CardRam.psg_select is not at CardPsgSelect");
 #define CRAM ((CardRam *)CardRam_BASE)
@@ -724,5 +725,103 @@ typedef struct {
 _Static_assert(sizeof(CardPsgWaves) == 0x5A0, "CardPsgWaves size");
 _Static_assert(CardPsgWaves_BASE + offsetof(CardPsgWaves, waves) + 0 == PsgWaves, "CardPsgWaves.waves is not at PsgWaves");
 #define CPSGWAVES ((CardPsgWaves *)CardPsgWaves_BASE)
+
+/* CardPsgInitTables: one struct at $C0C7, 1 element(s), 20 bytes */
+#define CardPsgInitTables_BASE 0xC0C7
+#define CardPsgInitTables_COUNT 1
+typedef struct {
+    uint8_t stub[8]; /* PsgWaveStubCode */
+    uint8_t dividers[6]; /* PsgModeDividers */
+    uint8_t tempos[6]; /* PsgModeTempos */
+} CardPsgInitTables;
+_Static_assert(sizeof(CardPsgInitTables) == 0x14, "CardPsgInitTables size");
+_Static_assert(CardPsgInitTables_BASE + offsetof(CardPsgInitTables, stub) + 0 == PsgWaveStubCode, "CardPsgInitTables.stub is not at PsgWaveStubCode");
+_Static_assert(CardPsgInitTables_BASE + offsetof(CardPsgInitTables, dividers) + 0 == PsgModeDividers, "CardPsgInitTables.dividers is not at PsgModeDividers");
+_Static_assert(CardPsgInitTables_BASE + offsetof(CardPsgInitTables, tempos) + 0 == PsgModeTempos, "CardPsgInitTables.tempos is not at PsgModeTempos");
+#define CPSGINIT ((CardPsgInitTables *)CardPsgInitTables_BASE)
+
+/* CardPsgMainCommands: one struct at $C40E, 1 element(s), 96 bytes */
+#define CardPsgMainCommands_BASE 0xC40E
+#define CardPsgMainCommands_COUNT 1
+typedef struct {
+    uint8_t list[96]; /* PsgMainCommands */
+} CardPsgMainCommands;
+_Static_assert(sizeof(CardPsgMainCommands) == 0x60, "CardPsgMainCommands size");
+_Static_assert(CardPsgMainCommands_BASE + offsetof(CardPsgMainCommands, list) + 0 == PsgMainCommands, "CardPsgMainCommands.list is not at PsgMainCommands");
+#define CPSGMAINCMD ((CardPsgMainCommands *)CardPsgMainCommands_BASE)
+
+/* CardPsgMainOctaves: one struct at $C4F7, 1 element(s), 8 bytes */
+#define CardPsgMainOctaves_BASE 0xC4F7
+#define CardPsgMainOctaves_COUNT 1
+typedef struct {
+    uint8_t list[8]; /* PsgMainOctaves */
+} CardPsgMainOctaves;
+_Static_assert(sizeof(CardPsgMainOctaves) == 0x8, "CardPsgMainOctaves size");
+_Static_assert(CardPsgMainOctaves_BASE + offsetof(CardPsgMainOctaves, list) + 0 == PsgMainOctaves, "CardPsgMainOctaves.list is not at PsgMainOctaves");
+#define CPSGMAINOCT ((CardPsgMainOctaves *)CardPsgMainOctaves_BASE)
+
+/* CardPsgMainStacks: one struct at $C84E, 1 element(s), 12 bytes */
+#define CardPsgMainStacks_BASE 0xC84E
+#define CardPsgMainStacks_COUNT 1
+typedef struct {
+    uint8_t lo[6]; /* PsgMainStackLo */
+    uint8_t hi[6]; /* PsgMainStackHi */
+} CardPsgMainStacks;
+_Static_assert(sizeof(CardPsgMainStacks) == 0xC, "CardPsgMainStacks size");
+_Static_assert(CardPsgMainStacks_BASE + offsetof(CardPsgMainStacks, lo) + 0 == PsgMainStackLo, "CardPsgMainStacks.lo is not at PsgMainStackLo");
+_Static_assert(CardPsgMainStacks_BASE + offsetof(CardPsgMainStacks, hi) + 0 == PsgMainStackHi, "CardPsgMainStacks.hi is not at PsgMainStackHi");
+#define CPSGMAINSTK ((CardPsgMainStacks *)CardPsgMainStacks_BASE)
+
+/* CardPsgSubCommands: one struct at $CE1D, 1 element(s), 96 bytes */
+#define CardPsgSubCommands_BASE 0xCE1D
+#define CardPsgSubCommands_COUNT 1
+typedef struct {
+    uint8_t list[96]; /* PsgSubCommands */
+} CardPsgSubCommands;
+_Static_assert(sizeof(CardPsgSubCommands) == 0x60, "CardPsgSubCommands size");
+_Static_assert(CardPsgSubCommands_BASE + offsetof(CardPsgSubCommands, list) + 0 == PsgSubCommands, "CardPsgSubCommands.list is not at PsgSubCommands");
+#define CPSGSUBCMD ((CardPsgSubCommands *)CardPsgSubCommands_BASE)
+
+/* CardPsgSubOctaves: one struct at $CF06, 1 element(s), 8 bytes */
+#define CardPsgSubOctaves_BASE 0xCF06
+#define CardPsgSubOctaves_COUNT 1
+typedef struct {
+    uint8_t list[8]; /* PsgSubOctaves */
+} CardPsgSubOctaves;
+_Static_assert(sizeof(CardPsgSubOctaves) == 0x8, "CardPsgSubOctaves size");
+_Static_assert(CardPsgSubOctaves_BASE + offsetof(CardPsgSubOctaves, list) + 0 == PsgSubOctaves, "CardPsgSubOctaves.list is not at PsgSubOctaves");
+#define CPSGSUBOCT ((CardPsgSubOctaves *)CardPsgSubOctaves_BASE)
+
+/* CardPsgSubStacks: one struct at $D24B, 1 element(s), 12 bytes */
+#define CardPsgSubStacks_BASE 0xD24B
+#define CardPsgSubStacks_COUNT 1
+typedef struct {
+    uint8_t lo[6]; /* PsgSubStackLo */
+    uint8_t hi[6]; /* PsgSubStackHi */
+} CardPsgSubStacks;
+_Static_assert(sizeof(CardPsgSubStacks) == 0xC, "CardPsgSubStacks size");
+_Static_assert(CardPsgSubStacks_BASE + offsetof(CardPsgSubStacks, lo) + 0 == PsgSubStackLo, "CardPsgSubStacks.lo is not at PsgSubStackLo");
+_Static_assert(CardPsgSubStacks_BASE + offsetof(CardPsgSubStacks, hi) + 0 == PsgSubStackHi, "CardPsgSubStacks.hi is not at PsgSubStackHi");
+#define CPSGSUBSTK ((CardPsgSubStacks *)CardPsgSubStacks_BASE)
+
+/* CardPsgNotes: one struct at $D71A, 1 element(s), 170 bytes */
+#define CardPsgNotes_BASE 0xD71A
+#define CardPsgNotes_COUNT 1
+typedef struct {
+    uint8_t freqs[170]; /* PsgNoteFreqs */
+} CardPsgNotes;
+_Static_assert(sizeof(CardPsgNotes) == 0xAA, "CardPsgNotes size");
+_Static_assert(CardPsgNotes_BASE + offsetof(CardPsgNotes, freqs) + 0 == PsgNoteFreqs, "CardPsgNotes.freqs is not at PsgNoteFreqs");
+#define CPSGNOTES ((CardPsgNotes *)CardPsgNotes_BASE)
+
+/* CardPsgTempos: one struct at $D7C4, 1 element(s), 221 bytes */
+#define CardPsgTempos_BASE 0xD7C4
+#define CardPsgTempos_COUNT 1
+typedef struct {
+    uint8_t list[221]; /* PsgTempos */
+} CardPsgTempos;
+_Static_assert(sizeof(CardPsgTempos) == 0xDD, "CardPsgTempos size");
+_Static_assert(CardPsgTempos_BASE + offsetof(CardPsgTempos, list) + 0 == PsgTempos, "CardPsgTempos.list is not at PsgTempos");
+#define CPSGTEMPOS ((CardPsgTempos *)CardPsgTempos_BASE)
 
 #endif

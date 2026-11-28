@@ -95,6 +95,7 @@ member,CardRam,psg_mode,u8,DF,CardPsgMode,
 member,CardRam,psg_channel,u8,E0,CardPsgChannel,
 member,CardRam,psg_song,u8,E1,CardPsgSong,
 member,CardRam,psg_song_wave,u8,E2,CardPsgSongWave,
+member,CardRam,psg_wave_stub,u8[8],E3,CardPsgWaveStub,
 member,CardRam,psg_banks,u8[2],EB,CardPsgBanks,
 member,CardRam,psg_select,u8,ED,CardPsgSelect,
 
@@ -319,3 +320,25 @@ record,CardPsgEnvelopes,aos,D8A1,1,20,CPSGENV
 member,CardPsgEnvelopes,list,u8[32],00,PsgEnvelopeList,
 record,CardPsgWaves,aos,D9A6,1,5A0,CPSGWAVES
 member,CardPsgWaves,waves,u8[1440],00,PsgWaves,
+record,CardPsgInitTables,aos,C0C7,1,14,CPSGINIT
+member,CardPsgInitTables,stub,u8[8],00,PsgWaveStubCode,
+member,CardPsgInitTables,dividers,u8[6],08,PsgModeDividers,
+member,CardPsgInitTables,tempos,u8[6],0E,PsgModeTempos,
+record,CardPsgMainCommands,aos,C40E,1,60,CPSGMAINCMD
+member,CardPsgMainCommands,list,u8[96],00,PsgMainCommands,
+record,CardPsgMainOctaves,aos,C4F7,1,8,CPSGMAINOCT
+member,CardPsgMainOctaves,list,u8[8],00,PsgMainOctaves,
+record,CardPsgMainStacks,aos,C84E,1,C,CPSGMAINSTK
+member,CardPsgMainStacks,lo,u8[6],00,PsgMainStackLo,
+member,CardPsgMainStacks,hi,u8[6],06,PsgMainStackHi,
+record,CardPsgSubCommands,aos,CE1D,1,60,CPSGSUBCMD
+member,CardPsgSubCommands,list,u8[96],00,PsgSubCommands,
+record,CardPsgSubOctaves,aos,CF06,1,8,CPSGSUBOCT
+member,CardPsgSubOctaves,list,u8[8],00,PsgSubOctaves,
+record,CardPsgSubStacks,aos,D24B,1,C,CPSGSUBSTK
+member,CardPsgSubStacks,lo,u8[6],00,PsgSubStackLo,
+member,CardPsgSubStacks,hi,u8[6],06,PsgSubStackHi,
+record,CardPsgNotes,aos,D71A,1,AA,CPSGNOTES
+member,CardPsgNotes,freqs,u8[170],00,PsgNoteFreqs,
+record,CardPsgTempos,aos,D7C4,1,DD,CPSGTEMPOS
+member,CardPsgTempos,list,u8[221],00,PsgTempos,
