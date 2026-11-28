@@ -58,7 +58,7 @@ for the map, `--check` for the filed routines against it, `--progress` for the p
   command less $D0, doubled). The rest end where their words reach one of their own targets.
 - On every followed path: no undefined opcode and no `BRK`, and no instruction starts inside
   another found instruction.
-- Copies, counted once: psg_wave_offset and psg_wave_offset_alt (14 B, the same bytes), two 6-byte
+- Copies, counted once: psg_sub_wave_offset and psg_main_wave_offset (14 B, the same bytes), two 6-byte
   decimal steps that banks 04 and 17 both hold, and one lone `RTS`: 27 B.
 - E05D reads the flags on entry (`PHP`, to restore them on the way out). Some entries leave flags
   alone: E02D (`AND`, `STA`, `RTS`) leaves C and V as they were on entry, so a caller's exit can

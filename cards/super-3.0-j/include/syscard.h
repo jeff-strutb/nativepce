@@ -438,35 +438,35 @@ CardExit cd_send_command_start(void);
 
 CardExit run_bank2_tasks(uint8_t x, uint8_t y);
 
-CardExit psg_tempo_tick(void);
+CardExit psg_sub_fade_tick(void);
 
-CardExit psg_wave_offset(uint8_t number);
-CardExit psg_write_channels(void);
+CardExit psg_sub_wave_offset(uint8_t number);
+CardExit psg_sub_write_channels(void);
 
-CardExit psg_slide_channel(void);
+CardExit psg_sub_slide_channel(void);
 
-CardExit psg_read_notes(void);
+CardExit psg_sub_percussion(void);
 
-CardExit psg_pitch_effects(void);
-CardExit psg_scale_amount(uint8_t x);
-CardExit psg_add_pitch(uint8_t x);
+CardExit psg_sub_pitch_effects(void);
+CardExit psg_sub_scale_amount(uint8_t x);
+CardExit psg_sub_add_pitch(uint8_t x);
 
-CardExit psg_volume_envelope(void);
+CardExit psg_sub_volume_envelope(void);
 
-CardExit psg_start_song(void);
+CardExit psg_sub_start_song(void);
 
-CardExit psg_tempo_tick_alt(void);
+CardExit psg_main_fade_tick(void);
 
-CardExit psg_wave_offset_alt(uint8_t number);
-CardExit psg_write_channels_alt(void);
+CardExit psg_main_wave_offset(uint8_t number);
+CardExit psg_main_write_channels(void);
 
-CardExit psg_slide_channel_alt(void);
-CardExit psg_read_notes_alt(void);
-CardExit psg_add_pitch_alt(uint8_t x);
-CardExit psg_scale_amount_alt(uint8_t x);
-CardExit psg_pitch_effects_alt(void);
-CardExit psg_volume_envelope_alt(void);
+CardExit psg_main_slide_channel(void);
+CardExit psg_main_percussion(void);
+CardExit psg_main_add_pitch(uint8_t x);
+CardExit psg_main_scale_amount(uint8_t x);
+CardExit psg_main_pitch_effects(void);
+CardExit psg_main_volume_envelope(void);
 
-CardExit psg_start_song_alt(void);
+CardExit psg_main_start_song(void);
 
 #endif

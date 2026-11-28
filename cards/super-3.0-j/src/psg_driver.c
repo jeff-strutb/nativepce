@@ -1,10 +1,12 @@
 /*
- * The card's sound driver for its CD player screens, in bank 2 ($C000 to $DFFF, mapped at MPR6): six channels of PSG sequences
- * kept as arrays in the card's RAM, stepped once a frame.
+ * The card's PSG BIOS player, in bank 2 ($C000 to $DFFF, mapped at MPR6): Hudson's two tracks, main and sub, six channels
+ * each, stepped once a tick by run_bank2_tasks. The sub track's channels play over the main track's.
  *
- * No records yet (row request to the typed access session): the channels' arrays at $2474 to $2613, the song header pointers
- * at $22D0 to $22D3, the player's flags at $22DE to $22E2, and the PSG's ports at $0800 to $0807. They are read and written
- * by their addresses.
+ * Each track's channels are six-byte arrays, the channel the index: CardPsgMain at $22EE and CardPsgSub at $248B, laid out
+ * alike but for the call stacks between their two halves (12 bytes a channel for the main track, 9 for the sub), so a member
+ * of one is not a fixed distance from the other's. A body shared by the two tracks takes `set` (0 the sub track, 1 the main)
+ * and reaches a column through COLUMN or a single byte through FIELD. The noise bytes are channels 4 and 5 only, read as the
+ * column less 4 plus the channel, as the assembly's Noise-4.
  */
 #include "card.h"
 #include "card_access.h"
@@ -12,35 +14,19 @@
 #include "syscard.h"
 
 enum {
-    CHANNEL_STATE = 0x2607, TEMPO_ON = 0x2613, TEMPO_PHASE = 0x2614, TEMPO_TICKS = 0x2615, TEMPO_LIMIT = 0x1E, CHANNELS = 6,
-    STATE_STOP_ASKED = 2, PSG_SELECT = 0x0800, PSG_CONTROL = 0x0804, PSG_WAVE = 0x0806, PSG_NOISE = 0x0807, PSG_FREQ_LOW = 0x0802,
-    PSG_FREQ_HIGH = 0x0803, PSG_BALANCE = 0x0805, CHANNEL_FLAGS = 0x25FF, NOISE_FLAGS = 0x2601, FREQ_LOW = 0x25E7, FREQ_HIGH = 0x25ED,
-    BALANCE = 0x25F9, VOLUME = 0x25F3, PLAYER_MODE_AT = 0x22DF, CHANNEL_USED = 0x247C, CHANNEL_BUSY = 0x2474, WAVE_TABLE_USER = 0x22D2,
-    WAVE_TABLE_BUILT_IN = 0xD9A6, WAVE_BUILT_IN_COUNT = 0x2D, WAVE_BYTES = 0x20, ZP_E8 = 0x20E8, ZP_E9 = 0x20E9, ZP_EA = 0x20EA, ZP_EB = 0x20EB,
-    CHANNEL_NOW = 0x22E0, PITCH_STEP = 0x255D, PITCH_FRACTION = 0x2563, PITCH_HIGH = 0x24AF, LEFT_STEP = 0x2569, LEFT_FRACTION = 0x256F,
-    RIGHT_STEP = 0x2575, RIGHT_FRACTION = 0x257B, SEQ_KIND = 0x25E1, SEQ_STATE = 0x260D, SEQ_POINTER_LOW = 0x259F, SEQ_POINTER_HIGH = 0x25A5,
-    NOISE_AT = 0x2601, FREQ_HIGH_AT = 0x25ED, FREQ_LOW_AT = 0x25E7, SHAPE_LOW = 0x24D9, SHAPE_HIGH = 0x24DF, BALANCE_AT = 0x25F9, FLAGS_AT = 0x25FF,
-    SHAPES_BUILT_IN = 0xD8A1, SHAPES_USER = 0x22D5, ENV_KIND = 0x25E1, FREQ_NOW_LOW = 0x25E7, FREQ_NOW_HIGH = 0x25ED, FREQ_BASE_LOW = 0x249D,
-    FREQ_BASE_HIGH = 0x24A3, VIB_STEP = 0x2581, VIB_ON = 0x2593, VIB_COUNT = 0x2599, VIB_LOW = 0x2587, VIB_HIGH = 0x258D, DETUNE = 0x2557,
-    SLIDE_ON = 0x254B, SLIDE_COUNT = 0x2551, SLIDE_LOW = 0x2539, SLIDE_HIGH = 0x253F, SLIDE_AT = 0x2545, PORT_ON = 0x2527, PORT_COUNT = 0x252D,
-    PORT_LOW = 0x2515, PORT_HIGH = 0x251B, PORT_AT = 0x2521, SCALE = 0x2533, SCALE_BASE = 0x2497, ENV_STATE = 0x260D, ENV_TIMER = 0x24BB,
-    ENV_LEFT = 0x250F, ENV_LEVEL_LOW = 0x24EB, ENV_LEVEL_HIGH = 0x24F1, ENV_RATE_LOW = 0x24F7, ENV_RATE_HIGH = 0x24FD, ENV_RELEASE_LOW = 0x2503,
-    ENV_RELEASE_HIGH = 0x2509, ENV_AT = 0x24E5, VOLUME_BASE = 0x24AF, VOLUME_OUT = 0x25F3, ENV_LEVEL_MAX = 0x7C, SONG_NEXT = 0x22E1, SONG_LIST = 0x22D0,
-    SONG_FLAGS = 0x22DE, SONG_MODE_LIMIT = 0x22DD, SONG_CHANNEL_FLAGS = 0x22E2, NOTE_COUNT = 0x24A9, CHANNEL_DEFAULT_SHAPE = 0xD8A1, CHANNEL_START_LOW = 0x248B,
-    CHANNEL_START_HIGH = 0x2491, CHANNEL_LOOP_LOW = 0x24C1, CHANNEL_LOOP_HIGH = 0x24C7, SCALE_BASE_AT = 0x2497, ENV_RELEASE_HIGH_AT = 0x2509
+    TRACK_SUB = 0, TRACK_MAIN = 1, TEMPO_LIMIT = 0x1E, CHANNELS = 6, STATE_STOP_ASKED = 2, WAVE_BUILT_IN_COUNT = 0x2D,
+    WAVE_BYTES = 0x20, ENV_LEVEL_MAX = 0x7C
 };
 
-/* An array of the second player (mode 0) lies lower than the first's: those from $2480 to $25A5 by $19D, those from $25E1 to $2615 by $18B. */
-static inline uint16_t ar(uint8_t set, uint16_t address)
-{
-    if (set == 0)
-        return address;
-    return address >= 0x25E1 ? (uint16_t)(address - 0x18B) : (uint16_t)(address - 0x19D);
-}
+/* A column of a track's channel arrays, and a single byte of a track: set 0 the sub track, 1 the main track. */
+#define COLUMN(set, member) ((set) == TRACK_SUB ? COL(CPSGSUB->member) : COL(CPSGMAIN->member))
+#define FIELD(set, member) ((set) == TRACK_SUB ? ADDR_OF8(CPSGSUB->member) : ADDR_OF8(CPSGMAIN->member))
+/* Channels 4 and 5's noise byte: the noise column less 4, plus the channel. */
+#define NOISE_COL(set) ((uint16_t)(COLUMN(set, noise) - 4))
 
-static CardExit tempo_tick_body(uint8_t set)
+static CardExit fade_tick_body(uint8_t set)
 {
-    uint8_t step = rd8(ar(set, TEMPO_ON));
+    uint8_t step = rd8(FIELD(set, fade_step));
     uint8_t phase;
     uint8_t ticks;
     uint8_t state = 0;
@@ -50,22 +36,22 @@ static CardExit tempo_tick_body(uint8_t set)
 
     if (step == 0)
         return exit_a(0);
-    phase = rd8(ar(set, TEMPO_PHASE));
+    phase = rd8(FIELD(set, fade_phase));
     sum = add8(step, phase, false);
     a = sum.value;
     if ((a & 0x80) != 0) {
-        ticks = rd8(ar(set, TEMPO_TICKS));
-        wr8(ar(set, TEMPO_TICKS), (uint8_t)(ticks + 1));
+        ticks = rd8(FIELD(set, fade_ticks));
+        wr8(FIELD(set, fade_ticks), (uint8_t)(ticks + 1));
         a = (uint8_t)(a & 0x7F);
     }
-    wr8(ar(set, TEMPO_PHASE), a);
-    ticks = rd8(ar(set, TEMPO_TICKS));
+    wr8(FIELD(set, fade_phase), a);
+    ticks = rd8(FIELD(set, fade_ticks));
     if (ticks < TEMPO_LIMIT)
         return with_v(exit_cmp(ticks, TEMPO_LIMIT), sum.overflow);
     for (int x = CHANNELS - 1; x >= 0; x--) {
-        state = rd8((uint16_t)(ar(set, CHANNEL_STATE) + x));
+        state = RD8_IDX(COLUMN(set, state), x);
         if (state != 0) {
-            wr8((uint16_t)(ar(set, CHANNEL_STATE) + x), STATE_STOP_ASKED);
+            WR8_IDX(COLUMN(set, state), x, STATE_STOP_ASKED);
             state = STATE_STOP_ASKED;
         }
     }
@@ -79,7 +65,7 @@ static CardExit tempo_tick_body(uint8_t set)
 }
 
 
-/* The second player's copy of a routine lies $9FD below the first's, and its frames' return addresses with it. */
+/* The main track's copy of a routine lies $9FD below the sub track's, and its frames' return addresses with it. */
 static inline uint16_t ret_for(uint8_t set, uint16_t address)
 {
     return set == 0 ? address : (uint16_t)(address - 0x9FD);
@@ -87,52 +73,50 @@ static inline uint16_t ret_for(uint8_t set, uint16_t address)
 
 static CardExit call_scale(uint8_t set, uint8_t x)
 {
-    return set == 0 ? psg_scale_amount(x) : psg_scale_amount_alt(x);
+    return set == 0 ? psg_sub_scale_amount(x) : psg_main_scale_amount(x);
 }
 
 static CardExit call_add_pitch(uint8_t set, uint8_t x)
 {
-    return set == 0 ? psg_add_pitch(x) : psg_add_pitch_alt(x);
+    return set == 0 ? psg_sub_add_pitch(x) : psg_main_add_pitch(x);
 }
 
 /*
- * @card 02:D623 psg_tempo_tick
- * WHAT IT DOES: Counts the sound's fade-out time: while the fade is on, adds the step to a phase and counts its overflows,
- * and when the count reaches $1E asks every channel that is playing to stop.
- * HOW: $2613 the fade's step (zero: off), added to $2614 in seven bits; a carry into bit 7 is one tick of $2615; at $1E ticks every
- * channel whose state ($2607 plus the channel) is not zero is set to 2.
+ * @card 02:D623 psg_sub_fade_tick
+ * WHAT IT DOES: Steps the sub track's fade (psg_fdout, or the sub track's command $FE): while it is on, adds the step to a phase and counts its overflows, and when
+ * the count reaches $1E asks every playing channel to stop.
+ * HOW: CardPsgSubFadeStep (0: off) added to CardPsgSubFadePhase in seven bits; a carry into bit 7 is one tick of CardPsgSubFadeTicks; at $1E ticks
+ * every channel whose CardPsgSubState is not zero is set to 2.
  * WAITS: no.
- * Entry: nothing. Exit: A, X and the flags as the last step left them: off, A 0, Z; below the limit, A the ticks, C 0; else X $FF,
- * N, C 1.
+ * Entry: nothing. Exit: off, A 0 and Z; below $1E, A the ticks and C 0; else X $FF, N, C 1, A the last state.
  */
-CardExit psg_tempo_tick(void)
+CardExit psg_sub_fade_tick(void)
 {
-    return tempo_tick_body(0);
+    return fade_tick_body(0);
 }
 
-void abi_psg_tempo_tick(void)
+void abi_psg_sub_fade_tick(void)
 {
-    card_exit_apply(psg_tempo_tick());
+    card_exit_apply(psg_sub_fade_tick());
 }
 
 /*
- * @card 02:CC26 psg_tempo_tick_alt
- * WHAT IT DOES: The second player's psg_tempo_tick (mode 0): counts the sound's fade-out time: while the fade is on, adds the step to a phase and counts its overflows,
- * and when the count reaches $1E asks every channel that is playing to stop.
- * HOW: $2488 the fade's step (zero: off), added to $2489 in seven bits; a carry into bit 7 is one tick of $248A; at $1E ticks every
- * channel whose state ($247C plus the channel) is not zero is set to 2.
+ * @card 02:CC26 psg_main_fade_tick
+ * WHAT IT DOES: Steps the main track's fade (psg_fdout): while it is on, adds the step to a phase and counts its overflows, and when
+ * the count reaches $1E asks every playing channel to stop.
+ * HOW: CardPsgMainFadeStep (0: off) added to CardPsgMainFadePhase in seven bits; a carry into bit 7 is one tick of CardPsgMainFadeTicks; at $1E ticks
+ * every channel whose CardPsgMainState is not zero is set to 2.
  * WAITS: no.
- * Entry: nothing. Exit: A, X and the flags as the last step left them: off, A 0, Z; below the limit, A the ticks, C 0; else X $FF,
- * N, C 1.
+ * Entry: nothing. Exit: off, A 0 and Z; below $1E, A the ticks and C 0; else X $FF, N, C 1, A the last state.
  */
-CardExit psg_tempo_tick_alt(void)
+CardExit psg_main_fade_tick(void)
 {
-    return tempo_tick_body(1);
+    return fade_tick_body(1);
 }
 
-void abi_psg_tempo_tick_alt(void)
+void abi_psg_main_fade_tick(void)
 {
-    card_exit_apply(psg_tempo_tick_alt());
+    card_exit_apply(psg_main_fade_tick());
 }
 
 static CardExit wave_offset_body(uint8_t number)
@@ -143,16 +127,16 @@ static CardExit wave_offset_body(uint8_t number)
     uint8_t carry;
     uint8_t value;
 
-    wr8(ZP_E8, 0);
+    WR8(CZP->psg_ptr.lo, 0);
     for (int i = 0; i < 3; i++) {
         carry = (uint8_t)(a & 1);
         a = (uint8_t)(a >> 1);
-        value = rd8(ZP_E8);
+        value = RD8(CZP->psg_ptr.lo);
         low = (uint8_t)((carry << 7) | (value >> 1));
-        wr8(ZP_E8, low);
+        WR8(CZP->psg_ptr.lo, low);
         e.c = (value & 1) != 0;
     }
-    wr8(ZP_E9, a);
+    WR8(CZP->psg_ptr.hi, a);
     e.a = a;
     e.n = (low & 0x80) != 0;
     e.z = low == 0;
@@ -162,60 +146,60 @@ static CardExit wave_offset_body(uint8_t number)
 
 
 /*
- * @card 02:D706 psg_wave_offset
- * WHAT IT DOES: Makes a waveform's number into its offset in the table: the number times 32, in _EX and _EY zero page.
- * HOW: Three shifts through zero page $E8.
+ * @card 02:D706 psg_sub_wave_offset
+ * WHAT IT DOES: Makes a waveform's number into its offset in a table of waveforms: the number times 32, in CardPsgPtr.
+ * HOW: Three shifts of A into CardPsgPtr, the high byte stored last. The same bytes as psg_main_wave_offset.
  * WAITS: no.
- * Entry: A the number. Exit: $E8 the low byte and $E9 the high; A the high byte, C the last bit shifted out. N, Z from the last ROR; X, Y kept.
+ * Entry: A the number. Exit: CardPsgPtr the offset; A the high byte, C the last bit shifted out, N and Z from the last ROR. X, Y kept.
  */
-CardExit psg_wave_offset(uint8_t number)
+CardExit psg_sub_wave_offset(uint8_t number)
 {
     return wave_offset_body(number);
 }
 
-void abi_psg_wave_offset(void)
+void abi_psg_sub_wave_offset(void)
 {
-    card_exit_apply(psg_wave_offset(cpu.a));
+    card_exit_apply(psg_sub_wave_offset(cpu.a));
 }
 
 /*
- * @card 02:CD04 psg_wave_offset_alt
- * WHAT IT DOES: The second player's psg_wave_offset: Makes a waveform's number into its offset in the table: the number times 32, in _EX and _EY zero page.
- * HOW: Three shifts through zero page $E8.
+ * @card 02:CD04 psg_main_wave_offset
+ * WHAT IT DOES: Makes a waveform's number into its offset in a table of waveforms: the number times 32, in CardPsgPtr.
+ * HOW: Three shifts of A into CardPsgPtr, the high byte stored last. The same bytes as psg_sub_wave_offset.
  * WAITS: no.
- * Entry: A the number. Exit: $E8 the low byte and $E9 the high; A the high byte, C the last bit shifted out. N, Z from the last ROR; X, Y kept.
+ * Entry: A the number. Exit: CardPsgPtr the offset; A the high byte, C the last bit shifted out, N and Z from the last ROR. X, Y kept.
  */
-CardExit psg_wave_offset_alt(uint8_t number)
+CardExit psg_main_wave_offset(uint8_t number)
 {
     return wave_offset_body(number);
 }
 
-void abi_psg_wave_offset_alt(void)
+void abi_psg_main_wave_offset(void)
 {
-    card_exit_apply(psg_wave_offset_alt(cpu.a));
+    card_exit_apply(psg_main_wave_offset(cpu.a));
 }
 
-/* The table's address plus the offset psg_wave_offset left in $E8 and $E9, as the two adds make it: the second add's sum. */
-static Sum wave_address(uint8_t low_base, uint8_t high_base, bool from_memory, uint16_t memory)
+/* The table's address plus the offset psg_sub_wave_offset left in CardPsgPtr, as the two adds make it: the second add's sum. */
+static Sum wave_address(uint8_t low_base, uint8_t high_base, bool user)
 {
     Sum low;
     Sum high;
     uint8_t value;
 
-    if (from_memory)
-        low_base = rd8(memory);
-    value = rd8(ZP_E8);
+    if (user)
+        low_base = RD8(CRAM->psg_wave_table.lo);
+    value = RD8(CZP->psg_ptr.lo);
     low = add8(low_base, value, false);
-    wr8(ZP_E8, low.value);
-    if (from_memory)
-        high_base = rd8((uint16_t)(memory + 1));
-    value = rd8(ZP_E9);
+    WR8(CZP->psg_ptr.lo, low.value);
+    if (user)
+        high_base = RD8(CRAM->psg_wave_table.hi);
+    value = RD8(CZP->psg_ptr.hi);
     high = add8(high_base, value, low.carry);
-    wr8(ZP_E9, high.value);
+    WR8(CZP->psg_ptr.hi, high.value);
     return high;
 }
 
-/* One channel of psg_write_channels: what its path leaves in A, C, V and Y (those it touches). */
+/* One channel of psg_sub_write_channels: what its path leaves in A, C, V and Y (those it touches). */
 static CardExit write_channel(uint8_t set, uint8_t channel)
 {
     CardExit e = { 0 };
@@ -225,94 +209,94 @@ static CardExit write_channel(uint8_t set, uint8_t channel)
     bool noise = false;
     Sum sum;
 
-    state = rd8((uint16_t)(ar(set, CHANNEL_STATE) + channel));
+    state = RD8_IDX(COLUMN(set, state), channel);
     e = exit_cmp(state, 1);
     if (((uint8_t)(state - 1) & 0x80) != 0)
         return e;
-    wr8(PSG_SELECT, channel);
+    WR8(CPSGP->select, channel);
     if (state != 1) {
-        wr8(PSG_CONTROL, 0);
-        wr8((uint16_t)(ar(set, CHANNEL_STATE) + channel), 0);
+        WR8(CPSGP->control, 0);
+        WR8_IDX(COLUMN(set, state), channel, 0);
         if (set != 0)
             return e;
-        value = rd8(PLAYER_MODE_AT);
+        value = RD8(CRAM->psg_mode);
         e = exit_cmp(value, 1);
         if (value == 1)
             return e;
-        value = rd8((uint16_t)(ar(set, CHANNEL_USED) + channel));
+        value = RD8_IDX(COL(CPSGMAIN->state), channel);
         e.a = value;
         if (value == 0)
             return e;
-        value = rd8((uint16_t)(ar(set, CHANNEL_BUSY) + channel));
+        value = RD8_IDX(COL(CPSGMAIN->wave), channel);
         e.a = (uint8_t)(value & 0x7F);
-        wr8((uint16_t)(ar(set, CHANNEL_BUSY) + channel), e.a);
+        WR8_IDX(COL(CPSGMAIN->wave), channel, e.a);
         return e;
     }
-    if (set != 0 && rd8(PLAYER_MODE_AT) != 0) {
-        value = rd8((uint16_t)(CHANNEL_STATE + channel));
+    if (set != 0 && RD8(CRAM->psg_mode) != 0) {
+        value = RD8_IDX(COL(CPSGSUB->state), channel);
         e = exit_cmp(value, 1);
         if (value == 1)
             return e;
     }
-    value = rd8((uint16_t)(ar(set, CHANNEL_FLAGS) + channel));
+    value = RD8_IDX(COLUMN(set, wave), channel);
     a = value;
     if ((value & 0x80) == 0) {
         uint8_t number;
         CardExit step;
 
         a = (uint8_t)(value | 0x80);
-        wr8((uint16_t)(ar(set, CHANNEL_FLAGS) + channel), a);
+        WR8_IDX(COLUMN(set, wave), channel, a);
         number = (uint8_t)(a & 0x7F);
         if (number < WAVE_BUILT_IN_COUNT) {
             jsr_push(set ? 0xCC8C : 0xD68E);
-            step = set ? psg_wave_offset_alt(number) : psg_wave_offset(number);
+            step = set ? psg_main_wave_offset(number) : psg_sub_wave_offset(number);
             jsr_pop();
             (void)step;
-            sum = wave_address(0xA6, 0xD9, false, 0);
+            sum = wave_address((uint8_t)COL(CPSGWAVES->waves), (uint8_t)(COL(CPSGWAVES->waves) >> 8), false);
         } else {
             jsr_push(set ? 0xCCA1 : 0xD6A3);
-            step = set ? psg_wave_offset_alt((uint8_t)(number - WAVE_BUILT_IN_COUNT)) : psg_wave_offset((uint8_t)(number - WAVE_BUILT_IN_COUNT));
+            step = set ? psg_main_wave_offset((uint8_t)(number - WAVE_BUILT_IN_COUNT)) : psg_sub_wave_offset((uint8_t)(number - WAVE_BUILT_IN_COUNT));
             jsr_pop();
             (void)step;
-            sum = wave_address(0, 0, true, WAVE_TABLE_USER);
+            sum = wave_address(0, 0, true);
         }
         e = with_v(with_c(exit_a(sum.value), sum.carry), sum.overflow);
-        wr8(PSG_CONTROL, 0x40);
-        wr8(PSG_CONTROL, 0);
+        WR8(CPSGP->control, 0x40);
+        WR8(CPSGP->control, 0);
         for (uint8_t y = 0; y < WAVE_BYTES; y++) {
-            a = rd8_zp_y(ZP_E8, y);
-            wr8(PSG_WAVE, a);
+            a = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+            WR8(CPSGP->wave, a);
         }
         e = with_y(with_c(e, true), WAVE_BYTES);
         e.a = a;
     }
     if (channel >= 4) {
-        value = rd8((uint16_t)(ar(set, NOISE_FLAGS) + channel));
+        value = RD8_IDX(NOISE_COL(set), channel);
         a = value;
         if ((value & 0x80) == 0) {
             a = (uint8_t)(value | 0x80);
-            wr8(PSG_NOISE, a);
+            WR8(CPSGP->noise, a);
             noise = true;
         }
     }
     if (!noise) {
-        wr8(PSG_NOISE, 0);
-        a = rd8((uint16_t)(ar(set, FREQ_LOW) + channel));
-        wr8(PSG_FREQ_LOW, a);
-        a = rd8((uint16_t)(ar(set, FREQ_HIGH) + channel));
-        wr8(PSG_FREQ_HIGH, a);
+        WR8(CPSGP->noise, 0);
+        a = RD8_IDX(COLUMN(set, freq_lo), channel);
+        WR8(CPSGP->freq_lo, a);
+        a = RD8_IDX(COLUMN(set, freq_hi), channel);
+        WR8(CPSGP->freq_hi, a);
     }
-    a = rd8((uint16_t)(ar(set, BALANCE) + channel));
-    wr8(PSG_BALANCE, a);
-    value = rd8((uint16_t)(ar(set, VOLUME) + channel));
-    a = rd8(ar(set, TEMPO_TICKS));
+    a = RD8_IDX(COLUMN(set, balance), channel);
+    WR8(CPSGP->balance, a);
+    value = RD8_IDX(COLUMN(set, volume_out), channel);
+    a = rd8(FIELD(set, fade_ticks));
     sum = sub8(value, a, true);
     if (sum.value == 0 || (sum.value & 0x80) != 0) {
-        wr8(PSG_CONTROL, 0);
+        WR8(CPSGP->control, 0);
         a = sum.value;
     } else {
         a = (uint8_t)(sum.value | 0x80);
-        wr8(PSG_CONTROL, a);
+        WR8(CPSGP->control, a);
     }
     e.a = a;
     e.set_a = true;
@@ -333,47 +317,43 @@ static CardExit write_channels_body(uint8_t set)
 }
 
 /*
- * @card 02:D64D psg_write_channels
- * WHAT IT DOES: Writes the six channels' state to the PSG, from channel 5 down to 0: a channel asked to stop is silenced and forgotten; a
- * new one gets its waveform, noise or frequency, balance and volume.
- * HOW: Each channel's state at $2607: below 1 skipped; 2 and up: key off, state cleared, and the channel's busy bit cleared in $2474
- * unless the player's mode is 1 or the channel is not used; 1: a new note: the waveform ($25FF bit 7 not yet set) copied as 32 bytes
- * from the built-in table at $D9A6 or the user's at $22D2, then noise (channels 4 and 5, if bit 7 of $2601 is clear) or frequency,
- * the balance, and the volume less the fade ($2615), written with the key on, or the key off if none is left.
+ * @card 02:D64D psg_sub_write_channels
+ * WHAT IT DOES: Writes the sub track's six channels to the PSG, from channel 5 down to 0: a channel asked to stop is keyed off and
+ * freed; a playing one gets its waveform if it is not yet there, its noise or frequency, its balance and its volume.
+ * HOW: CardPsgSubState below 1 skipped; 2 and up: keyed off and freed, and unless CardPsgMode is 1, a main track channel that was playing there has bit 7 of CardPsgMainWave cleared, so its waveform is written again; 1: the waveform when bit 7 of
+ * CardPsgSubWave is clear (32 bytes from PsgWaves, or from CardPsgWaveTable for $2D and up), then the noise (channels 4 and 5, bit 7
+ * of the noise byte clear) or CardPsgSubFreqLo and Hi, CardPsgSubBalance, and CardPsgSubVolumeOut less CardPsgSubFadeTicks, keyed on, or off if none is left.
  * WAITS: no.
  * Entry: nothing. Exit: X $FF, N from it; A and the other flags as the last channel left them.
- * The PSG's registers at $0800 to $0807 and the arrays are by address; psg_wave_offset's frames are at $D68E and $D6A3.
  */
-CardExit psg_write_channels(void)
+CardExit psg_sub_write_channels(void)
 {
     return write_channels_body(0);
 }
 
-void abi_psg_write_channels(void)
+void abi_psg_sub_write_channels(void)
 {
-    card_exit_apply(psg_write_channels());
+    card_exit_apply(psg_sub_write_channels());
 }
 
 /*
- * @card 02:CC50 psg_write_channels_alt
- * WHAT IT DOES: The second player's psg_write_channels (mode 0): Writes the six channels' state to the PSG, from channel 5 down to 0: a channel asked to stop is silenced and forgotten; a
- * new one gets its waveform, noise or frequency, balance and volume.
- * HOW: Each channel's state at $247C: below 1 skipped; 2 and up: key off, state cleared, and the channel's busy bit cleared in $2474
- * unless the player's mode is 1 or the channel is not used; 1: a new note: the waveform ($2474 bit 7 not yet set) copied as 32 bytes
- * from the built-in table at $D9A6 or the user's at $22D2, then noise (channels 4 and 5, if bit 7 of $2476 is clear) or frequency,
- * the balance, and the volume less the fade ($2615), written with the key on, or the key off if none is left.
+ * @card 02:CC50 psg_main_write_channels
+ * WHAT IT DOES: Writes the main track's six channels to the PSG, from channel 5 down to 0: a channel asked to stop is keyed off and
+ * freed; a playing one gets its waveform if it is not yet there, its noise or frequency, its balance and its volume.
+ * HOW: CardPsgMainState below 1 skipped; 2 and up: keyed off and freed; 1: skipped when CardPsgMode is not 0 and the sub track's channel is playing (CardPsgSubState 1); else the waveform when bit 7 of
+ * CardPsgMainWave is clear (32 bytes from PsgWaves, or from CardPsgWaveTable for $2D and up), then the noise (channels 4 and 5, bit 7
+ * of the noise byte clear) or CardPsgMainFreqLo and Hi, CardPsgMainBalance, and CardPsgMainVolumeOut less CardPsgMainFadeTicks, keyed on, or off if none is left.
  * WAITS: no.
  * Entry: nothing. Exit: X $FF, N from it; A and the other flags as the last channel left them.
- * The PSG's registers at $0800 to $0807 and the arrays are by address; psg_wave_offset's frames are at $D68E and $D6A3.
  */
-CardExit psg_write_channels_alt(void)
+CardExit psg_main_write_channels(void)
 {
     return write_channels_body(1);
 }
 
-void abi_psg_write_channels_alt(void)
+void abi_psg_main_write_channels(void)
 {
-    card_exit_apply(psg_write_channels_alt());
+    card_exit_apply(psg_main_write_channels());
 }
 
 /* The sum's top bit, which two ROLs and an AND of 1 bring round: the fraction's carry into the whole part. */
@@ -382,10 +362,10 @@ static uint8_t fraction_carry(uint8_t sum)
     return (uint8_t)(sum >> 7);
 }
 
-/* The pitch slide of psg_slide_channel: what it leaves in A, C and V. */
-static CardExit slide_pitch(uint8_t set, uint8_t x)
+/* The volume slide of psg_sub_slide_channel: what it leaves in A, C and V. */
+static CardExit slide_volume(uint8_t set, uint8_t x)
 {
-    uint8_t step = rd8((uint16_t)(ar(set, PITCH_STEP) + x));
+    uint8_t step = RD8_IDX(COLUMN(set, volume_slide), x);
     uint8_t high;
     uint8_t fraction;
     uint8_t carry;
@@ -396,46 +376,46 @@ static CardExit slide_pitch(uint8_t set, uint8_t x)
     if (step == 0)
         return exit_a(0);
     if ((step & 0x80) == 0) {
-        fraction = rd8((uint16_t)(ar(set, PITCH_FRACTION) + x));
+        fraction = RD8_IDX(COLUMN(set, volume_fraction), x);
         sum = add8(step, fraction, false);
-        wr8(ZP_EA, sum.value);
+        WR8(CZP->psg_work.lo, sum.value);
         carry = fraction_carry(sum.value);
-        high = rd8((uint16_t)(ar(set, PITCH_HIGH) + x));
+        high = RD8_IDX(COLUMN(set, volume), x);
         sum = add8(carry, high, false);
         c = sum.carry;
         keep = sum.value;
         if (sum.value != 0 && (sum.value & 0x80) == 0) {
             keep = 0;
-            wr8((uint16_t)(ar(set, PITCH_STEP) + x), 0);
+            WR8_IDX(COLUMN(set, volume_slide), x, 0);
         }
     } else {
-        fraction = rd8((uint16_t)(ar(set, PITCH_FRACTION) + x));
+        fraction = RD8_IDX(COLUMN(set, volume_fraction), x);
         sum = add8((uint8_t)((step ^ 0xFF) + 1), fraction, false);
-        wr8(ZP_EA, sum.value);
+        WR8(CZP->psg_work.lo, sum.value);
         carry = fraction_carry(sum.value);
-        wr8(ZP_EB, carry);
-        high = rd8((uint16_t)(ar(set, PITCH_HIGH) + x));
-        sum = sub8(high, rd8(ZP_EB), true);
+        WR8(CZP->psg_work.hi, carry);
+        high = RD8_IDX(COLUMN(set, volume), x);
+        sum = sub8(high, RD8(CZP->psg_work.hi), true);
         c = sum.carry;
         keep = sum.value;
         if (sum.value != 0) {
             c = sum.value >= 0xE1;
             if (sum.value < 0xE1) {
                 keep = 0xE1;
-                wr8((uint16_t)(ar(set, PITCH_STEP) + x), 0);
+                WR8_IDX(COLUMN(set, volume_slide), x, 0);
             }
         }
     }
-    wr8((uint16_t)(ar(set, PITCH_HIGH) + x), keep);
-    keep = rd8(ZP_EA);
-    wr8((uint16_t)(ar(set, PITCH_FRACTION) + x), (uint8_t)(keep & 0x7F));
+    WR8_IDX(COLUMN(set, volume), x, keep);
+    keep = RD8(CZP->psg_work.lo);
+    WR8_IDX(COLUMN(set, volume_fraction), x, (uint8_t)(keep & 0x7F));
     return with_v(with_c(exit_a((uint8_t)(keep & 0x7F)), c), sum.overflow);
 }
 
-/* The left volume slide: what it leaves in A, C and V (nothing but A if there is none). */
-static CardExit slide_left(uint8_t set, uint8_t x)
+/* The right volume slide (the balance's low nibble): what it leaves in A, C and V (nothing but A if there is none). */
+static CardExit slide_right(uint8_t set, uint8_t x)
 {
-    uint8_t step = rd8((uint16_t)(ar(set, LEFT_STEP) + x));
+    uint8_t step = RD8_IDX(COLUMN(set, right_slide), x);
     uint8_t value;
     uint8_t carry;
     uint8_t level;
@@ -445,45 +425,45 @@ static CardExit slide_left(uint8_t set, uint8_t x)
     if (step == 0)
         return exit_a(0);
     if ((step & 0x80) == 0) {
-        value = rd8((uint16_t)(ar(set, LEFT_FRACTION) + x));
+        value = RD8_IDX(COLUMN(set, right_fraction), x);
         sum = add8(step, value, false);
-        wr8(ZP_EA, sum.value);
+        WR8(CZP->psg_work.lo, sum.value);
         carry = fraction_carry(sum.value);
-        wr8(ZP_EB, carry);
-        value = rd8((uint16_t)(ar(set, BALANCE) + x));
-        sum = add8((uint8_t)(value & 0x0F), rd8(ZP_EB), false);
+        WR8(CZP->psg_work.hi, carry);
+        value = RD8_IDX(COLUMN(set, balance), x);
+        sum = add8((uint8_t)(value & 0x0F), RD8(CZP->psg_work.hi), false);
         c = sum.value >= 0x10;
         level = sum.value;
         if (sum.value >= 0x10) {
             level = 0x0F;
-            wr8((uint16_t)(ar(set, LEFT_STEP) + x), 0);
+            WR8_IDX(COLUMN(set, right_slide), x, 0);
         }
     } else {
-        value = rd8((uint16_t)(ar(set, LEFT_FRACTION) + x));
+        value = RD8_IDX(COLUMN(set, right_fraction), x);
         sum = add8((uint8_t)((step ^ 0xFF) + 1), value, false);
-        wr8(ZP_EA, sum.value);
+        WR8(CZP->psg_work.lo, sum.value);
         carry = fraction_carry(sum.value);
-        wr8(ZP_EB, carry);
-        value = rd8((uint16_t)(ar(set, BALANCE) + x));
-        sum = sub8((uint8_t)(value & 0x0F), rd8(ZP_EB), true);
+        WR8(CZP->psg_work.hi, carry);
+        value = RD8_IDX(COLUMN(set, balance), x);
+        sum = sub8((uint8_t)(value & 0x0F), RD8(CZP->psg_work.hi), true);
         c = sum.carry;
         level = sum.value;
         if (sum.value == 0)
-            wr8((uint16_t)(ar(set, LEFT_STEP) + x), 0);
+            WR8_IDX(COLUMN(set, right_slide), x, 0);
     }
-    wr8(ZP_EB, level);
-    value = rd8((uint16_t)(ar(set, BALANCE) + x));
-    level = (uint8_t)((value & 0xF0) | rd8(ZP_EB));
-    wr8((uint16_t)(ar(set, BALANCE) + x), level);
-    value = rd8(ZP_EA);
-    wr8((uint16_t)(ar(set, LEFT_FRACTION) + x), (uint8_t)(value & 0x7F));
+    WR8(CZP->psg_work.hi, level);
+    value = RD8_IDX(COLUMN(set, balance), x);
+    level = (uint8_t)((value & 0xF0) | RD8(CZP->psg_work.hi));
+    WR8_IDX(COLUMN(set, balance), x, level);
+    value = RD8(CZP->psg_work.lo);
+    WR8_IDX(COLUMN(set, right_fraction), x, (uint8_t)(value & 0x7F));
     return with_v(with_c(exit_a((uint8_t)(value & 0x7F)), c), sum.overflow);
 }
 
-/* The right volume slide: what it leaves in A, C and V (A only if there is none). */
-static CardExit slide_right(uint8_t set, uint8_t x)
+/* The left volume slide (the balance's high nibble): what it leaves in A, C and V (A only if there is none). */
+static CardExit slide_left(uint8_t set, uint8_t x)
 {
-    uint8_t step = rd8((uint16_t)(ar(set, RIGHT_STEP) + x));
+    uint8_t step = RD8_IDX(COLUMN(set, left_slide), x);
     uint8_t value;
     uint8_t level;
     Sum sum;
@@ -491,84 +471,84 @@ static CardExit slide_right(uint8_t set, uint8_t x)
 
     if (step == 0)
         return exit_a(0);
-    value = rd8((uint16_t)(ar(set, RIGHT_FRACTION) + x));
+    value = RD8_IDX(COLUMN(set, left_fraction), x);
     if ((step & 0x80) == 0) {
         fraction = add8(step, value, false);
-        wr8(ZP_EA, fraction.value);
-        wr8(ZP_EB, (uint8_t)((fraction.value & 0x80) >> 3));
-        value = rd8((uint16_t)(ar(set, BALANCE) + x));
-        sum = add8((uint8_t)(value & 0xF0), rd8(ZP_EB), false);
+        WR8(CZP->psg_work.lo, fraction.value);
+        WR8(CZP->psg_work.hi, (uint8_t)((fraction.value & 0x80) >> 3));
+        value = RD8_IDX(COLUMN(set, balance), x);
+        sum = add8((uint8_t)(value & 0xF0), RD8(CZP->psg_work.hi), false);
         level = sum.value;
         if (sum.carry) {
             level = 0xF0;
-            wr8((uint16_t)(ar(set, RIGHT_STEP) + x), 0);
+            WR8_IDX(COLUMN(set, left_slide), x, 0);
         }
     } else {
         fraction = add8((uint8_t)((step ^ 0xFF) + 1), value, false);
-        wr8(ZP_EA, fraction.value);
-        wr8(ZP_EB, (uint8_t)((fraction.value & 0x80) >> 3));
-        value = rd8((uint16_t)(ar(set, BALANCE) + x));
-        sum = sub8((uint8_t)(value & 0xF0), rd8(ZP_EB), true);
+        WR8(CZP->psg_work.lo, fraction.value);
+        WR8(CZP->psg_work.hi, (uint8_t)((fraction.value & 0x80) >> 3));
+        value = RD8_IDX(COLUMN(set, balance), x);
+        sum = sub8((uint8_t)(value & 0xF0), RD8(CZP->psg_work.hi), true);
         level = sum.value;
         if (sum.value == 0)
-            wr8((uint16_t)(ar(set, RIGHT_STEP) + x), 0);
+            WR8_IDX(COLUMN(set, left_slide), x, 0);
     }
-    wr8(ZP_EB, level);
-    value = rd8((uint16_t)(ar(set, BALANCE) + x));
-    level = (uint8_t)((value & 0x0F) | rd8(ZP_EB));
-    wr8((uint16_t)(ar(set, BALANCE) + x), level);
-    value = rd8(ZP_EA);
-    wr8((uint16_t)(ar(set, RIGHT_FRACTION) + x), (uint8_t)(value & 0x7F));
+    WR8(CZP->psg_work.hi, level);
+    value = RD8_IDX(COLUMN(set, balance), x);
+    level = (uint8_t)((value & 0x0F) | RD8(CZP->psg_work.hi));
+    WR8_IDX(COLUMN(set, balance), x, level);
+    value = RD8(CZP->psg_work.lo);
+    WR8_IDX(COLUMN(set, left_fraction), x, (uint8_t)(value & 0x7F));
     return with_v(with_c(exit_a((uint8_t)(value & 0x7F)), sum.carry), sum.overflow);
 }
 
 static CardExit psg_slide_channel_body(uint8_t set)
 {
-    uint8_t x = rd8(CHANNEL_NOW);
+    uint8_t x = RD8(CRAM->psg_channel);
     CardExit e = exit_x(x);
 
-    e = card_exit_over(e, slide_pitch(set, x));
-    e = card_exit_over(e, slide_left(set, x));
-    return card_exit_over(e, slide_right(set, x));
+    e = card_exit_over(e, slide_volume(set, x));
+    e = card_exit_over(e, slide_right(set, x));
+    return card_exit_over(e, slide_left(set, x));
 }
 
 /*
- * @card 02:D257 psg_slide_channel
- * WHAT IT DOES: Moves the current channel's pitch, left volume and right volume one step towards where its slides are taking them.
- * HOW: Each slide has a signed step ($255D, $2569, $2575 plus the channel) and a fraction ($2563, $256F, $257B): the step added to
- * the fraction in seven bits, the carry out of bit 6 into bit 7 added to (or taken from) the whole part ($24AF, the nibbles of $25F9),
- * clipped at its limit, where the slide ends by clearing its step.
+ * @card 02:D257 psg_sub_slide_channel
+ * WHAT IT DOES: Moves the current channel's volume, right volume and left volume one step along their slides (commands $F5, $F6, $F7).
+ * HOW: Each slide is a signed step (CardPsgSubVolumeSlide, RightSlide, LeftSlide) added to a seven-bit fraction (VolumeFraction,
+ * RightFraction, LeftFraction); the carry into bit 7 moves the whole part (CardPsgSubVolume, 0 down to $E1; the low and the high nibble
+ * of CardPsgSubBalance) by one, clipped at its limit, where the slide ends by clearing its step.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, X and the flags as the last step left them.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A and the flags as the last slide left them.
  */
-CardExit psg_slide_channel(void)
+CardExit psg_sub_slide_channel(void)
 {
     return psg_slide_channel_body(0);
 }
 
 /*
- * @card 02:C85A psg_slide_channel_alt
- * WHAT IT DOES: The second player's psg_slide_channel (mode 0): Moves the current channel's pitch, left volume and right volume one step towards where its slides are taking them.
- * HOW: Each slide has a signed step ($255D, $2569, $2575 plus the channel) and a fraction ($2563, $256F, $257B): the step added to
- * the fraction in seven bits, the carry out of bit 6 into bit 7 added to (or taken from) the whole part ($24AF, the nibbles of $25F9),
- * clipped at its limit, where the slide ends by clearing its step.
+ * @card 02:C85A psg_main_slide_channel
+ * WHAT IT DOES: Moves the current channel's volume, right volume and left volume one step along their slides (commands $F5, $F6, $F7).
+ * HOW: Each slide is a signed step (CardPsgMainVolumeSlide, RightSlide, LeftSlide) added to a seven-bit fraction (VolumeFraction,
+ * RightFraction, LeftFraction); the carry into bit 7 moves the whole part (CardPsgMainVolume, 0 down to $E1; the low and the high nibble
+ * of CardPsgMainBalance) by one, clipped at its limit, where the slide ends by clearing its step.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, X and the flags as the last step left them.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A and the flags as the last slide left them.
  */
-CardExit psg_slide_channel_alt(void)
+CardExit psg_main_slide_channel(void)
 {
     return psg_slide_channel_body(1);
 }
 
 
-void abi_psg_slide_channel(void)
+void abi_psg_sub_slide_channel(void)
 {
-    card_exit_apply(psg_slide_channel());
+    card_exit_apply(psg_sub_slide_channel());
 }
 
-void abi_psg_slide_channel_alt(void)
+void abi_psg_main_slide_channel(void)
 {
-    card_exit_apply(psg_slide_channel_alt());
+    card_exit_apply(psg_main_slide_channel());
 }
 
 /* INC of a zero page pair: the low byte, and the high if it wrapped. */
@@ -584,43 +564,43 @@ static void step_pair(uint16_t low)
     }
 }
 
-/* The pointer in $E8 and $E9 kept in the channel's arrays: A the high byte, with N and Z from it, is what the stream leaves. */
+/* CardPsgPtr kept in the channel's DrumLo and DrumHi: A the high byte, with N and Z from it, is what the stream leaves. */
 static uint8_t keep_sequence_pointer(uint8_t set, uint8_t y)
 {
-    uint8_t value = rd8(ZP_E8);
+    uint8_t value = RD8(CZP->psg_ptr.lo);
 
-    wr8((uint16_t)(ar(set, SEQ_POINTER_LOW) + y), value);
-    value = rd8(ZP_E9);
-    wr8((uint16_t)(ar(set, SEQ_POINTER_HIGH) + y), value);
+    WR8_IDX(COLUMN(set, drum_lo), y, value);
+    value = RD8(CZP->psg_ptr.hi);
+    WR8_IDX(COLUMN(set, drum_hi), y, value);
     return value;
 }
 
-static CardExit psg_read_notes_body(uint8_t set)
+static CardExit percussion_body(uint8_t set)
 {
     CardExit e;
     CardExit seen = { 0 };
-    uint8_t y = rd8(CHANNEL_NOW);
+    uint8_t y = RD8(CRAM->psg_channel);
     uint8_t value;
     uint8_t note;
     uint8_t kind;
     Sum sum;
 
-    kind = (uint8_t)(rd8((uint16_t)(ar(set, SEQ_KIND) + y)) & 0xF0);
+    kind = (uint8_t)(RD8_IDX(COLUMN(set, kind), y) & 0xF0);
     if (kind != 0x10)
         return with_y(exit_cmp(kind, 0x10), y);
-    value = rd8((uint16_t)(ar(set, SEQ_STATE) + y));
+    value = RD8_IDX(COLUMN(set, note_state), y);
     if (value == 0)
         return with_y(with_c(exit_a(0), true), y);
-    value = rd8((uint16_t)(ar(set, SEQ_POINTER_LOW) + y));
-    wr8(ZP_E8, value);
-    value = rd8((uint16_t)(ar(set, SEQ_POINTER_HIGH) + y));
-    wr8(ZP_E9, value);
+    value = RD8_IDX(COLUMN(set, drum_lo), y);
+    WR8(CZP->psg_ptr.lo, value);
+    value = RD8_IDX(COLUMN(set, drum_hi), y);
+    WR8(CZP->psg_ptr.hi, value);
     for (;;) {
-        note = rd8_zp_y(ZP_E8, 0);
-        step_pair(ZP_E8);
+        note = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
+        step_pair(ADDR_OF8(CZP->psg_ptr.lo));
         if (note < 0xB0) {
             if (y >= 4)
-                wr8((uint16_t)(ar(set, NOISE_AT) + y), (uint8_t)(note & 0x1F));
+                WR8_IDX(NOISE_COL(set), y, (uint8_t)(note & 0x1F));
             value = keep_sequence_pointer(set, y);
             e = with_y(with_x(with_c(exit_a(value), y >= 4), note), y);
             return card_exit_over(seen, e);
@@ -628,106 +608,106 @@ static CardExit psg_read_notes_body(uint8_t set)
         kind = (uint8_t)(note & 0xF0);
         if (kind == 0xB0) {
             sum = sub8(note, 0xB0, true);
-            wr8((uint16_t)(ar(set, FREQ_HIGH_AT) + y), sum.value);
-            value = rd8_zp_y(ZP_E8, 0);
-            step_pair(ZP_E8);
-            wr8((uint16_t)(ar(set, FREQ_LOW_AT) + y), value);
+            WR8_IDX(COLUMN(set, freq_hi), y, sum.value);
+            value = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
+            step_pair(ADDR_OF8(CZP->psg_ptr.lo));
+            WR8_IDX(COLUMN(set, freq_lo), y, value);
             if (y >= 4)
-                wr8((uint16_t)(ar(set, NOISE_AT) + y), 0x80);
+                WR8_IDX(NOISE_COL(set), y, 0x80);
             value = keep_sequence_pointer(set, y);
             e = with_v(with_y(with_x(with_c(exit_a(value), y >= 4), note), y), sum.overflow);
             return e;
         }
         if (kind == 0xC0) {
-            value = rd8_zp_y(ZP_E8, 0);
+            value = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
             if (value < 0x10) {
                 uint8_t index = (uint8_t)(value << 1);
 
-                wr8((uint16_t)(ar(set, SHAPE_LOW) + y), rd8((uint16_t)(SHAPES_BUILT_IN + index)));
-                wr8((uint16_t)(ar(set, SHAPE_HIGH) + y), rd8((uint16_t)(SHAPES_BUILT_IN + 1 + index)));
+                WR8_IDX(COLUMN(set, envelope_lo), y, RD8_IDX(COL(CPSGENV->list), index));
+                WR8_IDX(COLUMN(set, envelope_hi), y, RD8_IDX((uint16_t)(COL(CPSGENV->list) + 1), index));
             } else {
                 Sum high;
                 uint8_t doubled = (uint8_t)((uint8_t)(value - 0x10) << 1);
 
-                sum = add8(doubled, rd8(SHAPES_USER), false);
-                wr8(ZP_EA, sum.value);
-                high = add8(0, rd8((uint16_t)(SHAPES_USER + 1)), sum.carry);
-                wr8(ZP_EB, high.value);
+                sum = add8(doubled, RD8(CRAM->psg_envelope_table.lo), false);
+                WR8(CZP->psg_work.lo, sum.value);
+                high = add8(0, RD8(CRAM->psg_envelope_table.hi), sum.carry);
+                WR8(CZP->psg_work.hi, high.value);
                 seen = with_v(seen, high.overflow);
-                value = rd8_zp_y(ZP_EA, 0);
-                wr8((uint16_t)(ar(set, SHAPE_LOW) + y), value);
-                step_pair(ZP_EA);
-                value = rd8_zp_y(ZP_EA, 0);
-                wr8((uint16_t)(ar(set, SHAPE_HIGH) + y), value);
+                value = RD8_PTR_Y(CZP->psg_work.lo, 0);
+                WR8_IDX(COLUMN(set, envelope_lo), y, value);
+                step_pair(ADDR_OF8(CZP->psg_work.lo));
+                value = RD8_PTR_Y(CZP->psg_work.lo, 0);
+                WR8_IDX(COLUMN(set, envelope_hi), y, value);
             }
-            step_pair(ZP_E8);
+            step_pair(ADDR_OF8(CZP->psg_ptr.lo));
             continue;
         }
         if (kind == 0xD0) {
-            value = rd8_zp_y(ZP_E8, 0);
-            wr8((uint16_t)(ar(set, BALANCE_AT) + y), value);
-            step_pair(ZP_E8);
+            value = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
+            WR8_IDX(COLUMN(set, balance), y, value);
+            step_pair(ADDR_OF8(CZP->psg_ptr.lo));
             continue;
         }
         if (kind == 0xE0) {
-            value = rd8_zp_y(ZP_E8, 0);
-            wr8((uint16_t)(ar(set, FLAGS_AT) + y), value);
-            step_pair(ZP_E8);
+            value = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
+            WR8_IDX(COLUMN(set, wave), y, value);
+            step_pair(ADDR_OF8(CZP->psg_ptr.lo));
             continue;
         }
-        wr8((uint16_t)(ar(set, SEQ_STATE) + y), 0);
-        value = rd8(ZP_E8);
+        WR8_IDX(COLUMN(set, note_state), y, 0);
+        value = RD8(CZP->psg_ptr.lo);
         sum = sub8(value, 1, true);
-        wr8((uint16_t)(ar(set, SEQ_POINTER_LOW) + y), sum.value);
-        value = rd8(ZP_E9);
+        WR8_IDX(COLUMN(set, drum_lo), y, sum.value);
+        value = RD8(CZP->psg_ptr.hi);
         sum = sub8(value, 0, sum.carry);
-        wr8((uint16_t)(ar(set, SEQ_POINTER_HIGH) + y), sum.value);
+        WR8_IDX(COLUMN(set, drum_hi), y, sum.value);
         e = with_v(with_c(with_y(with_x(exit_a(sum.value), note), y), sum.carry), sum.overflow);
         return e;
     }
 }
 
 /*
- * @card 02:D350 psg_read_notes
- * WHAT IT DOES: Reads the current channel's note stream when the channel is in the state that wants it: a note's pitch, the sound's
- * shape (its waveform pair), the volume or the channel flags, until a note or the stream's end.
- * HOW: Only for a channel whose kind ($25E1, high nibble) is 1 and whose state ($260D) is not zero. Each byte of the stream at the
- * pointer kept in $259F and $25A5: below $B0 a noise value (channels 4 and 5); $B0 to $BF the high pitch and the next byte the low, and
- * the note is read; $C0 a shape number, built-in or the user's, $D0 the balance, $E0 the flags; anything else ends the stream. A
- * shape, balance or flags byte goes on to the next byte.
+ * @card 02:D350 psg_sub_percussion
+ * WHAT IT DOES: Plays the current channel's percussion stream when it is a percussion channel with a note: its noise or pitch,
+ * taking any envelope, balance or waveform bytes on the way, until a sound or the stream's end.
+ * HOW: Only when CardPsgSubKind's high nibble is 1 and CardPsgSubNoteState is not zero. Each byte at CardPsgSubDrumLo and Hi: below $B0 the noise
+ * (channels 4 and 5); $Bx the pitch's high nibble and the next byte its low; $C0 an envelope number (below $10 built in, PsgEnvelopeList;
+ * else from CardPsgEnvelopeTable), $D0 the balance, $E0 the waveform, each followed by its byte; anything else ends the stream
+ * (NoteState 0, the pointer left on the byte). A sound keeps the pointer and returns.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, X, Y and the flags as the last step left them.
+ * Entry: CardPsgChannel the channel. Exit: Y the channel; A, X and the flags as the last step left them.
  */
-CardExit psg_read_notes(void)
+CardExit psg_sub_percussion(void)
 {
-    return psg_read_notes_body(0);
+    return percussion_body(0);
 }
 
 /*
- * @card 02:C953 psg_read_notes_alt
- * WHAT IT DOES: The second player's psg_read_notes (mode 0): Reads the current channel's note stream when the channel is in the state that wants it: a note's pitch, the sound's
- * shape (its waveform pair), the volume or the channel flags, until a note or the stream's end.
- * HOW: Only for a channel whose kind ($25E1, high nibble) is 1 and whose state ($260D) is not zero. Each byte of the stream at the
- * pointer kept in $259F and $25A5: below $B0 a noise value (channels 4 and 5); $B0 to $BF the high pitch and the next byte the low, and
- * the note is read; $C0 a shape number, built-in or the user's, $D0 the balance, $E0 the flags; anything else ends the stream. A
- * shape, balance or flags byte goes on to the next byte.
+ * @card 02:C953 psg_main_percussion
+ * WHAT IT DOES: Plays the current channel's percussion stream when it is a percussion channel with a note: its noise or pitch,
+ * taking any envelope, balance or waveform bytes on the way, until a sound or the stream's end.
+ * HOW: Only when CardPsgMainKind's high nibble is 1 and CardPsgMainNoteState is not zero. Each byte at CardPsgMainDrumLo and Hi: below $B0 the noise
+ * (channels 4 and 5); $Bx the pitch's high nibble and the next byte its low; $C0 an envelope number (below $10 built in, PsgEnvelopeList;
+ * else from CardPsgEnvelopeTable), $D0 the balance, $E0 the waveform, each followed by its byte; anything else ends the stream
+ * (NoteState 0, the pointer left on the byte). A sound keeps the pointer and returns.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, X, Y and the flags as the last step left them.
+ * Entry: CardPsgChannel the channel. Exit: Y the channel; A, X and the flags as the last step left them.
  */
-CardExit psg_read_notes_alt(void)
+CardExit psg_main_percussion(void)
 {
-    return psg_read_notes_body(1);
+    return percussion_body(1);
 }
 
 
-void abi_psg_read_notes(void)
+void abi_psg_sub_percussion(void)
 {
-    card_exit_apply(psg_read_notes());
+    card_exit_apply(psg_sub_percussion());
 }
 
-void abi_psg_read_notes_alt(void)
+void abi_psg_main_percussion(void)
 {
-    card_exit_apply(psg_read_notes_alt());
+    card_exit_apply(psg_main_percussion());
 }
 
 static CardExit psg_add_pitch_body(uint8_t set, uint8_t x)
@@ -736,48 +716,48 @@ static CardExit psg_add_pitch_body(uint8_t set, uint8_t x)
     Sum high;
     uint8_t value;
 
-    value = rd8((uint16_t)(ar(set, FREQ_NOW_LOW) + x));
-    low = add8(value, rd8(ZP_EA), false);
-    wr8((uint16_t)(ar(set, FREQ_NOW_LOW) + x), low.value);
-    value = rd8((uint16_t)(ar(set, FREQ_NOW_HIGH) + x));
-    high = add8(value, rd8(ZP_EB), low.carry);
-    wr8((uint16_t)(ar(set, FREQ_NOW_HIGH) + x), high.value);
+    value = RD8_IDX(COLUMN(set, freq_lo), x);
+    low = add8(value, RD8(CZP->psg_work.lo), false);
+    WR8_IDX(COLUMN(set, freq_lo), x, low.value);
+    value = RD8_IDX(COLUMN(set, freq_hi), x);
+    high = add8(value, RD8(CZP->psg_work.hi), low.carry);
+    WR8_IDX(COLUMN(set, freq_hi), x, high.value);
     return with_v(with_c(exit_a(high.value), high.carry), high.overflow);
 }
 
 /*
- * @card 02:D611 psg_add_pitch
- * WHAT IT DOES: Adds the amount in $EA and $EB to the current channel's frequency.
- * HOW: A 16-bit add to $25E7 and $25ED, plus the channel.
+ * @card 02:D611 psg_sub_add_pitch
+ * WHAT IT DOES: Adds the amount in CardPsgWork and CardPsgWorkHi to the channel's frequency.
+ * HOW: A 16-bit add to CardPsgSubFreqLo and CardPsgSubFreqHi.
  * WAITS: no.
- * Entry: X the channel, $EA and $EB the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
+ * Entry: X the channel, CardPsgWork the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
  */
-CardExit psg_add_pitch(uint8_t x)
+CardExit psg_sub_add_pitch(uint8_t x)
 {
     return psg_add_pitch_body(0, x);
 }
 
 /*
- * @card 02:CC14 psg_add_pitch_alt
- * WHAT IT DOES: The second player's psg_add_pitch (mode 0): Adds the amount in $EA and $EB to the current channel's frequency.
- * HOW: A 16-bit add to $25E7 and $25ED, plus the channel.
+ * @card 02:CC14 psg_main_add_pitch
+ * WHAT IT DOES: Adds the amount in CardPsgWork and CardPsgWorkHi to the channel's frequency.
+ * HOW: A 16-bit add to CardPsgMainFreqLo and CardPsgMainFreqHi.
  * WAITS: no.
- * Entry: X the channel, $EA and $EB the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
+ * Entry: X the channel, CardPsgWork the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
  */
-CardExit psg_add_pitch_alt(uint8_t x)
+CardExit psg_main_add_pitch(uint8_t x)
 {
     return psg_add_pitch_body(1, x);
 }
 
 
-void abi_psg_add_pitch(void)
+void abi_psg_sub_add_pitch(void)
 {
-    card_exit_apply(psg_add_pitch(cpu.x));
+    card_exit_apply(psg_sub_add_pitch(cpu.x));
 }
 
-void abi_psg_add_pitch_alt(void)
+void abi_psg_main_add_pitch(void)
 {
-    card_exit_apply(psg_add_pitch_alt(cpu.x));
+    card_exit_apply(psg_main_add_pitch(cpu.x));
 }
 
 static CardExit psg_scale_amount_body(uint8_t set, uint8_t x)
@@ -790,23 +770,23 @@ static CardExit psg_scale_amount_body(uint8_t set, uint8_t x)
     Sum sum;
     CardExit e;
 
-    wr8(ZP_EB, 0);
-    value = rd8(ZP_EA);
+    WR8(CZP->psg_work.hi, 0);
+    value = RD8(CZP->psg_work.lo);
     if ((value & 0x80) != 0)
-        wr8(ZP_EB, (uint8_t)(rd8(ZP_EB) - 1));
-    value = rd8((uint16_t)(ar(set, SCALE) + x));
+        WR8(CZP->psg_work.hi, (uint8_t)(RD8(CZP->psg_work.hi) - 1));
+    value = RD8_IDX(COLUMN(set, effect_octave), x);
     if (value == 0)
         return exit_a(0);
-    sum = sub8(value, rd8((uint16_t)(ar(set, SCALE_BASE) + x)), true);
+    sum = sub8(value, RD8_IDX(COLUMN(set, octave), x), true);
     y = sum.value;
     carry = sum.carry;
     e = with_v(exit_a(sum.value), sum.overflow);
     if ((y & 0x80) == 0) {
         while (y != 0) {
-            low = rd8(ZP_EA);
-            wr8(ZP_EA, (uint8_t)(low << 1));
-            high = rd8(ZP_EB);
-            wr8(ZP_EB, (uint8_t)((high << 1) | (low >> 7)));
+            low = RD8(CZP->psg_work.lo);
+            WR8(CZP->psg_work.lo, (uint8_t)(low << 1));
+            high = RD8(CZP->psg_work.hi);
+            WR8(CZP->psg_work.hi, (uint8_t)((high << 1) | (low >> 7)));
             carry = (high & 0x80) != 0;
             y--;
         }
@@ -815,16 +795,16 @@ static CardExit psg_scale_amount_body(uint8_t set, uint8_t x)
         return with_y(with_c(e, carry), 0);
     }
     while (y != 0) {
-        high = rd8(ZP_EB);
-        wr8(ZP_EB, (uint8_t)(high >> 1));
-        low = rd8(ZP_EA);
-        wr8(ZP_EA, (uint8_t)((high << 7) | (low >> 1)));
+        high = RD8(CZP->psg_work.hi);
+        WR8(CZP->psg_work.hi, (uint8_t)(high >> 1));
+        low = RD8(CZP->psg_work.lo);
+        WR8(CZP->psg_work.lo, (uint8_t)((high << 7) | (low >> 1)));
         carry = (low & 1) != 0;
         y++;
     }
-    value = rd8(ZP_EB);
+    value = RD8(CZP->psg_work.hi);
     if (value != 0) {
-        wr8(ZP_EB, 0xFF);
+        WR8(CZP->psg_work.hi, 0xFF);
         value = 0xFF;
     }
     e = with_y(with_c(e, carry), 0);
@@ -833,43 +813,47 @@ static CardExit psg_scale_amount_body(uint8_t set, uint8_t x)
 }
 
 /*
- * @card 02:D5E2 psg_scale_amount
- * WHAT IT DOES: Makes the byte in $EA a signed 16-bit amount in $EA and $EB, scaled by the channel's scale less its base.
- * HOW: $EB the sign of $EA; the channel's scale ($2533) less its base ($2497) as a shift count: left for plus, right for minus; a
- * right shift that leaves something in the high byte makes it $FF.
+ * @card 02:D5E2 psg_sub_scale_amount
+ * WHAT IT DOES: Makes the byte in CardPsgWork a signed 16-bit amount in CardPsgWork and CardPsgWorkHi, shifted by the channel's
+ * effect octave less its octave.
+ * HOW: CardPsgWorkHi the sign of CardPsgWork; with CardPsgSubEffectOctave not zero, less CardPsgSubOctave, a shift count: left for plus, right
+ * for minus; a right shift that leaves anything in the high byte makes it $FF.
  * WAITS: no.
- * Entry: X the channel, $EA the byte. Exit: $EA and $EB the amount; A, Y and the flags as the last step left them. X kept.
+ * Entry: X the channel, CardPsgWork the byte. Exit: CardPsgWork and CardPsgWorkHi the amount; A, Y and the flags as the last step left
+ * them. X kept.
  */
-CardExit psg_scale_amount(uint8_t x)
+CardExit psg_sub_scale_amount(uint8_t x)
 {
     return psg_scale_amount_body(0, x);
 }
 
 /*
- * @card 02:CBE5 psg_scale_amount_alt
- * WHAT IT DOES: The second player's psg_scale_amount (mode 0): Makes the byte in $EA a signed 16-bit amount in $EA and $EB, scaled by the channel's scale less its base.
- * HOW: $EB the sign of $EA; the channel's scale ($2533) less its base ($2497) as a shift count: left for plus, right for minus; a
- * right shift that leaves something in the high byte makes it $FF.
+ * @card 02:CBE5 psg_main_scale_amount
+ * WHAT IT DOES: Makes the byte in CardPsgWork a signed 16-bit amount in CardPsgWork and CardPsgWorkHi, shifted by the channel's
+ * effect octave less its octave.
+ * HOW: CardPsgWorkHi the sign of CardPsgWork; with CardPsgMainEffectOctave not zero, less CardPsgMainOctave, a shift count: left for plus, right
+ * for minus; a right shift that leaves anything in the high byte makes it $FF.
  * WAITS: no.
- * Entry: X the channel, $EA the byte. Exit: $EA and $EB the amount; A, Y and the flags as the last step left them. X kept.
+ * Entry: X the channel, CardPsgWork the byte. Exit: CardPsgWork and CardPsgWorkHi the amount; A, Y and the flags as the last step left
+ * them. X kept.
  */
-CardExit psg_scale_amount_alt(uint8_t x)
+CardExit psg_main_scale_amount(uint8_t x)
 {
     return psg_scale_amount_body(1, x);
 }
 
 
-void abi_psg_scale_amount(void)
+void abi_psg_sub_scale_amount(void)
 {
-    card_exit_apply(psg_scale_amount(cpu.x));
+    card_exit_apply(psg_sub_scale_amount(cpu.x));
 }
 
-void abi_psg_scale_amount_alt(void)
+void abi_psg_main_scale_amount(void)
 {
-    card_exit_apply(psg_scale_amount_alt(cpu.x));
+    card_exit_apply(psg_main_scale_amount(cpu.x));
 }
 
-/* JSR psg_scale_amount and then psg_add_pitch: the channel in X; what the two leave, the second over the first. */
+/* JSR psg_sub_scale_amount and then psg_sub_add_pitch: the channel in X; what the two leave, the second over the first. */
 static CardExit scale_and_add(uint8_t set, uint8_t x, uint16_t first_ret, uint16_t second_ret)
 {
     CardExit first;
@@ -894,8 +878,8 @@ static uint8_t step_byte(uint16_t at, int by)
     return value;
 }
 
-/* The vibrato of psg_pitch_effects, the step in Y: what it leaves in C, V and Y (the A and flags the detune after it loads over). */
-static CardExit pitch_vibrato(uint8_t set, uint8_t x, uint8_t y)
+/* The vibrato of psg_sub_pitch_effects, the step in Y: what it leaves in C, V and Y (the A and flags the detune after it loads over). */
+static CardExit pitch_sweep(uint8_t set, uint8_t x, uint8_t y)
 {
     CardExit scale;
     CardExit add;
@@ -903,98 +887,100 @@ static CardExit pitch_vibrato(uint8_t set, uint8_t x, uint8_t y)
     Sum low;
     Sum high;
 
-    value = rd8((uint16_t)(ar(set, VIB_ON) + x));
-    if (value != 0 && step_byte((uint16_t)(ar(set, VIB_COUNT) + x), -1) == 0) {
-        (void)step_byte((uint16_t)(ar(set, VIB_COUNT) + x), 1);
-        value = rd8((uint16_t)(ar(set, VIB_LOW) + x));
-        wr8(ZP_EA, value);
-        value = rd8((uint16_t)(ar(set, VIB_HIGH) + x));
-        wr8(ZP_EB, value);
+    value = RD8_IDX(COLUMN(set, sweep_time), x);
+    if (value != 0 && step_byte((uint16_t)(COLUMN(set, sweep_count) + x), -1) == 0) {
+        (void)step_byte((uint16_t)(COLUMN(set, sweep_count) + x), 1);
+        value = RD8_IDX(COLUMN(set, sweep_lo), x);
+        WR8(CZP->psg_work.lo, value);
+        value = RD8_IDX(COLUMN(set, sweep_hi), x);
+        WR8(CZP->psg_work.hi, value);
         jsr_push(ret_for(set, 0xD547));
         add = call_add_pitch(set, x);
         jsr_pop();
         return add;
     }
-    wr8(ZP_EA, y);
+    WR8(CZP->psg_work.lo, y);
     jsr_push(ret_for(set, 0xD54E));
     scale = call_scale(set, x);
     jsr_pop();
-    value = rd8((uint16_t)(ar(set, VIB_LOW) + x));
-    low = add8(value, rd8(ZP_EA), false);
-    wr8((uint16_t)(ar(set, VIB_LOW) + x), low.value);
-    wr8(ZP_EA, low.value);
-    value = rd8((uint16_t)(ar(set, VIB_HIGH) + x));
-    high = add8(value, rd8(ZP_EB), low.carry);
-    wr8((uint16_t)(ar(set, VIB_HIGH) + x), high.value);
-    wr8(ZP_EB, high.value);
+    value = RD8_IDX(COLUMN(set, sweep_lo), x);
+    low = add8(value, RD8(CZP->psg_work.lo), false);
+    WR8_IDX(COLUMN(set, sweep_lo), x, low.value);
+    WR8(CZP->psg_work.lo, low.value);
+    value = RD8_IDX(COLUMN(set, sweep_hi), x);
+    high = add8(value, RD8(CZP->psg_work.hi), low.carry);
+    WR8_IDX(COLUMN(set, sweep_hi), x, high.value);
+    WR8(CZP->psg_work.hi, high.value);
     jsr_push(ret_for(set, 0xD566));
     add = call_add_pitch(set, x);
     jsr_pop();
     return card_exit_over(scale, add);
 }
 
-/* The pitch slide through a list of psg_pitch_effects: what it leaves in C, V and Y (the A and flags the portamento after it loads over). */
-static CardExit pitch_slide(uint8_t set, uint8_t x)
+/* The pitch slide through a list of psg_sub_pitch_effects: what it leaves in C, V and Y (the A and flags the portamento after it loads over). */
+static CardExit pitch_envelope(uint8_t set, uint8_t x)
 {
     CardExit e = { 0 };
     uint8_t value;
     uint8_t y;
     uint8_t item;
 
-    value = rd8((uint16_t)(ar(set, SLIDE_ON) + x));
+    value = RD8_IDX(COLUMN(set, pe_delay), x);
     if (value == 0)
         return e;
-    if (step_byte((uint16_t)(ar(set, SLIDE_COUNT) + x), -1) != 0)
+    if (step_byte((uint16_t)(COLUMN(set, pe_count) + x), -1) != 0)
         return e;
-    (void)step_byte((uint16_t)(ar(set, SLIDE_COUNT) + x), 1);
-    value = rd8((uint16_t)(ar(set, SLIDE_LOW) + x));
-    wr8(ZP_E8, value);
-    value = rd8((uint16_t)(ar(set, SLIDE_HIGH) + x));
-    wr8(ZP_E9, value);
-    y = rd8((uint16_t)(ar(set, SLIDE_AT) + x));
+    (void)step_byte((uint16_t)(COLUMN(set, pe_count) + x), 1);
+    value = RD8_IDX(COLUMN(set, pe_lo), x);
+    WR8(CZP->psg_ptr.lo, value);
+    value = RD8_IDX(COLUMN(set, pe_hi), x);
+    WR8(CZP->psg_ptr.hi, value);
+    y = RD8_IDX(COLUMN(set, pe_at), x);
     e = with_y(e, y);
-    item = rd8_zp_y(ZP_E8, y);
+    item = RD8_PTR_Y(CZP->psg_ptr.lo, y);
     if (item == 0x80) {
         if (y == 0)
             return with_c(e, true);
         y--;
-        item = rd8_zp_y(ZP_E8, y);
+        item = RD8_PTR_Y(CZP->psg_ptr.lo, y);
     }
-    wr8(ZP_EA, item);
+    WR8(CZP->psg_work.lo, item);
     push8(y);
     e = card_exit_over(e, scale_and_add(set, x, 0xD5A0, 0xD5A3));
     y = pull8();
     y++;
     if (y == 0)
         y--;
-    wr8((uint16_t)(ar(set, SLIDE_AT) + x), y);
+    WR8_IDX(COLUMN(set, pe_at), x, y);
     return with_y(e, y);
 }
 
-/* The portamento through a list of psg_pitch_effects: what it leaves in A, N, Z, C, V and Y. */
-static CardExit pitch_portamento(uint8_t set, uint8_t x)
+/* The portamento through a list of psg_sub_pitch_effects: what it leaves in A, N, Z, C, V and Y. */
+static CardExit pitch_fm(uint8_t set, uint8_t x)
 {
     CardExit e;
+    uint8_t count;
     uint8_t value;
     uint8_t y;
     uint8_t item;
 
-    value = rd8((uint16_t)(ar(set, PORT_ON) + x));
+    value = RD8_IDX(COLUMN(set, fm_delay), x);
     if (value == 0)
         return exit_a(0);
-    if (step_byte((uint16_t)(ar(set, PORT_COUNT) + x), -1) != 0) {
+    count = step_byte((uint16_t)(COLUMN(set, fm_count) + x), -1);
+    if (count != 0) {
         e = exit_a(value);
-        e.nz = rd8((uint16_t)(ar(set, PORT_COUNT) + x));
+        e.nz = count;               /* N and Z from the DEC */
         return e;
     }
-    (void)step_byte((uint16_t)(ar(set, PORT_COUNT) + x), 1);
-    value = rd8((uint16_t)(ar(set, PORT_LOW) + x));
-    wr8(ZP_E8, value);
-    value = rd8((uint16_t)(ar(set, PORT_HIGH) + x));
-    wr8(ZP_E9, value);
-    y = rd8((uint16_t)(ar(set, PORT_AT) + x));
+    (void)step_byte((uint16_t)(COLUMN(set, fm_count) + x), 1);
+    value = RD8_IDX(COLUMN(set, fm_lo), x);
+    WR8(CZP->psg_ptr.lo, value);
+    value = RD8_IDX(COLUMN(set, fm_hi), x);
+    WR8(CZP->psg_ptr.hi, value);
+    y = RD8_IDX(COLUMN(set, fm_at), x);
     for (;;) {
-        item = rd8_zp_y(ZP_E8, y);
+        item = RD8_PTR_Y(CZP->psg_ptr.lo, y);
         if (item != 0x80)
             break;
         if (y == 0) {
@@ -1002,98 +988,100 @@ static CardExit pitch_portamento(uint8_t set, uint8_t x)
             e.nz = 0;
             return e;
         }
-        wr8((uint16_t)(ar(set, PORT_AT) + x), 0);
+        WR8_IDX(COLUMN(set, fm_at), x, 0);
         y = 0;
     }
-    wr8(ZP_EA, item);
+    WR8(CZP->psg_work.lo, item);
     e = scale_and_add(set, x, 0xD5DB, 0xD5DE);
-    e.nz = step_byte((uint16_t)(ar(set, PORT_AT) + x), 1);
+    e.nz = step_byte((uint16_t)(COLUMN(set, fm_at) + x), 1);
     return with_y(e, e.set_y ? e.y : y);
 }
 
 static CardExit psg_pitch_effects_body(uint8_t set)
 {
-    uint8_t x = rd8(CHANNEL_NOW);
+    uint8_t x = RD8(CRAM->psg_channel);
     uint8_t value;
     uint8_t kind;
     CardExit e = exit_x(x);
 
-    kind = (uint8_t)(rd8((uint16_t)(ar(set, ENV_KIND) + x)) & 0xF0);
+    kind = (uint8_t)(RD8_IDX(COLUMN(set, kind), x) & 0xF0);
     if (kind != 0)
         return card_exit_over(e, exit_a(kind));
-    value = rd8((uint16_t)(ar(set, FREQ_BASE_LOW) + x));
-    wr8((uint16_t)(ar(set, FREQ_NOW_LOW) + x), value);
-    value = rd8((uint16_t)(ar(set, FREQ_BASE_HIGH) + x));
-    wr8((uint16_t)(ar(set, FREQ_NOW_HIGH) + x), value);
-    value = rd8((uint16_t)(ar(set, VIB_STEP) + x));
+    value = RD8_IDX(COLUMN(set, note_freq_lo), x);
+    WR8_IDX(COLUMN(set, freq_lo), x, value);
+    value = RD8_IDX(COLUMN(set, note_freq_hi), x);
+    WR8_IDX(COLUMN(set, freq_hi), x, value);
+    value = RD8_IDX(COLUMN(set, sweep_step), x);
     e = card_exit_over(e, with_y(exit_a(value), value));
     if (value != 0)
-        e = card_exit_over(e, pitch_vibrato(set, x, value));
-    value = rd8((uint16_t)(ar(set, DETUNE) + x));
+        e = card_exit_over(e, pitch_sweep(set, x, value));
+    value = RD8_IDX(COLUMN(set, detune), x);
     e = card_exit_over(e, exit_a(value));
     if (value != 0) {
-        wr8(ZP_EA, value);
+        WR8(CZP->psg_work.lo, value);
         e = card_exit_over(e, scale_and_add(set, x, 0xD570, 0xD573));
     }
-    e = card_exit_over(e, pitch_slide(set, x));
-    return card_exit_over(e, pitch_portamento(set, x));
+    e = card_exit_over(e, pitch_envelope(set, x));
+    return card_exit_over(e, pitch_fm(set, x));
 }
 
 /*
- * @card 02:D510 psg_pitch_effects
- * WHAT IT DOES: Works the current channel's pitch effects for the frame: the base pitch put back, then its vibrato, its detune, its pitch
- * slide through a list and its portamento through another.
- * HOW: Only for a channel of kind 0 ($25E1, high nibble). The frequency set from its base ($249D, $24A3), then: vibrato ($2581 step, $2593 on):
- * counted down in $2599, then the accumulated amount ($2587, $258D) added, else the step scaled, accumulated and added; detune ($2557):
- * scaled and added; slide ($254B on): each time $2551 reaches 0 the next byte of the list at ($2539, $253F) from $2545, $80 ends it
- * (stepping back one byte); portamento ($2527 on): the same with the list at ($2515, $251B) from $2521, $80 sending it back to its start.
+ * @card 02:D510 psg_sub_pitch_effects
+ * WHAT IT DOES: Works a tone channel's pitch effects for the frame: the note's frequency put back, then its sweep, its detune, its
+ * pitch envelope and its frequency modulation added.
+ * HOW: Only when CardPsgSubKind's high nibble is 0. CardPsgSubFreqLo and Hi from NoteFreqLo and Hi; the sweep (SweepStep, command $ED):
+ * the step scaled and added to SweepLo and Hi and those added, or, once SweepCount (from SweepTime, $EE) runs out, SweepLo and Hi
+ * added as they are; the detune ($EC) scaled and added; the pitch envelope (PeDelay, $EB), once PeCount runs out each frame the next
+ * byte of the list at PeLo and Hi from PeAt scaled and added, $80 holding the last; the modulation (FmDelay, $E8) the same with the
+ * list at FmLo and Hi from FmAt, $80 sending it back to its start.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A, Y and the flags as the last step left them.
  */
-CardExit psg_pitch_effects(void)
+CardExit psg_sub_pitch_effects(void)
 {
     return psg_pitch_effects_body(0);
 }
 
 /*
- * @card 02:CB13 psg_pitch_effects_alt
- * WHAT IT DOES: The second player's psg_pitch_effects (mode 0): Works the current channel's pitch effects for the frame: the base pitch put back, then its vibrato, its detune, its pitch
- * slide through a list and its portamento through another.
- * HOW: Only for a channel of kind 0 ($25E1, high nibble). The frequency set from its base ($249D, $24A3), then: vibrato ($2581 step, $2593 on):
- * counted down in $2599, then the accumulated amount ($2587, $258D) added, else the step scaled, accumulated and added; detune ($2557):
- * scaled and added; slide ($254B on): each time $2551 reaches 0 the next byte of the list at ($2539, $253F) from $2545, $80 ends it
- * (stepping back one byte); portamento ($2527 on): the same with the list at ($2515, $251B) from $2521, $80 sending it back to its start.
+ * @card 02:CB13 psg_main_pitch_effects
+ * WHAT IT DOES: Works a tone channel's pitch effects for the frame: the note's frequency put back, then its sweep, its detune, its
+ * pitch envelope and its frequency modulation added.
+ * HOW: Only when CardPsgMainKind's high nibble is 0. CardPsgMainFreqLo and Hi from NoteFreqLo and Hi; the sweep (SweepStep, command $ED):
+ * the step scaled and added to SweepLo and Hi and those added, or, once SweepCount (from SweepTime, $EE) runs out, SweepLo and Hi
+ * added as they are; the detune ($EC) scaled and added; the pitch envelope (PeDelay, $EB), once PeCount runs out each frame the next
+ * byte of the list at PeLo and Hi from PeAt scaled and added, $80 holding the last; the modulation (FmDelay, $E8) the same with the
+ * list at FmLo and Hi from FmAt, $80 sending it back to its start.
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A, Y and the flags as the last step left them.
  */
-CardExit psg_pitch_effects_alt(void)
+CardExit psg_main_pitch_effects(void)
 {
     return psg_pitch_effects_body(1);
 }
 
 
-void abi_psg_pitch_effects(void)
+void abi_psg_sub_pitch_effects(void)
 {
-    card_exit_apply(psg_pitch_effects());
+    card_exit_apply(psg_sub_pitch_effects());
 }
 
-void abi_psg_pitch_effects_alt(void)
+void abi_psg_main_pitch_effects(void)
 {
-    card_exit_apply(psg_pitch_effects_alt());
+    card_exit_apply(psg_main_pitch_effects());
 }
 
 /* The end the volume envelope's paths join at, $D4A3: the level made the channel's volume. What it leaves: A the volume, N and Z from the sum. */
 static CardExit env_volume(uint8_t set, uint8_t x)
 {
     CardExit e = { 0 };
-    uint8_t level = rd8((uint16_t)(ar(set, ENV_LEVEL_HIGH) + x));
+    uint8_t level = RD8_IDX(COLUMN(set, level_hi), x);
     uint8_t shifted = (uint8_t)(level >> 2);
-    Sum sum = add8(shifted, rd8((uint16_t)(ar(set, VOLUME_BASE) + x)), false);
+    Sum sum = add8(shifted, RD8_IDX(COLUMN(set, volume), x), false);
     uint8_t volume = (sum.value & 0x80) != 0 ? 0 : sum.value;
 
-    wr8((uint16_t)(ar(set, VOLUME_OUT) + x), volume);
+    WR8_IDX(COLUMN(set, volume_out), x, volume);
     e.a = volume;
-    e.nz = sum.value;
+    e.nz = volume;              /* from the ADC, or the CLA that replaced a negative sum */
     e.c = sum.carry;
     e.v = sum.overflow;
     e.set_a = e.set_nz = e.set_c = e.set_v = true;
@@ -1107,31 +1095,31 @@ static uint8_t env_segment(uint8_t set, uint8_t x, uint8_t y, uint8_t length)
 
     if (length == 0)
         length = 0xFF;
-    wr8((uint16_t)(ar(set, ENV_LEFT) + x), length);
+    WR8_IDX(COLUMN(set, segment_left), x, length);
     y++;
-    value = rd8_zp_y(ZP_E8, y);
-    wr8((uint16_t)(ar(set, ENV_RATE_LOW) + x), value);
+    value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+    WR8_IDX(COLUMN(set, rate_lo), x, value);
     y++;
-    value = rd8_zp_y(ZP_E8, y);
-    wr8((uint16_t)(ar(set, ENV_RATE_HIGH) + x), value);
+    value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+    WR8_IDX(COLUMN(set, rate_hi), x, value);
     y++;
-    wr8((uint16_t)(ar(set, ENV_AT) + x), y);
+    WR8_IDX(COLUMN(set, envelope_at), x, y);
     return y;
 }
 
 /* From $D4B3: the next segment of the envelope's list; gives Y as it ends. */
 static uint8_t env_next(uint8_t set, uint8_t x)
 {
-    uint8_t y = rd8((uint16_t)(ar(set, ENV_AT) + x));
+    uint8_t y = RD8_IDX(COLUMN(set, envelope_at), x);
     uint8_t value;
     uint8_t item;
 
-    value = rd8((uint16_t)(ar(set, SHAPE_LOW) + x));
-    wr8(ZP_E8, value);
-    value = rd8((uint16_t)(ar(set, SHAPE_HIGH) + x));
-    wr8(ZP_E9, value);
+    value = RD8_IDX(COLUMN(set, envelope_lo), x);
+    WR8(CZP->psg_ptr.lo, value);
+    value = RD8_IDX(COLUMN(set, envelope_hi), x);
+    WR8(CZP->psg_ptr.hi, value);
     for (;;) {
-        item = rd8_zp_y(ZP_E8, y);
+        item = RD8_PTR_Y(CZP->psg_ptr.lo, y);
         if (item < 0xFB)
             return env_segment(set, x, y, item);
         if (item == 0xFB) {
@@ -1139,23 +1127,23 @@ static uint8_t env_next(uint8_t set, uint8_t x)
             continue;
         }
         if (item != 0xFC) {
-            wr8((uint16_t)(ar(set, ENV_LEFT) + x), 0xFF);
-            wr8((uint16_t)(ar(set, ENV_RATE_LOW) + x), 0);
-            wr8((uint16_t)(ar(set, ENV_RATE_HIGH) + x), 0);
+            WR8_IDX(COLUMN(set, segment_left), x, 0xFF);
+            WR8_IDX(COLUMN(set, rate_lo), x, 0);
+            WR8_IDX(COLUMN(set, rate_hi), x, 0);
             return y;
         }
         y++;
-        value = rd8_zp_y(ZP_E8, y);
-        wr8((uint16_t)(ar(set, ENV_LEVEL_LOW) + x), value);
+        value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+        WR8_IDX(COLUMN(set, level_lo), x, value);
         y++;
-        value = rd8_zp_y(ZP_E8, y);
-        wr8((uint16_t)(ar(set, ENV_LEVEL_HIGH) + x), value);
+        value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+        WR8_IDX(COLUMN(set, level_hi), x, value);
         y++;
-        item = rd8_zp_y(ZP_E8, y);
+        item = RD8_PTR_Y(CZP->psg_ptr.lo, y);
         if (item < 0xFB)
             return env_segment(set, x, y, item);
-        wr8((uint16_t)(ar(set, ENV_LEFT) + x), 0);
-        wr8((uint16_t)(ar(set, ENV_AT) + x), y);
+        WR8_IDX(COLUMN(set, segment_left), x, 0);
+        WR8_IDX(COLUMN(set, envelope_at), x, y);
         return y;
     }
 }
@@ -1169,54 +1157,54 @@ static int env_move_level(uint8_t set, uint8_t x, uint16_t rate_low, uint16_t ra
     uint8_t rate;
     int y = -1;
 
-    level = rd8((uint16_t)(ar(set, ENV_LEVEL_LOW) + x));
+    level = RD8_IDX(COLUMN(set, level_lo), x);
     low = add8(level, rd8((uint16_t)(rate_low + x)), false);
-    wr8((uint16_t)(ar(set, ENV_LEVEL_LOW) + x), low.value);
-    level = rd8((uint16_t)(ar(set, ENV_LEVEL_HIGH) + x));
+    WR8_IDX(COLUMN(set, level_lo), x, low.value);
+    level = RD8_IDX(COLUMN(set, level_hi), x);
     high = add8(level, rd8((uint16_t)(rate_high + x)), low.carry);
     level = high.value;
     if ((high.value & 0x80) != 0) {
         level = 0;
-        wr8((uint16_t)(ar(set, ENV_LEVEL_LOW) + x), 0);
+        WR8_IDX(COLUMN(set, level_lo), x, 0);
         rate = rd8((uint16_t)(rate_high + x));
         y = rate;
         if ((rate & 0x80) == 0)
             level = ENV_LEVEL_MAX;
     }
-    wr8((uint16_t)(ar(set, ENV_LEVEL_HIGH) + x), level);
+    WR8_IDX(COLUMN(set, level_hi), x, level);
     return y;
 }
 
 static CardExit psg_volume_envelope_body(uint8_t set)
 {
-    uint8_t x = rd8(CHANNEL_NOW);
+    uint8_t x = RD8(CRAM->psg_channel);
     uint8_t state;
     uint8_t value;
     int y = -1;
     CardExit e = exit_x(x);
 
-    state = rd8((uint16_t)(ar(set, ENV_STATE) + x));
+    state = RD8_IDX(COLUMN(set, note_state), x);
     if (state == 0) {
-        wr8((uint16_t)(ar(set, VOLUME_OUT) + x), 0);
+        WR8_IDX(COLUMN(set, volume_out), x, 0);
         return card_exit_over(e, exit_a(0));
     }
     if ((state & 0x80) != 0) {
-        y = env_move_level(set, x, ar(set, ENV_RELEASE_LOW), ar(set, ENV_RELEASE_HIGH));
+        y = env_move_level(set, x, COLUMN(set, release_lo), COLUMN(set, release_hi));
     } else if (state == 2) {
-        (void)step_byte((uint16_t)(ar(set, ENV_STATE) + x), -1);
-        wr8((uint16_t)(ar(set, ENV_AT) + x), 0);
+        (void)step_byte((uint16_t)(COLUMN(set, note_state) + x), -1);
+        WR8_IDX(COLUMN(set, envelope_at), x, 0);
         y = env_next(set, x);
     } else {
-        if (step_byte((uint16_t)(ar(set, ENV_TIMER) + x), -1) == 0)
-            wr8((uint16_t)(ar(set, ENV_STATE) + x), (uint8_t)(state | 0x80));
-        value = rd8((uint16_t)(ar(set, ENV_LEFT) + x));
+        if (step_byte((uint16_t)(COLUMN(set, gate_left) + x), -1) == 0)
+            WR8_IDX(COLUMN(set, note_state), x, (uint8_t)(state | 0x80));
+        value = RD8_IDX(COLUMN(set, segment_left), x);
         if (value == 0) {
             y = env_next(set, x);
         } else {
-            y = env_move_level(set, x, ar(set, ENV_RATE_LOW), ar(set, ENV_RATE_HIGH));
-            value = rd8((uint16_t)(ar(set, ENV_LEFT) + x));
+            y = env_move_level(set, x, COLUMN(set, rate_lo), COLUMN(set, rate_hi));
+            value = RD8_IDX(COLUMN(set, segment_left), x);
             if (value != 0xFF)
-                (void)step_byte((uint16_t)(ar(set, ENV_LEFT) + x), -1);
+                (void)step_byte((uint16_t)(COLUMN(set, segment_left) + x), -1);
         }
     }
     e = card_exit_over(e, env_volume(set, x));
@@ -1224,52 +1212,51 @@ static CardExit psg_volume_envelope_body(uint8_t set)
 }
 
 /*
- * @card 02:D422 psg_volume_envelope
- * WHAT IT DOES: Works the current channel's volume envelope for the frame: the held part moves the level by its rates until its length is
- * used up, the release moves it down by the release rates, and the next segment is read from the shape's list when the held part ends.
- * HOW: State $260D: 0 off (volume 0); bit 7 the release; 2 ending (state counted down, position cleared, next segment); else the held part:
- * $24BB counted down and the release bit set at 0, $250F the length left (0 reads the next segment), the level ($24EB, $24F1) moved by
- * the rates ($24F7, $24FD). The list at ($24D9, $24DF) from $24E5: $FB skips three bytes, $FC sets the level then reads a segment (length, two
- * rates), a length below $FB is a segment ($FF if 0), anything else holds. The volume is the level over 4 plus the channel's base ($24AF).
+ * @card 02:D422 psg_sub_volume_envelope
+ * WHAT IT DOES: Works the current channel's volume envelope for the frame: a new note starts the envelope's list, a held note moves
+ * the level by the segment's rate until the gate closes, a released one by the release rate; the volume is the level over 4 plus the
+ * channel's volume.
+ * HOW: CardPsgSubNoteState 0: VolumeOut 0. Bit 7 (released): LevelLo and Hi moved by ReleaseLo and Hi. 2 (a new note): made 1, EnvelopeAt
+ * cleared, the next segment read. Else: GateLeft counted down, at 0 the state's bit 7 set; with SegmentLeft 0 the next segment read,
+ * else the level moved by RateLo and Hi and SegmentLeft counted down unless it is $FF. A level below 0 is 0, or $7C for a rising
+ * rate. The list at EnvelopeLo and Hi from EnvelopeAt: below $FB a segment (its length, 0 for $FF, and its two rate bytes); $FB skips
+ * three bytes; $FC sets the level, then a segment follows or the segment is 0; anything else holds (SegmentLeft $FF, rate 0).
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A, Y and the flags as the last step left them.
  */
-CardExit psg_volume_envelope(void)
+CardExit psg_sub_volume_envelope(void)
 {
     return psg_volume_envelope_body(0);
 }
 
 /*
- * @card 02:CA25 psg_volume_envelope_alt
- * WHAT IT DOES: The second player's psg_volume_envelope (mode 0): Works the current channel's volume envelope for the frame: the held part moves the level by its rates until its length is
- * used up, the release moves it down by the release rates, and the next segment is read from the shape's list when the held part ends.
- * HOW: State $260D: 0 off (volume 0); bit 7 the release; 2 ending (state counted down, position cleared, next segment); else the held part:
- * $24BB counted down and the release bit set at 0, $250F the length left (0 reads the next segment), the level ($24EB, $24F1) moved by
- * the rates ($24F7, $24FD). The list at ($24D9, $24DF) from $24E5: $FB skips three bytes, $FC sets the level then reads a segment (length, two
- * rates), a length below $FB is a segment ($FF if 0), anything else holds. The volume is the level over 4 plus the channel's base ($24AF).
+ * @card 02:CA25 psg_main_volume_envelope
+ * WHAT IT DOES: Works the current channel's volume envelope for the frame: a new note starts the envelope's list, a held note moves
+ * the level by the segment's rate until the gate closes, a released one by the release rate; the volume is the level over 4 plus the
+ * channel's volume.
+ * HOW: CardPsgMainNoteState 0: VolumeOut 0. Bit 7 (released): LevelLo and Hi moved by ReleaseLo and Hi. 2 (a new note): made 1, EnvelopeAt
+ * cleared, the next segment read. Else: GateLeft counted down, at 0 the state's bit 7 set; with SegmentLeft 0 the next segment read,
+ * else the level moved by RateLo and Hi and SegmentLeft counted down unless it is $FF. A level below 0 is 0, or $7C for a rising
+ * rate. The list at EnvelopeLo and Hi from EnvelopeAt: below $FB a segment (its length, 0 for $FF, and its two rate bytes); $FB skips
+ * three bytes; $FC sets the level, then a segment follows or the segment is 0; anything else holds (SegmentLeft $FF, rate 0).
  * WAITS: no.
- * Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
+ * Entry: CardPsgChannel the channel. Exit: X the channel; A, Y and the flags as the last step left them.
  */
-CardExit psg_volume_envelope_alt(void)
+CardExit psg_main_volume_envelope(void)
 {
     return psg_volume_envelope_body(1);
 }
 
 
-void abi_psg_volume_envelope(void)
+void abi_psg_sub_volume_envelope(void)
 {
-    card_exit_apply(psg_volume_envelope());
+    card_exit_apply(psg_sub_volume_envelope());
 }
 
-void abi_psg_volume_envelope_alt(void)
+void abi_psg_main_volume_envelope(void)
 {
-    card_exit_apply(psg_volume_envelope_alt());
+    card_exit_apply(psg_main_volume_envelope());
 }
-
-/* The arrays one channel of a song start clears, in the order the assembly clears them. */
-static const uint16_t SONG_CLEARED[] = {
-    0x260D, 0x24B5, 0x24AF, 0x2527, 0x254B, 0x2533, 0x2557, 0x2581, 0x2593, 0x25E1, 0x24CD, 0x255D, 0x2569, 0x2575, 0x24D3
-};
 
 static CardExit start_song_body(uint8_t set)
 {
@@ -1279,76 +1266,89 @@ static CardExit start_song_body(uint8_t set)
     uint8_t y;
     uint8_t song;
 
-    song = rd8(SONG_NEXT);
+    song = RD8(CRAM->psg_song);
     if ((song & 0x80) != 0)
         return exit_a(song);
     y = (uint8_t)(song << 1);
-    value = rd8(SONG_LIST);
-    wr8(ZP_EA, value);
-    value = rd8((uint16_t)(SONG_LIST + 1));
-    wr8(ZP_EB, value);
-    value = rd8_zp_y(ZP_EA, y);
-    wr8(ZP_E8, value);
+    value = RD8(CRAM->psg_song_list.lo);
+    WR8(CZP->psg_work.lo, value);
+    value = RD8(CRAM->psg_song_list.hi);
+    WR8(CZP->psg_work.hi, value);
+    value = RD8_PTR_Y(CZP->psg_work.lo, y);
+    WR8(CZP->psg_ptr.lo, value);
     y++;
-    value = rd8_zp_y(ZP_EA, y);
-    wr8(ZP_E9, value);
-    header = rd8_zp_y(ZP_E8, 0);
+    value = RD8_PTR_Y(CZP->psg_work.lo, y);
+    WR8(CZP->psg_ptr.hi, value);
+    header = RD8_PTR_Y(CZP->psg_ptr.lo, 0);
     if (((header & 0x80) == 0) == (set == 0))
         return with_y(with_c(exit_a(header), false), y);
-    wr8(ZP_EA, header);
-    wr8(ZP_EB, header);
+    WR8(CZP->psg_work.lo, header);
+    WR8(CZP->psg_work.hi, header);
     y = 0;
     for (uint8_t x = 0; x < CHANNELS; x++) {
-        uint8_t mask = rd8(ZP_EA);
+        uint8_t mask = RD8(CZP->psg_work.lo);
 
-        wr8(ZP_EA, (uint8_t)(mask >> 1));
+        WR8(CZP->psg_work.lo, (uint8_t)(mask >> 1));
         if ((mask & 1) == 0)
             continue;
-        wr8((uint16_t)(ar(set, CHANNEL_STATE) + x), 1);
-        wr8((uint16_t)(ar(set, NOTE_COUNT) + x), 1);
-        for (unsigned i = 0; i < sizeof SONG_CLEARED / sizeof SONG_CLEARED[0]; i++)
-            wr8((uint16_t)(ar(set, SONG_CLEARED[i]) + x), 0);
-        value = rd8(CHANNEL_DEFAULT_SHAPE);
-        wr8((uint16_t)(ar(set, SHAPE_LOW) + x), value);
-        value = rd8((uint16_t)(CHANNEL_DEFAULT_SHAPE + 1));
-        wr8((uint16_t)(ar(set, SHAPE_HIGH) + x), value);
-        wr8((uint16_t)(ar(set, ENV_RELEASE_HIGH_AT) + x), 0x84);
-        wr8((uint16_t)(ar(set, SCALE_BASE_AT) + x), 4);
+        WR8_IDX(COLUMN(set, state), x, 1);
+        WR8_IDX(COLUMN(set, length_left), x, 1);
+        WR8_IDX(COLUMN(set, note_state), x, 0);
+        WR8_IDX(COLUMN(set, quantize), x, 0);
+        WR8_IDX(COLUMN(set, volume), x, 0);
+        WR8_IDX(COLUMN(set, fm_delay), x, 0);
+        WR8_IDX(COLUMN(set, pe_delay), x, 0);
+        WR8_IDX(COLUMN(set, effect_octave), x, 0);
+        WR8_IDX(COLUMN(set, detune), x, 0);
+        WR8_IDX(COLUMN(set, sweep_step), x, 0);
+        WR8_IDX(COLUMN(set, sweep_time), x, 0);
+        WR8_IDX(COLUMN(set, kind), x, 0);
+        WR8_IDX(COLUMN(set, transpose), x, 0);
+        WR8_IDX(COLUMN(set, volume_slide), x, 0);
+        WR8_IDX(COLUMN(set, right_slide), x, 0);
+        WR8_IDX(COLUMN(set, left_slide), x, 0);
+        WR8_IDX(COLUMN(set, length_unit), x, 0);
+        value = RD8_IDX(COL(CPSGENV->list), 0);
+        WR8_IDX(COLUMN(set, envelope_lo), x, value);
+        value = RD8_IDX(COL(CPSGENV->list), 1);
+        WR8_IDX(COLUMN(set, envelope_hi), x, value);
+        WR8_IDX(COLUMN(set, release_hi), x, 0x84);
+        WR8_IDX(COLUMN(set, octave), x, 4);
         y++;
-        value = rd8_zp_y(ZP_E8, y);
-        wr8((uint16_t)(ar(set, CHANNEL_START_LOW) + x), value);
-        wr8((uint16_t)(ar(set, CHANNEL_LOOP_LOW) + x), value);
+        value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+        WR8_IDX(COLUMN(set, track_lo), x, value);
+        WR8_IDX(COLUMN(set, loop_lo), x, value);
         y++;
-        value = rd8_zp_y(ZP_E8, y);
-        wr8((uint16_t)(ar(set, CHANNEL_START_HIGH) + x), value);
-        wr8((uint16_t)(ar(set, CHANNEL_LOOP_HIGH) + x), value);
+        value = RD8_PTR_Y(CZP->psg_ptr.lo, y);
+        WR8_IDX(COLUMN(set, track_hi), x, value);
+        WR8_IDX(COLUMN(set, loop_hi), x, value);
         if (x >= 4)
-            wr8((uint16_t)(ar(set, NOISE_AT) + x), 0x80);
-        wr8((uint16_t)(ar(set, FLAGS_AT) + x), 0x80);
-        value = rd8(ZP_EB);
+            WR8_IDX(NOISE_COL(set), x, 0x80);
+        WR8_IDX(COLUMN(set, wave), x, 0x80);
+        value = RD8(CZP->psg_work.hi);
         if ((value & 0x40) != 0) {
-            value = rd8(SONG_CHANNEL_FLAGS);
-            wr8((uint16_t)(ar(set, FLAGS_AT) + x), value);
+            value = RD8(CRAM->psg_song_wave);
+            WR8_IDX(COLUMN(set, wave), x, value);
         }
     }
-    wr8(ar(set, TEMPO_ON), 0);
-    wr8(ar(set, TEMPO_TICKS), 0);
-    value = rd8(SONG_NEXT);
-    wr8(SONG_NEXT, (uint8_t)(value | 0x80));
+    wr8(FIELD(set, fade_step), 0);
+    wr8(FIELD(set, fade_ticks), 0);
+    value = RD8(CRAM->psg_song);
+    WR8(CRAM->psg_song, (uint8_t)(value | 0x80));
     if (set == 0) {
-        uint8_t flags = rd8(SONG_FLAGS);
+        uint8_t flags = RD8(CRAM->psg_status);
 
-        wr8(SONG_FLAGS, (uint8_t)(flags & ~0x40));
+        WR8(CRAM->psg_status, (uint8_t)(flags & ~0x40));
         e.a = 0x40;
         e.n = (flags & 0x80) != 0;
         e.v = (flags & 0x40) != 0;
-        e.z = (uint8_t)(flags & ~0x40) == 0;
+        e.z = (flags & 0x40) == 0;      /* TRB: Z from the mask AND the old byte */
         e.set_n = e.set_v = e.set_z = true;
     } else {
-        uint8_t flags = rd8(SONG_FLAGS);
-        uint8_t kept = (uint8_t)((flags & 0x70) | rd8(SONG_MODE_LIMIT));
+        uint8_t flags = RD8(CRAM->psg_status);
+        uint8_t kept = (uint8_t)((flags & 0x70) | RD8(CRAM->psg_divider));
 
-        wr8(SONG_FLAGS, kept);
+        WR8(CRAM->psg_status, kept);
         e.a = e.nz = kept;
         e.v = (value & 0x40) != 0;
         e.set_nz = e.set_v = true;
@@ -1362,41 +1362,45 @@ static CardExit start_song_body(uint8_t set)
 }
 
 /*
- * @card 02:CD45 psg_start_song
- * WHAT IT DOES: Starts the song that was asked for, if one was: sets up each channel the song's header names.
- * HOW: $22E1 the song asked for (bit 7 set: none, or already started); the song's header found through the pointer at $22D0 and the list
- * of headers, its first byte a mask of channels (bit 7 set: it is a song); for each channel in the mask the state, counts and effects
- * arrays cleared, the default shape, balance and scale set, the channel's start pointer taken from the header, the flags set from
- * $22E2 if the header's bit 6 says so; then the fade cleared, the song marked started and the player's done flag cleared.
+ * @card 02:CD45 psg_sub_start_song
+ * WHAT IT DOES: Starts CardPsgSong on the sub track, if one is asked for and it is the sub track's: sets up each channel its
+ * header names.
+ * HOW: CardPsgSong (bit 7 set: none, or started) indexes the list at CardPsgSongList; the header's first byte has bit 7 set
+ * for the sub track, and its bits 0 to 5 the channels. For each: CardPsgSubState and LengthLeft 1, the note state, effects and slides
+ * cleared, the first built-in envelope, ReleaseHi $84, Octave 4, TrackLo and Hi and LoopLo and Hi from the header, the noise byte $80 (tones),
+ * the waveform byte $80 (nothing to write), or CardPsgSongWave when the header's bit 6 is set; then CardPsgSubFadeStep and FadeTicks cleared, CardPsgSong marked
+ * started, and the sub track's idle bit (bit 6 of CardPsgStatus) cleared.
  * WAITS: no.
- * Entry: nothing. Exit: A $40, X 6, Y the bytes of the header read, C 1, N and V from the done flags' old byte, Z from A and it.
+ * Entry: nothing. Exit: A $40, X 6, Y the header bytes read, C 1; N, V and Z from the TRB: CardPsgStatus's old bits 7 and 6, and its bit 6 clear.
  */
-CardExit psg_start_song(void)
+CardExit psg_sub_start_song(void)
 {
     return start_song_body(0);
 }
 
 /*
- * @card 02:C330 psg_start_song_alt
- * WHAT IT DOES: The second player's psg_start_song (mode 0): Starts the song that was asked for, if one was: sets up each channel the song's header names.
- * HOW: $22E1 the song asked for (bit 7 set: none, or already started); the song's header found through the pointer at $22D0 and the list
- * of headers, its first byte a mask of channels (bit 7 set: it is a song); for each channel in the mask the state, counts and effects
- * arrays cleared, the default shape, balance and scale set, the channel's start pointer taken from the header, the flags set from
- * $22E2 if the header's bit 6 says so; then the fade cleared, the song marked started and the player's done flag cleared.
+ * @card 02:C330 psg_main_start_song
+ * WHAT IT DOES: Starts CardPsgSong on the main track, if one is asked for and it is the main track's: sets up each channel its
+ * header names.
+ * HOW: CardPsgSong (bit 7 set: none, or started) indexes the list at CardPsgSongList; the header's first byte has bit 7 clear
+ * for the main track, and its bits 0 to 5 the channels. For each: CardPsgMainState and LengthLeft 1, the note state, effects and slides
+ * cleared, the first built-in envelope, ReleaseHi $84, Octave 4, TrackLo and Hi and LoopLo and Hi from the header, the noise byte $80 (tones),
+ * the waveform byte $80 (nothing to write), or CardPsgSongWave when the header's bit 6 is set; then CardPsgMainFadeStep and FadeTicks cleared, CardPsgSong marked
+ * started, and CardPsgStatus's main track bits set: bit 7 (idle) cleared, the tick count made CardPsgDivider so it steps at once.
  * WAITS: no.
- * Entry: nothing. Exit: A $40, X 6, Y the bytes of the header read, C 1, N and V from the done flags' old byte, Z from A and it.
+ * Entry: nothing. Exit: A the new CardPsgStatus, N and Z from it, X 6, Y the header bytes read, C 1, V bit 6 of CardPsgSong's old byte (the TSB).
  */
-CardExit psg_start_song_alt(void)
+CardExit psg_main_start_song(void)
 {
     return start_song_body(1);
 }
 
-void abi_psg_start_song(void)
+void abi_psg_sub_start_song(void)
 {
-    card_exit_apply(psg_start_song());
+    card_exit_apply(psg_sub_start_song());
 }
 
-void abi_psg_start_song_alt(void)
+void abi_psg_main_start_song(void)
 {
-    card_exit_apply(psg_start_song_alt());
+    card_exit_apply(psg_main_start_song());
 }
