@@ -16,23 +16,63 @@ typedef struct { uint8_t hi, mid, lo; } U24BE;
 #define CardZeroPage_BASE 0x2000
 #define CardZeroPage_COUNT 1
 typedef struct {
-    uint8_t _gap_0000[2]; /* no name yet: $2000-$2001 */
+    uint8_t command; /* CardPlayerCommand */
+    uint8_t command_run; /* CardPlayerCommandRun */
     uint8_t playing; /* CardPlayerPlaying */
     uint8_t paused; /* CardPlayerPaused */
-    uint8_t _gap_0004[5]; /* no name yet: $2004-$2008 */
+    uint8_t fading; /* CardPlayerFading */
+    uint8_t shuffle; /* CardPlayerShuffle */
+    uint8_t repeat; /* CardPlayerRepeat */
+    uint8_t span; /* CardPlayerSpan */
+    uint8_t intro_scan; /* CardPlayerIntroScan */
     uint8_t time_mode; /* CardPlayerTimeMode */
-    uint8_t _gap_000A[1]; /* no name yet: $200A-$200A */
+    uint8_t auto_pause; /* CardPlayerAutoPause */
     uint8_t program_mode; /* CardPlayerProgramMode */
-    uint8_t _gap_000C[1]; /* no name yet: $200C-$200C */
+    uint8_t vram_busy; /* CardPlayerVramBusy */
     uint8_t program_shown; /* CardPlayerProgramShown */
-    uint8_t _gap_000E[3]; /* no name yet: $200E-$2010 */
+    uint8_t _gap_000E[2]; /* no name yet: $200E-$200F */
+    uint8_t digit_pattern; /* CardPlayerDigitPattern */
     uint8_t track; /* CardPlayerTrack */
     uint8_t program_at; /* CardPlayerProgramAt */
     uint8_t program_count; /* CardPlayerProgramCount */
     uint8_t program_last; /* CardPlayerProgramLast */
-    uint8_t _gap_0015[6]; /* no name yet: $2015-$201A */
+    uint8_t _gap_0015[1]; /* no name yet: $2015-$2015 */
+    uint8_t colon_shown; /* CardPlayerColonShown */
+    uint8_t palette; /* CardPlayerPalette */
+    uint8_t _gap_0018[2]; /* no name yet: $2018-$2019 */
+    uint8_t blink; /* CardPlayerBlink */
     uint8_t seconds; /* CardPlayerSeconds */
-    uint8_t _gap_001C[39]; /* no name yet: $201C-$2042 */
+    uint8_t ticks; /* CardPlayerTicks */
+    uint8_t _gap_001D[1]; /* no name yet: $201D-$201D */
+    uint8_t digit_time; /* CardPlayerDigitTime */
+    uint8_t _gap_001F[1]; /* no name yet: $201F-$201F */
+    uint8_t number_pad; /* CardPlayerNumberPad */
+    uint8_t pad_return; /* CardPlayerPadReturn */
+    uint8_t blink_widget; /* CardPlayerBlinkWidget */
+    uint8_t _gap_0023[1]; /* no name yet: $2023-$2023 */
+    uint8_t direction; /* CardPlayerDirection */
+    uint8_t cursor; /* CardPlayerCursor */
+    uint8_t style_at; /* CardPlayerStyleAt */
+    uint8_t widget_column; /* CardPlayerWidgetColumn */
+    uint8_t widget_row; /* CardPlayerWidgetRow */
+    uint8_t widget_width; /* CardPlayerWidgetWidth */
+    uint8_t widget_height; /* CardPlayerWidgetHeight */
+    uint8_t widget_cursor_x; /* CardPlayerWidgetCursorX */
+    uint8_t widget_cursor_y; /* CardPlayerWidgetCursorY */
+    uint8_t widget_plain; /* CardPlayerWidgetPlain */
+    uint8_t widget_lit; /* CardPlayerWidgetLit */
+    uint8_t widget_marked; /* CardPlayerWidgetMarked */
+    uint8_t paint_palette; /* CardPlayerPaintPalette */
+    uint8_t cursor_sprite[8]; /* CardPlayerCursorSprite */
+    uint8_t pad_off; /* CardPlayerPadOff */
+    uint8_t tick_owed; /* CardPlayerTickOwed */
+    uint8_t _gap_003B[1]; /* no name yet: $203B-$203B */
+    U16LE paint_at; /* CardPlayerPaintAt +1 */
+    uint8_t paint_cells; /* CardPlayerPaintCells */
+    uint8_t paint_rows; /* CardPlayerPaintRows */
+    uint8_t paint_words; /* CardPlayerPaintWords */
+    uint8_t meter_side; /* CardPlayerMeterSide */
+    uint8_t pcm_side; /* CardPlayerPcmSide */
     uint8_t time_result[3]; /* CardPlayerTimeResult */
     uint8_t time_from[3]; /* CardPlayerTimeFrom */
     uint8_t _gap_0049[3]; /* no name yet: $2049-$204B */
@@ -41,20 +81,40 @@ typedef struct {
     uint8_t subq_disc_time[3]; /* CardPlayerSubqDiscTime */
     uint8_t next_start[3]; /* CardPlayerNextStart */
     uint8_t track_start[3]; /* CardPlayerTrackStart */
-    uint8_t _gap_0059[3]; /* no name yet: $2059-$205B */
+    uint8_t _gap_0059[1]; /* no name yet: $2059-$2059 */
+    uint8_t blink_fields; /* CardPlayerBlinkFields */
+    uint8_t blink_this; /* CardPlayerBlinkThis */
     uint8_t digits; /* CardPlayerDigits */
-    uint8_t _gap_005D[5]; /* no name yet: $205D-$2061 */
+    uint8_t shown_track; /* CardPlayerShownTrack */
+    uint8_t shown_index; /* CardPlayerShownIndex */
+    uint8_t shown_minutes; /* CardPlayerShownMinutes */
+    uint8_t shown_seconds; /* CardPlayerShownSeconds */
+    uint8_t _gap_0061[1]; /* no name yet: $2061-$2061 */
     uint8_t time_sum[3]; /* CardPlayerTimeSum */
     uint8_t repeat_from; /* CardPlayerRepeatFrom */
     uint8_t repeat_to; /* CardPlayerRepeatTo */
     uint8_t _gap_0067[6]; /* no name yet: $2067-$206C */
     uint8_t time_saved[3]; /* CardPlayerTimeSaved */
-    uint8_t _gap_0070[5]; /* no name yet: $2070-$2074 */
+    uint8_t disc_info[5]; /* CardPlayerDiscInfo */
     uint8_t toc_from_at; /* CardPlayerTocFromAt */
     uint8_t toc_to_at; /* CardPlayerTocToAt */
     U16LE toc_pointer; /* CardPlayerTocPointer +1 */
     U16LE toc_target; /* CardPlayerTocTarget +1 */
-    uint8_t _gap_007B[107]; /* no name yet: $207B-$20E5 */
+    uint8_t _gap_007B[4]; /* no name yet: $207B-$207E */
+    uint8_t cells[16]; /* CardPlayerCells */
+    uint8_t scratch; /* CardPlayerScratch */
+    uint8_t scratch_b; /* CardPlayerScratchB */
+    uint8_t _gap_0091[2]; /* no name yet: $2091-$2092 */
+    U16LE meter_level; /* CardPlayerMeterLevel +1 */
+    uint8_t meter_peak; /* CardPlayerMeterPeak */
+    uint8_t meter_edge; /* CardPlayerMeterEdge */
+    uint8_t meter_cells; /* CardPlayerMeterCells */
+    U16LE meter_at; /* CardPlayerMeterAt +1 */
+    uint8_t meter_left; /* CardPlayerMeterLeft */
+    uint8_t meter_right; /* CardPlayerMeterRight */
+    uint8_t meter_plane0; /* CardPlayerMeterPlane0 */
+    uint8_t meter_plane1; /* CardPlayerMeterPlane1 */
+    uint8_t _gap_009E[72]; /* no name yet: $209E-$20E5 */
     uint8_t sound_busy; /* CardSoundBusy */
     uint8_t psg_state; /* CardPsgState */
     U16LE psg_ptr; /* CardPsgPtr +1 */
@@ -70,16 +130,57 @@ typedef struct {
     union { uint8_t args[8]; struct { U16LE a; }; struct { uint8_t _pad_b[2]; U16LE b; }; struct { uint8_t _pad_c[4]; U16LE c; }; struct { uint8_t _pad_d[6]; U16LE d; }; }; /* CardAl */
 } CardZeroPage;
 _Static_assert(sizeof(CardZeroPage) == 0x100, "CardZeroPage size");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, command) + 0 == CardPlayerCommand, "CardZeroPage.command is not at CardPlayerCommand");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, command_run) + 0 == CardPlayerCommandRun, "CardZeroPage.command_run is not at CardPlayerCommandRun");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, playing) + 0 == CardPlayerPlaying, "CardZeroPage.playing is not at CardPlayerPlaying");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paused) + 0 == CardPlayerPaused, "CardZeroPage.paused is not at CardPlayerPaused");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, fading) + 0 == CardPlayerFading, "CardZeroPage.fading is not at CardPlayerFading");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shuffle) + 0 == CardPlayerShuffle, "CardZeroPage.shuffle is not at CardPlayerShuffle");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, repeat) + 0 == CardPlayerRepeat, "CardZeroPage.repeat is not at CardPlayerRepeat");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, span) + 0 == CardPlayerSpan, "CardZeroPage.span is not at CardPlayerSpan");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, intro_scan) + 0 == CardPlayerIntroScan, "CardZeroPage.intro_scan is not at CardPlayerIntroScan");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_mode) + 0 == CardPlayerTimeMode, "CardZeroPage.time_mode is not at CardPlayerTimeMode");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, auto_pause) + 0 == CardPlayerAutoPause, "CardZeroPage.auto_pause is not at CardPlayerAutoPause");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_mode) + 0 == CardPlayerProgramMode, "CardZeroPage.program_mode is not at CardPlayerProgramMode");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vram_busy) + 0 == CardPlayerVramBusy, "CardZeroPage.vram_busy is not at CardPlayerVramBusy");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_shown) + 0 == CardPlayerProgramShown, "CardZeroPage.program_shown is not at CardPlayerProgramShown");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digit_pattern) + 0 == CardPlayerDigitPattern, "CardZeroPage.digit_pattern is not at CardPlayerDigitPattern");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, track) + 0 == CardPlayerTrack, "CardZeroPage.track is not at CardPlayerTrack");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_at) + 0 == CardPlayerProgramAt, "CardZeroPage.program_at is not at CardPlayerProgramAt");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_count) + 0 == CardPlayerProgramCount, "CardZeroPage.program_count is not at CardPlayerProgramCount");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_last) + 0 == CardPlayerProgramLast, "CardZeroPage.program_last is not at CardPlayerProgramLast");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, colon_shown) + 0 == CardPlayerColonShown, "CardZeroPage.colon_shown is not at CardPlayerColonShown");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, palette) + 0 == CardPlayerPalette, "CardZeroPage.palette is not at CardPlayerPalette");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink) + 0 == CardPlayerBlink, "CardZeroPage.blink is not at CardPlayerBlink");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, seconds) + 0 == CardPlayerSeconds, "CardZeroPage.seconds is not at CardPlayerSeconds");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, ticks) + 0 == CardPlayerTicks, "CardZeroPage.ticks is not at CardPlayerTicks");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digit_time) + 0 == CardPlayerDigitTime, "CardZeroPage.digit_time is not at CardPlayerDigitTime");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, number_pad) + 0 == CardPlayerNumberPad, "CardZeroPage.number_pad is not at CardPlayerNumberPad");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pad_return) + 0 == CardPlayerPadReturn, "CardZeroPage.pad_return is not at CardPlayerPadReturn");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_widget) + 0 == CardPlayerBlinkWidget, "CardZeroPage.blink_widget is not at CardPlayerBlinkWidget");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, direction) + 0 == CardPlayerDirection, "CardZeroPage.direction is not at CardPlayerDirection");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, cursor) + 0 == CardPlayerCursor, "CardZeroPage.cursor is not at CardPlayerCursor");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, style_at) + 0 == CardPlayerStyleAt, "CardZeroPage.style_at is not at CardPlayerStyleAt");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_column) + 0 == CardPlayerWidgetColumn, "CardZeroPage.widget_column is not at CardPlayerWidgetColumn");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_row) + 0 == CardPlayerWidgetRow, "CardZeroPage.widget_row is not at CardPlayerWidgetRow");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_width) + 0 == CardPlayerWidgetWidth, "CardZeroPage.widget_width is not at CardPlayerWidgetWidth");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_height) + 0 == CardPlayerWidgetHeight, "CardZeroPage.widget_height is not at CardPlayerWidgetHeight");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_cursor_x) + 0 == CardPlayerWidgetCursorX, "CardZeroPage.widget_cursor_x is not at CardPlayerWidgetCursorX");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_cursor_y) + 0 == CardPlayerWidgetCursorY, "CardZeroPage.widget_cursor_y is not at CardPlayerWidgetCursorY");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_plain) + 0 == CardPlayerWidgetPlain, "CardZeroPage.widget_plain is not at CardPlayerWidgetPlain");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_lit) + 0 == CardPlayerWidgetLit, "CardZeroPage.widget_lit is not at CardPlayerWidgetLit");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, widget_marked) + 0 == CardPlayerWidgetMarked, "CardZeroPage.widget_marked is not at CardPlayerWidgetMarked");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_palette) + 0 == CardPlayerPaintPalette, "CardZeroPage.paint_palette is not at CardPlayerPaintPalette");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, cursor_sprite) + 0 == CardPlayerCursorSprite, "CardZeroPage.cursor_sprite is not at CardPlayerCursorSprite");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pad_off) + 0 == CardPlayerPadOff, "CardZeroPage.pad_off is not at CardPlayerPadOff");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, tick_owed) + 0 == CardPlayerTickOwed, "CardZeroPage.tick_owed is not at CardPlayerTickOwed");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_at) + 0 == CardPlayerPaintAt, "CardZeroPage.paint_at is not at CardPlayerPaintAt");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_at) + 1 == CardPlayerPaintAtHi, "CardZeroPage.paint_at is not at CardPlayerPaintAtHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_cells) + 0 == CardPlayerPaintCells, "CardZeroPage.paint_cells is not at CardPlayerPaintCells");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_rows) + 0 == CardPlayerPaintRows, "CardZeroPage.paint_rows is not at CardPlayerPaintRows");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paint_words) + 0 == CardPlayerPaintWords, "CardZeroPage.paint_words is not at CardPlayerPaintWords");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_side) + 0 == CardPlayerMeterSide, "CardZeroPage.meter_side is not at CardPlayerMeterSide");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pcm_side) + 0 == CardPlayerPcmSide, "CardZeroPage.pcm_side is not at CardPlayerPcmSide");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_result) + 0 == CardPlayerTimeResult, "CardZeroPage.time_result is not at CardPlayerTimeResult");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_from) + 0 == CardPlayerTimeFrom, "CardZeroPage.time_from is not at CardPlayerTimeFrom");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, subq_index) + 0 == CardPlayerSubqIndex, "CardZeroPage.subq_index is not at CardPlayerSubqIndex");
@@ -87,17 +188,38 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, subq_track_time) + 0 =
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, subq_disc_time) + 0 == CardPlayerSubqDiscTime, "CardZeroPage.subq_disc_time is not at CardPlayerSubqDiscTime");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, next_start) + 0 == CardPlayerNextStart, "CardZeroPage.next_start is not at CardPlayerNextStart");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, track_start) + 0 == CardPlayerTrackStart, "CardZeroPage.track_start is not at CardPlayerTrackStart");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_fields) + 0 == CardPlayerBlinkFields, "CardZeroPage.blink_fields is not at CardPlayerBlinkFields");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_this) + 0 == CardPlayerBlinkThis, "CardZeroPage.blink_this is not at CardPlayerBlinkThis");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digits) + 0 == CardPlayerDigits, "CardZeroPage.digits is not at CardPlayerDigits");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shown_track) + 0 == CardPlayerShownTrack, "CardZeroPage.shown_track is not at CardPlayerShownTrack");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shown_index) + 0 == CardPlayerShownIndex, "CardZeroPage.shown_index is not at CardPlayerShownIndex");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shown_minutes) + 0 == CardPlayerShownMinutes, "CardZeroPage.shown_minutes is not at CardPlayerShownMinutes");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shown_seconds) + 0 == CardPlayerShownSeconds, "CardZeroPage.shown_seconds is not at CardPlayerShownSeconds");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_sum) + 0 == CardPlayerTimeSum, "CardZeroPage.time_sum is not at CardPlayerTimeSum");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, repeat_from) + 0 == CardPlayerRepeatFrom, "CardZeroPage.repeat_from is not at CardPlayerRepeatFrom");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, repeat_to) + 0 == CardPlayerRepeatTo, "CardZeroPage.repeat_to is not at CardPlayerRepeatTo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_saved) + 0 == CardPlayerTimeSaved, "CardZeroPage.time_saved is not at CardPlayerTimeSaved");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, disc_info) + 0 == CardPlayerDiscInfo, "CardZeroPage.disc_info is not at CardPlayerDiscInfo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_from_at) + 0 == CardPlayerTocFromAt, "CardZeroPage.toc_from_at is not at CardPlayerTocFromAt");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_to_at) + 0 == CardPlayerTocToAt, "CardZeroPage.toc_to_at is not at CardPlayerTocToAt");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_pointer) + 0 == CardPlayerTocPointer, "CardZeroPage.toc_pointer is not at CardPlayerTocPointer");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_pointer) + 1 == CardPlayerTocPointerHi, "CardZeroPage.toc_pointer is not at CardPlayerTocPointerHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_target) + 0 == CardPlayerTocTarget, "CardZeroPage.toc_target is not at CardPlayerTocTarget");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, toc_target) + 1 == CardPlayerTocTargetHi, "CardZeroPage.toc_target is not at CardPlayerTocTargetHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, cells) + 0 == CardPlayerCells, "CardZeroPage.cells is not at CardPlayerCells");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, scratch) + 0 == CardPlayerScratch, "CardZeroPage.scratch is not at CardPlayerScratch");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, scratch_b) + 0 == CardPlayerScratchB, "CardZeroPage.scratch_b is not at CardPlayerScratchB");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_level) + 0 == CardPlayerMeterLevel, "CardZeroPage.meter_level is not at CardPlayerMeterLevel");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_level) + 1 == CardPlayerMeterLevelHi, "CardZeroPage.meter_level is not at CardPlayerMeterLevelHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_peak) + 0 == CardPlayerMeterPeak, "CardZeroPage.meter_peak is not at CardPlayerMeterPeak");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_edge) + 0 == CardPlayerMeterEdge, "CardZeroPage.meter_edge is not at CardPlayerMeterEdge");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_cells) + 0 == CardPlayerMeterCells, "CardZeroPage.meter_cells is not at CardPlayerMeterCells");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_at) + 0 == CardPlayerMeterAt, "CardZeroPage.meter_at is not at CardPlayerMeterAt");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_at) + 1 == CardPlayerMeterAtHi, "CardZeroPage.meter_at is not at CardPlayerMeterAtHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_left) + 0 == CardPlayerMeterLeft, "CardZeroPage.meter_left is not at CardPlayerMeterLeft");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_right) + 0 == CardPlayerMeterRight, "CardZeroPage.meter_right is not at CardPlayerMeterRight");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_plane0) + 0 == CardPlayerMeterPlane0, "CardZeroPage.meter_plane0 is not at CardPlayerMeterPlane0");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, meter_plane1) + 0 == CardPlayerMeterPlane1, "CardZeroPage.meter_plane1 is not at CardPlayerMeterPlane1");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, sound_busy) + 0 == CardSoundBusy, "CardZeroPage.sound_busy is not at CardSoundBusy");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_state) + 0 == CardPsgState, "CardZeroPage.psg_state is not at CardPsgState");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_ptr) + 0 == CardPsgPtr, "CardZeroPage.psg_ptr is not at CardPsgPtr");
@@ -136,12 +258,20 @@ typedef struct {
     U16LE sat_address; /* CardSatAddress +1 */
     uint8_t sat_flag; /* CardSatFlag */
     uint8_t sprite; /* CardSprite */
-    uint8_t _gap_0018[7]; /* no name yet: $2218-$221E */
+    uint8_t sprite_y_hi; /* CardSpriteYHi */
+    uint8_t sprite_x; /* CardSpriteX */
+    uint8_t sprite_x_hi; /* CardSpriteXHi */
+    uint8_t sprite_pattern; /* CardSpritePattern */
+    uint8_t sprite_pattern_hi; /* CardSpritePatternHi */
+    uint8_t sprite_attribute; /* CardSpriteAttribute */
+    uint8_t sprite_attribute_hi; /* CardSpriteAttributeHi */
     uint8_t color_command; /* CardColorCommand */
     uint8_t color_background; /* CardColorBackground */
-    uint8_t _gap_0021[2]; /* no name yet: $2221-$2222 */
+    uint8_t color_background_hi; /* CardColorBackgroundHi */
+    uint8_t color_background_sets; /* CardColorBackgroundSets */
     uint8_t color_sprites; /* CardColorSprites */
-    uint8_t _gap_0024[2]; /* no name yet: $2224-$2225 */
+    uint8_t color_sprites_hi; /* CardColorSpritesHi */
+    uint8_t color_sprites_sets; /* CardColorSpritesSets */
     uint8_t unused_26; /* CardUnusedByte */
     uint8_t pad_asked; /* CardPadAsked */
     uint8_t pad_now[5]; /* CardPadNow */
@@ -157,7 +287,8 @@ typedef struct {
     uint8_t cd_not_ready; /* CardCdNotReady */
     uint8_t cd_no_wait; /* CardCdNoWait */
     uint8_t rnd_seed; /* CardRndSeed */
-    uint8_t _gap_004A[2]; /* no name yet: $224A-$224B */
+    uint8_t _gap_004A[1]; /* no name yet: $224A-$224A */
+    uint8_t rnd_stir; /* CardRndStir */
     uint8_t cd_command[10]; /* CardCdCommand */
     uint8_t cd_result[10]; /* CardCdResult */
     uint8_t saved_args[8]; /* CardSavedArgs */
@@ -236,9 +367,20 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, sat_address) + 0 == CardSatAddre
 _Static_assert(CardRam_BASE + offsetof(CardRam, sat_address) + 1 == CardSatAddressHi, "CardRam.sat_address is not at CardSatAddressHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, sat_flag) + 0 == CardSatFlag, "CardRam.sat_flag is not at CardSatFlag");
 _Static_assert(CardRam_BASE + offsetof(CardRam, sprite) + 0 == CardSprite, "CardRam.sprite is not at CardSprite");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_y_hi) + 0 == CardSpriteYHi, "CardRam.sprite_y_hi is not at CardSpriteYHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_x) + 0 == CardSpriteX, "CardRam.sprite_x is not at CardSpriteX");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_x_hi) + 0 == CardSpriteXHi, "CardRam.sprite_x_hi is not at CardSpriteXHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_pattern) + 0 == CardSpritePattern, "CardRam.sprite_pattern is not at CardSpritePattern");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_pattern_hi) + 0 == CardSpritePatternHi, "CardRam.sprite_pattern_hi is not at CardSpritePatternHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_attribute) + 0 == CardSpriteAttribute, "CardRam.sprite_attribute is not at CardSpriteAttribute");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sprite_attribute_hi) + 0 == CardSpriteAttributeHi, "CardRam.sprite_attribute_hi is not at CardSpriteAttributeHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_command) + 0 == CardColorCommand, "CardRam.color_command is not at CardColorCommand");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_background) + 0 == CardColorBackground, "CardRam.color_background is not at CardColorBackground");
+_Static_assert(CardRam_BASE + offsetof(CardRam, color_background_hi) + 0 == CardColorBackgroundHi, "CardRam.color_background_hi is not at CardColorBackgroundHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, color_background_sets) + 0 == CardColorBackgroundSets, "CardRam.color_background_sets is not at CardColorBackgroundSets");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_sprites) + 0 == CardColorSprites, "CardRam.color_sprites is not at CardColorSprites");
+_Static_assert(CardRam_BASE + offsetof(CardRam, color_sprites_hi) + 0 == CardColorSpritesHi, "CardRam.color_sprites_hi is not at CardColorSpritesHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, color_sprites_sets) + 0 == CardColorSpritesSets, "CardRam.color_sprites_sets is not at CardColorSpritesSets");
 _Static_assert(CardRam_BASE + offsetof(CardRam, unused_26) + 0 == CardUnusedByte, "CardRam.unused_26 is not at CardUnusedByte");
 _Static_assert(CardRam_BASE + offsetof(CardRam, pad_asked) + 0 == CardPadAsked, "CardRam.pad_asked is not at CardPadAsked");
 _Static_assert(CardRam_BASE + offsetof(CardRam, pad_now) + 0 == CardPadNow, "CardRam.pad_now is not at CardPadNow");
@@ -253,6 +395,7 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, screen_rows) + 0 == CardScreenRo
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_not_ready) + 0 == CardCdNotReady, "CardRam.cd_not_ready is not at CardCdNotReady");
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_no_wait) + 0 == CardCdNoWait, "CardRam.cd_no_wait is not at CardCdNoWait");
 _Static_assert(CardRam_BASE + offsetof(CardRam, rnd_seed) + 0 == CardRndSeed, "CardRam.rnd_seed is not at CardRndSeed");
+_Static_assert(CardRam_BASE + offsetof(CardRam, rnd_stir) + 0 == CardRndStir, "CardRam.rnd_stir is not at CardRndStir");
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_command) + 0 == CardCdCommand, "CardRam.cd_command is not at CardCdCommand");
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_result) + 0 == CardCdResult, "CardRam.cd_result is not at CardCdResult");
 _Static_assert(CardRam_BASE + offsetof(CardRam, saved_args) + 0 == CardSavedArgs, "CardRam.saved_args is not at CardSavedArgs");
@@ -890,16 +1033,160 @@ _Static_assert(sizeof(CardPsgTempos) == 0xDD, "CardPsgTempos size");
 _Static_assert(CardPsgTempos_BASE + offsetof(CardPsgTempos, list) + 0 == PsgTempos, "CardPsgTempos.list is not at PsgTempos");
 #define CPSGTEMPOS ((CardPsgTempos *)CardPsgTempos_BASE)
 
-/* CardPlayerRam: one struct at $3DBC, 1 element(s), 500 bytes */
+/* CardPlayerRam: one struct at $3DBC, 1 element(s), 522 bytes */
 #define CardPlayerRam_BASE 0x3DBC
 #define CardPlayerRam_COUNT 1
 typedef struct {
     uint8_t program[100]; /* CardPlayerProgram */
     uint8_t toc[400]; /* CardPlayerToc */
+    uint8_t copy_stub[8]; /* CardPlayerCopyStub */
+    uint8_t skip_track; /* CardPlayerSkipTrack */
+    uint8_t skip_place; /* CardPlayerSkipPlace */
+    uint8_t fade_seconds; /* CardPlayerFadeSeconds */
+    uint8_t pad_keys[5]; /* CardPlayerPadKeys */
+    uint8_t pad_wait[5]; /* CardPlayerPadWait */
+    uint8_t pressed; /* CardPlayerPressed */
 } CardPlayerRam;
-_Static_assert(sizeof(CardPlayerRam) == 0x1F4, "CardPlayerRam size");
+_Static_assert(sizeof(CardPlayerRam) == 0x20A, "CardPlayerRam size");
 _Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, program) + 0 == CardPlayerProgram, "CardPlayerRam.program is not at CardPlayerProgram");
 _Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, toc) + 0 == CardPlayerToc, "CardPlayerRam.toc is not at CardPlayerToc");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, copy_stub) + 0 == CardPlayerCopyStub, "CardPlayerRam.copy_stub is not at CardPlayerCopyStub");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, skip_track) + 0 == CardPlayerSkipTrack, "CardPlayerRam.skip_track is not at CardPlayerSkipTrack");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, skip_place) + 0 == CardPlayerSkipPlace, "CardPlayerRam.skip_place is not at CardPlayerSkipPlace");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, fade_seconds) + 0 == CardPlayerFadeSeconds, "CardPlayerRam.fade_seconds is not at CardPlayerFadeSeconds");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pad_keys) + 0 == CardPlayerPadKeys, "CardPlayerRam.pad_keys is not at CardPlayerPadKeys");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pad_wait) + 0 == CardPlayerPadWait, "CardPlayerRam.pad_wait is not at CardPlayerPadWait");
+_Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pressed) + 0 == CardPlayerPressed, "CardPlayerRam.pressed is not at CardPlayerPressed");
 #define CPLAYER ((CardPlayerRam *)CardPlayerRam_BASE)
+
+/* CardPlayerMarkSpriteTable: one struct at $4FB6, 1 element(s), 8 bytes */
+#define CardPlayerMarkSpriteTable_BASE 0x4FB6
+#define CardPlayerMarkSpriteTable_COUNT 1
+typedef struct {
+    uint8_t at[8]; /* CardPlayerMarkSprite */
+} CardPlayerMarkSpriteTable;
+_Static_assert(sizeof(CardPlayerMarkSpriteTable) == 0x8, "CardPlayerMarkSpriteTable size");
+_Static_assert(CardPlayerMarkSpriteTable_BASE + offsetof(CardPlayerMarkSpriteTable, at) + 0 == CardPlayerMarkSprite, "CardPlayerMarkSpriteTable.at is not at CardPlayerMarkSprite");
+#define CARDPLAYERMARK ((CardPlayerMarkSpriteTable *)CardPlayerMarkSpriteTable_BASE)
+
+/* CardPlayerColonSpriteTable: one struct at $51C2, 1 element(s), 8 bytes */
+#define CardPlayerColonSpriteTable_BASE 0x51C2
+#define CardPlayerColonSpriteTable_COUNT 1
+typedef struct {
+    uint8_t at[8]; /* CardPlayerColonSprite */
+} CardPlayerColonSpriteTable;
+_Static_assert(sizeof(CardPlayerColonSpriteTable) == 0x8, "CardPlayerColonSpriteTable size");
+_Static_assert(CardPlayerColonSpriteTable_BASE + offsetof(CardPlayerColonSpriteTable, at) + 0 == CardPlayerColonSprite, "CardPlayerColonSpriteTable.at is not at CardPlayerColonSprite");
+#define CARDPLAYERCOLON ((CardPlayerColonSpriteTable *)CardPlayerColonSpriteTable_BASE)
+
+/* CardPlayerNumberPadSpritesTable: one struct at $527F, 1 element(s), 24 bytes */
+#define CardPlayerNumberPadSpritesTable_BASE 0x527F
+#define CardPlayerNumberPadSpritesTable_COUNT 1
+typedef struct {
+    uint8_t at[24]; /* CardPlayerNumberPadSprites */
+} CardPlayerNumberPadSpritesTable;
+_Static_assert(sizeof(CardPlayerNumberPadSpritesTable) == 0x18, "CardPlayerNumberPadSpritesTable size");
+_Static_assert(CardPlayerNumberPadSpritesTable_BASE + offsetof(CardPlayerNumberPadSpritesTable, at) + 0 == CardPlayerNumberPadSprites, "CardPlayerNumberPadSpritesTable.at is not at CardPlayerNumberPadSprites");
+#define CARDPLAYERPADSPRITES ((CardPlayerNumberPadSpritesTable *)CardPlayerNumberPadSpritesTable_BASE)
+
+/* CardPlayerPanelSpriteTable: one struct at $54A9, 1 element(s), 8 bytes */
+#define CardPlayerPanelSpriteTable_BASE 0x54A9
+#define CardPlayerPanelSpriteTable_COUNT 1
+typedef struct {
+    uint8_t at[8]; /* CardPlayerPanelSprite */
+} CardPlayerPanelSpriteTable;
+_Static_assert(sizeof(CardPlayerPanelSpriteTable) == 0x8, "CardPlayerPanelSpriteTable size");
+_Static_assert(CardPlayerPanelSpriteTable_BASE + offsetof(CardPlayerPanelSpriteTable, at) + 0 == CardPlayerPanelSprite, "CardPlayerPanelSpriteTable.at is not at CardPlayerPanelSprite");
+#define CARDPLAYERPANEL ((CardPlayerPanelSpriteTable *)CardPlayerPanelSpriteTable_BASE)
+
+/* CardPlayerCursorSpriteFirstTable: one struct at $54C8, 1 element(s), 8 bytes */
+#define CardPlayerCursorSpriteFirstTable_BASE 0x54C8
+#define CardPlayerCursorSpriteFirstTable_COUNT 1
+typedef struct {
+    uint8_t at[8]; /* CardPlayerCursorSpriteFirst */
+} CardPlayerCursorSpriteFirstTable;
+_Static_assert(sizeof(CardPlayerCursorSpriteFirstTable) == 0x8, "CardPlayerCursorSpriteFirstTable size");
+_Static_assert(CardPlayerCursorSpriteFirstTable_BASE + offsetof(CardPlayerCursorSpriteFirstTable, at) + 0 == CardPlayerCursorSpriteFirst, "CardPlayerCursorSpriteFirstTable.at is not at CardPlayerCursorSpriteFirst");
+#define CARDPLAYERCURSORFIRST ((CardPlayerCursorSpriteFirstTable *)CardPlayerCursorSpriteFirstTable_BASE)
+
+/* CardPlayerMeterEdgeTilesTable: one struct at $569F, 1 element(s), 4 bytes */
+#define CardPlayerMeterEdgeTilesTable_BASE 0x569F
+#define CardPlayerMeterEdgeTilesTable_COUNT 1
+typedef struct {
+    uint8_t at[4]; /* CardPlayerMeterEdgeTiles */
+} CardPlayerMeterEdgeTilesTable;
+_Static_assert(sizeof(CardPlayerMeterEdgeTilesTable) == 0x4, "CardPlayerMeterEdgeTilesTable size");
+_Static_assert(CardPlayerMeterEdgeTilesTable_BASE + offsetof(CardPlayerMeterEdgeTilesTable, at) + 0 == CardPlayerMeterEdgeTiles, "CardPlayerMeterEdgeTilesTable.at is not at CardPlayerMeterEdgeTiles");
+#define CARDPLAYERMETERTILES ((CardPlayerMeterEdgeTilesTable *)CardPlayerMeterEdgeTilesTable_BASE)
+
+/* CardPlayerMeterMasksTable: one struct at $5726, 1 element(s), 9 bytes */
+#define CardPlayerMeterMasksTable_BASE 0x5726
+#define CardPlayerMeterMasksTable_COUNT 1
+typedef struct {
+    uint8_t at[9]; /* CardPlayerMeterMasks */
+} CardPlayerMeterMasksTable;
+_Static_assert(sizeof(CardPlayerMeterMasksTable) == 0x9, "CardPlayerMeterMasksTable size");
+_Static_assert(CardPlayerMeterMasksTable_BASE + offsetof(CardPlayerMeterMasksTable, at) + 0 == CardPlayerMeterMasks, "CardPlayerMeterMasksTable.at is not at CardPlayerMeterMasks");
+#define CARDPLAYERMETERMASK ((CardPlayerMeterMasksTable *)CardPlayerMeterMasksTable_BASE)
+
+/* CardPlayerMeterPlanesTable: one struct at $572F, 1 element(s), 8 bytes */
+#define CardPlayerMeterPlanesTable_BASE 0x572F
+#define CardPlayerMeterPlanesTable_COUNT 1
+typedef struct {
+    uint8_t at[8]; /* CardPlayerMeterPlanes */
+} CardPlayerMeterPlanesTable;
+_Static_assert(sizeof(CardPlayerMeterPlanesTable) == 0x8, "CardPlayerMeterPlanesTable size");
+_Static_assert(CardPlayerMeterPlanesTable_BASE + offsetof(CardPlayerMeterPlanesTable, at) + 0 == CardPlayerMeterPlanes, "CardPlayerMeterPlanesTable.at is not at CardPlayerMeterPlanes");
+#define CARDPLAYERMETERPLANE ((CardPlayerMeterPlanesTable *)CardPlayerMeterPlanesTable_BASE)
+
+/* CardPlayerCursorMovesTable: one struct at $5781, 1 element(s), 112 bytes */
+#define CardPlayerCursorMovesTable_BASE 0x5781
+#define CardPlayerCursorMovesTable_COUNT 1
+typedef struct {
+    uint8_t at[112]; /* CardPlayerCursorMoves */
+} CardPlayerCursorMovesTable;
+_Static_assert(sizeof(CardPlayerCursorMovesTable) == 0x70, "CardPlayerCursorMovesTable size");
+_Static_assert(CardPlayerCursorMovesTable_BASE + offsetof(CardPlayerCursorMovesTable, at) + 0 == CardPlayerCursorMoves, "CardPlayerCursorMovesTable.at is not at CardPlayerCursorMoves");
+#define CARDPLAYERMOVES ((CardPlayerCursorMovesTable *)CardPlayerCursorMovesTable_BASE)
+
+/* CardPlayerWidgetsTable: one struct at $57F1, 1 element(s), 124 bytes */
+#define CardPlayerWidgetsTable_BASE 0x57F1
+#define CardPlayerWidgetsTable_COUNT 1
+typedef struct {
+    uint8_t at[124]; /* CardPlayerWidgets */
+} CardPlayerWidgetsTable;
+_Static_assert(sizeof(CardPlayerWidgetsTable) == 0x7C, "CardPlayerWidgetsTable size");
+_Static_assert(CardPlayerWidgetsTable_BASE + offsetof(CardPlayerWidgetsTable, at) + 0 == CardPlayerWidgets, "CardPlayerWidgetsTable.at is not at CardPlayerWidgets");
+#define CARDPLAYERWIDGETTABLE ((CardPlayerWidgetsTable *)CardPlayerWidgetsTable_BASE)
+
+/* CardPlayerStylesTable: one struct at $586D, 1 element(s), 24 bytes */
+#define CardPlayerStylesTable_BASE 0x586D
+#define CardPlayerStylesTable_COUNT 1
+typedef struct {
+    uint8_t at[24]; /* CardPlayerStyles */
+} CardPlayerStylesTable;
+_Static_assert(sizeof(CardPlayerStylesTable) == 0x18, "CardPlayerStylesTable size");
+_Static_assert(CardPlayerStylesTable_BASE + offsetof(CardPlayerStylesTable, at) + 0 == CardPlayerStyles, "CardPlayerStylesTable.at is not at CardPlayerStyles");
+#define CARDPLAYERSTYLETABLE ((CardPlayerStylesTable *)CardPlayerStylesTable_BASE)
+
+/* CardPlayerStyleFirstTable: one struct at $5885, 1 element(s), 6 bytes */
+#define CardPlayerStyleFirstTable_BASE 0x5885
+#define CardPlayerStyleFirstTable_COUNT 1
+typedef struct {
+    uint8_t at[6]; /* CardPlayerStyleFirst */
+} CardPlayerStyleFirstTable;
+_Static_assert(sizeof(CardPlayerStyleFirstTable) == 0x6, "CardPlayerStyleFirstTable size");
+_Static_assert(CardPlayerStyleFirstTable_BASE + offsetof(CardPlayerStyleFirstTable, at) + 0 == CardPlayerStyleFirst, "CardPlayerStyleFirstTable.at is not at CardPlayerStyleFirst");
+#define CARDPLAYERSTYLESTART ((CardPlayerStyleFirstTable *)CardPlayerStyleFirstTable_BASE)
+
+/* CardPlayerLevelStepsTable: one struct at $AAFB, 1 element(s), 256 bytes */
+#define CardPlayerLevelStepsTable_BASE 0xAAFB
+#define CardPlayerLevelStepsTable_COUNT 1
+typedef struct {
+    uint8_t at[256]; /* CardPlayerLevelSteps */
+} CardPlayerLevelStepsTable;
+_Static_assert(sizeof(CardPlayerLevelStepsTable) == 0x100, "CardPlayerLevelStepsTable size");
+_Static_assert(CardPlayerLevelStepsTable_BASE + offsetof(CardPlayerLevelStepsTable, at) + 0 == CardPlayerLevelSteps, "CardPlayerLevelStepsTable.at is not at CardPlayerLevelSteps");
+#define CARDPLAYERLEVELS ((CardPlayerLevelStepsTable *)CardPlayerLevelStepsTable_BASE)
 
 #endif

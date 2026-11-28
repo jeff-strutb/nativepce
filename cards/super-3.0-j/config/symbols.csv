@@ -360,3 +360,112 @@ D7C4,abs,PsgTempos,"bank 2's timer reloads for the tempo numbers $23 to $FF; rea
 E021,abs,CardVecCdDinfo,the jump table's entry for cd_dinfo
 E0B7,abs,CardVecExBcdbin,the jump table's entry for ex_bcdbin
 13,zp,CardPlayerProgramCount,how many tracks are in the program list
+0C,zp,CardPlayerVramBusy,bit 0 set while the player's main code writes the VDC
+10,zp,CardPlayerDigitPattern,added to a digit's sprite pattern
+16,zp,CardPlayerColonShown,bit 0 set to show the clock's colon
+17,zp,CardPlayerPalette,which of the seven colour sets the screen uses
+1A,zp,CardPlayerBlink,counted up twice a second: bit 0 is the blink phase
+1C,zp,CardPlayerTicks,timer interrupts counted within the second
+1E,zp,CardPlayerDigitTime,seconds left for a track number being typed
+20,zp,CardPlayerNumberPad,bit 0 set while the number buttons are shown
+21,zp,CardPlayerPadReturn,the button the cursor goes back to when the number buttons are put away
+22,zp,CardPlayerBlinkWidget,"the widget that blinks, 0 for none"
+24,zp,CardPlayerDirection,"the pad's directions, then which one: 0 left 1 down 2 right 3 up"
+25,zp,CardPlayerCursor,the button the cursor is on
+26,zp,CardPlayerStyleAt,where the widget's style starts in the style table
+27,zp,CardPlayerWidgetColumn,the widget's column of the screen
+28,zp,CardPlayerWidgetRow,the widget's row of the screen
+29,zp,CardPlayerWidgetWidth,the widget's width in cells
+2A,zp,CardPlayerWidgetHeight,the widget's height in cells
+2B,zp,CardPlayerWidgetCursorX,the column the cursor stands at within the widget
+2C,zp,CardPlayerWidgetCursorY,the row the cursor stands at within the widget
+2D,zp,CardPlayerWidgetPlain,the palette of the widget drawn plain
+2E,zp,CardPlayerWidgetLit,the palette of the widget lit
+2F,zp,CardPlayerWidgetMarked,the palette of the widget marked
+30,zp,CardPlayerPaintPalette,the palette the widget is being painted with
+31,zp,CardPlayerCursorSprite,the cursor's sprite: y x pattern attribute
+39,zp,CardPlayerPadOff,bit 0 set while the pad is not to be acted on
+3A,zp,CardPlayerTickOwed,bit 0 set until the timer handler's work is done
+3C,zp,CardPlayerPaintAt,the VRAM address being painted: low then high
+3D,zp,CardPlayerPaintAtHi,the VRAM address being painted: low then high: high byte
+3E,zp,CardPlayerPaintCells,cells left in the row being painted
+3F,zp,CardPlayerPaintRows,rows left to paint
+40,zp,CardPlayerPaintWords,words left to move to or from VRAM
+41,zp,CardPlayerMeterSide,the channel whose level is wanted
+42,zp,CardPlayerPcmSide,the channel the PCM port answered for
+5A,zp,CardPlayerBlinkFields,bits 0 to 3: the track index minutes and seconds blink
+5B,zp,CardPlayerBlinkThis,not 0 when the number being drawn blinks
+5D,zp,CardPlayerShownTrack,the track number shown
+5E,zp,CardPlayerShownIndex,the index or program count shown
+5F,zp,CardPlayerShownMinutes,the minutes shown
+60,zp,CardPlayerShownSeconds,the seconds shown
+70,zp,CardPlayerDiscInfo,a copy of the disc's first and last tracks and length
+7F,zp,CardPlayerCells,"the words of a widget's row, from VRAM"
+8F,zp,CardPlayerScratch,a byte the player's routines keep for a moment
+90,zp,CardPlayerScratchB,a second such byte
+93,zp,CardPlayerMeterLevel,"the sample's size, then the cells of the level left to draw"
+94,zp,CardPlayerMeterLevelHi,the sample's size  then the cells of the level left to draw: high byte
+95,zp,CardPlayerMeterPeak,the level's cells left to draw
+96,zp,CardPlayerMeterEdge,which pair of edge tiles: 0 or 2
+97,zp,CardPlayerMeterCells,cells of the meter's row left
+98,zp,CardPlayerMeterAt,the VRAM address of the meter's next cell: low then high
+99,zp,CardPlayerMeterAtHi,the VRAM address of the meter's next cell: low then high: high byte
+9A,zp,CardPlayerMeterLeft,the pixels of the edge tile's first part
+9B,zp,CardPlayerMeterRight,the pixels of the edge tile's second part
+9C,zp,CardPlayerMeterPlane0,the low byte of the edge tile's row
+9D,zp,CardPlayerMeterPlane1,the high byte of the edge tile's row
+3FB0,abs,CardPlayerCopyStub,a block move and RTS the player builds and calls
+3FB8,abs,CardPlayerSkipTrack,the track before a skip back
+3FB9,abs,CardPlayerSkipPlace,the program place before a skip back
+3FBA,abs,CardPlayerFadeSeconds,seconds counted since a fade began
+3FBB,abs,CardPlayerPadKeys,the pads' buttons with repeat
+3FC0,abs,CardPlayerPadWait,interrupts left before a held button repeats
+3FC5,abs,CardPlayerPressed,set when the player's confirm button is pressed
+4FB6,abs,CardPlayerMarkSprite,the sprite that marks a track
+51C2,abs,CardPlayerColonSprite,the clock's colon sprite
+527F,abs,CardPlayerNumberPadSprites,the sprites of the number buttons
+54A9,abs,CardPlayerPanelSprite,the first of the sprites put across the screen
+54C8,abs,CardPlayerCursorSpriteFirst,the cursor's sprite as it starts
+569F,abs,CardPlayerMeterEdgeTiles,the meter's edge tile numbers
+5726,abs,CardPlayerMeterMasks,a row of 0 to 8 pixels
+572F,abs,CardPlayerMeterPlanes,which planes of an edge tile take which pixels
+5781,abs,CardPlayerCursorMoves,the button each direction leads to: four a button
+57F1,abs,CardPlayerWidgets,two bytes a widget: style and column then row
+586D,abs,CardPlayerStyles,eight bytes a style: seven used
+5885,abs,CardPlayerStyleFirst,a style's six bytes the player starts with
+58AD,abs,CardPlayerBackgroundTiles,the VRAM the screen is built from: from $2000
+884D,abs,CardPlayerRowData,rows of the screen: a VRAM address and 64 words each
+A43B,abs,CardPlayerSpriteTiles,the sprite patterns
+AAFB,abs,CardPlayerLevelSteps,the sample size each meter level starts at: a word each
+2204,abs,CardUserTimerVector,the program's timer handler
+2208,abs,CardUserVsyncVector,the program's vertical sync handler
+2218,abs,CardSpriteYHi,the sprite ex_sprput puts next: y high byte
+2219,abs,CardSpriteX,the sprite ex_sprput puts next: x low byte
+221A,abs,CardSpriteXHi,the sprite ex_sprput puts next: x high byte
+221B,abs,CardSpritePattern,the sprite ex_sprput puts next: pattern low byte
+221C,abs,CardSpritePatternHi,the sprite ex_sprput puts next: pattern high byte
+221D,abs,CardSpriteAttribute,the sprite ex_sprput puts next: attribute low byte
+221E,abs,CardSpriteAttributeHi,the sprite ex_sprput puts next: attribute high byte
+2221,abs,CardColorBackgroundHi,the background colours' address: high byte
+2222,abs,CardColorBackgroundSets,the background colours' count of sets
+2224,abs,CardColorSpritesHi,the sprite colours' address: high byte
+2225,abs,CardColorSpritesSets,the sprite colours' count of sets
+224B,abs,CardRndStir,the byte after the random seed: counted up each tick
+E000,abs,CardVecCdBoot,the jump table's entry for cd_boot
+E01E,abs,CardVecCdSubq,the jump table's entry for cd_subq
+E02A,abs,CardVecCdPcmRead,the jump table's entry for cd_pcmrd
+E07B,abs,CardVecExVsync,the jump table's entry for ex_vsync
+E096,abs,CardVecExDspOn,the jump table's entry for ex_dspon
+E099,abs,CardVecExDspOff,the jump table's entry for ex_dspoff
+E09C,abs,CardVecExDmaMod,the jump table's entry for ex_dmamod
+E0A5,abs,CardVecExSprPut,the jump table's entry for ex_sprput
+E0B4,abs,CardVecExBinBcd,the jump table's entry for ex_binbcd
+E0BA,abs,CardVecExRnd,the jump table's entry for ex_rnd
+00,zp,CardPlayerCommand,"the player's: the command waiting to be run: $FF none"
+01,zp,CardPlayerCommandRun,"the player's: the command being run"
+04,zp,CardPlayerFading,"the player's: bit 0 set while the sound fades out"
+05,zp,CardPlayerShuffle,"the player's: the play order: 0 in turn or 1 or 2 at random"
+06,zp,CardPlayerRepeat,"the player's: bit 0 set to repeat"
+07,zp,CardPlayerSpan,"the player's: the repeated span: 0 none 1 its first track given 2 both"
+08,zp,CardPlayerIntroScan,"the player's: bit 0 set to play only the start of each track"
+0A,zp,CardPlayerAutoPause,"the player's: bit 0 set to pause at each track's end"

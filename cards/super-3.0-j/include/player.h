@@ -202,6 +202,40 @@ static inline void take(Regs *r, CardExit e)
     }
 }
 
+/* SMBn and RMBn: one read and one write of a zero page byte, no flags. */
+#define SMB(field, bit) RMW8(field, old_, old_ | (1u << (bit)))
+#define RMB(field, bit) RMW8(field, old_, old_ & ~(1u << (bit)))
+
+/* A byte of zero page by its offset, as zp,X reaches it: the offset wraps in the page. */
+static inline uint16_t zp_at(uint8_t offset)
+{
+    return (uint16_t)(0x2000 | offset);
+}
+
+/* TIA: as TII, the destination going back and forth between two bytes. */
+static inline void tia(const Regs *r, uint16_t source, uint16_t destination, uint16_t length)
+{
+    push8(r->y);
+    push8(r->a);
+    push8(r->x);
+    for (uint16_t i = 0; i < length; i++) {
+        uint8_t byte = rd8((uint16_t)(source + i));
+
+        wr8((uint16_t)(destination + (i & 1)), byte);
+    }
+    (void)pull8();
+    (void)pull8();
+    (void)pull8();
+}
+
+/* A VDC register chosen as the player does it: its number kept at CardVdcReg for the interrupts, then ST0's port. */
+static inline void select_vdc(Regs *r, uint8_t number)
+{
+    lda(r, number);
+    WR8(CZP->vdc_reg, r->a);
+    WR8(CVDC->addr, r->a);
+}
+
 /* The wrapper that meets the CPU for a routine of this form. */
 #define PLAYER_ABI(name)                                                        \
     void abi_##name(void)                                                       \
@@ -273,5 +307,56 @@ Regs player_program_reload(Regs r);
 Regs player_program_clear_list(Regs r);
 Regs player_read_toc(Regs r);
 Regs player_clear_seconds(Regs r);
+
+/* player_screen.c */
+Regs player_widget_load(Regs r);
+Regs player_widget_paint_index(Regs r);
+Regs player_widget_light(Regs r);
+Regs player_widget_plain(Regs r);
+Regs player_widget_mark(Regs r);
+Regs player_widget_paint(Regs r);
+Regs player_row_write(Regs r);
+Regs player_row_read(Regs r);
+Regs player_screen_init(Regs r);
+Regs player_clear_state(Regs r);
+Regs player_panel_sprites(Regs r);
+Regs player_cursor_first(Regs r);
+Regs player_cursor_put(Regs r);
+Regs player_next_palette(Regs r);
+Regs player_set_palette(Regs r);
+Regs player_fill_background(Regs r);
+Regs player_copy_to_vram(Regs r);
+Regs player_clear_program_display(Regs r);
+Regs player_mark_program(Regs r);
+Regs player_mark_disc_tracks(Regs r);
+Regs player_track_sprite(Regs r);
+Regs player_track_sprite_off(Regs r);
+Regs player_draw_number(Regs r);
+Regs player_draw_numbers(Regs r);
+Regs player_blink_stop(Regs r);
+Regs player_blink_step(Regs r);
+Regs player_end_program_flag(Regs r);
+Regs player_blink_program_flag(Regs r);
+
+/* player_meter.c */
+Regs player_level_meter(Regs r);
+Regs player_meter_row(Regs r);
+Regs player_meter_step(Regs r);
+Regs player_meter_edge_tile(Regs r);
+Regs player_meter_edge_rows(Regs r);
+Regs player_meter_cell(Regs r);
+Regs player_meter_address(Regs r);
+
+/* player_input.c */
+void player_timer_irq(uint8_t a, uint8_t x, uint8_t y);
+Regs player_tick(Regs r);
+Regs player_vsync(Regs r);
+Regs player_pad_act(Regs r);
+Regs player_cursor_move(Regs r);
+Regs player_numbers_show(Regs r);
+Regs player_numbers_hide(Regs r);
+Regs player_pad_repeat(Regs r);
+Regs player_wait_press(Regs r);
+Regs player_wait_frames(Regs r);
 
 #endif

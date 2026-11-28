@@ -363,5 +363,114 @@
 #define CardVecCdDinfo 0xE021 /* the jump table's entry for cd_dinfo */
 #define CardVecExBcdbin 0xE0B7 /* the jump table's entry for ex_bcdbin */
 #define CardPlayerProgramCount 0x2013 /* how many tracks are in the program list */
+#define CardPlayerVramBusy 0x200C /* bit 0 set while the player's main code writes the VDC */
+#define CardPlayerDigitPattern 0x2010 /* added to a digit's sprite pattern */
+#define CardPlayerColonShown 0x2016 /* bit 0 set to show the clock's colon */
+#define CardPlayerPalette 0x2017 /* which of the seven colour sets the screen uses */
+#define CardPlayerBlink 0x201A /* counted up twice a second: bit 0 is the blink phase */
+#define CardPlayerTicks 0x201C /* timer interrupts counted within the second */
+#define CardPlayerDigitTime 0x201E /* seconds left for a track number being typed */
+#define CardPlayerNumberPad 0x2020 /* bit 0 set while the number buttons are shown */
+#define CardPlayerPadReturn 0x2021 /* the button the cursor goes back to when the number buttons are put away */
+#define CardPlayerBlinkWidget 0x2022 /* the widget that blinks, 0 for none */
+#define CardPlayerDirection 0x2024 /* the pad's directions, then which one: 0 left 1 down 2 right 3 up */
+#define CardPlayerCursor 0x2025 /* the button the cursor is on */
+#define CardPlayerStyleAt 0x2026 /* where the widget's style starts in the style table */
+#define CardPlayerWidgetColumn 0x2027 /* the widget's column of the screen */
+#define CardPlayerWidgetRow 0x2028 /* the widget's row of the screen */
+#define CardPlayerWidgetWidth 0x2029 /* the widget's width in cells */
+#define CardPlayerWidgetHeight 0x202A /* the widget's height in cells */
+#define CardPlayerWidgetCursorX 0x202B /* the column the cursor stands at within the widget */
+#define CardPlayerWidgetCursorY 0x202C /* the row the cursor stands at within the widget */
+#define CardPlayerWidgetPlain 0x202D /* the palette of the widget drawn plain */
+#define CardPlayerWidgetLit 0x202E /* the palette of the widget lit */
+#define CardPlayerWidgetMarked 0x202F /* the palette of the widget marked */
+#define CardPlayerPaintPalette 0x2030 /* the palette the widget is being painted with */
+#define CardPlayerCursorSprite 0x2031 /* the cursor's sprite: y x pattern attribute */
+#define CardPlayerPadOff 0x2039 /* bit 0 set while the pad is not to be acted on */
+#define CardPlayerTickOwed 0x203A /* bit 0 set until the timer handler's work is done */
+#define CardPlayerPaintAt 0x203C /* the VRAM address being painted: low then high */
+#define CardPlayerPaintAtHi 0x203D /* the VRAM address being painted: low then high: high byte */
+#define CardPlayerPaintCells 0x203E /* cells left in the row being painted */
+#define CardPlayerPaintRows 0x203F /* rows left to paint */
+#define CardPlayerPaintWords 0x2040 /* words left to move to or from VRAM */
+#define CardPlayerMeterSide 0x2041 /* the channel whose level is wanted */
+#define CardPlayerPcmSide 0x2042 /* the channel the PCM port answered for */
+#define CardPlayerBlinkFields 0x205A /* bits 0 to 3: the track index minutes and seconds blink */
+#define CardPlayerBlinkThis 0x205B /* not 0 when the number being drawn blinks */
+#define CardPlayerShownTrack 0x205D /* the track number shown */
+#define CardPlayerShownIndex 0x205E /* the index or program count shown */
+#define CardPlayerShownMinutes 0x205F /* the minutes shown */
+#define CardPlayerShownSeconds 0x2060 /* the seconds shown */
+#define CardPlayerDiscInfo 0x2070 /* a copy of the disc's first and last tracks and length */
+#define CardPlayerCells 0x207F /* the words of a widget's row, from VRAM */
+#define CardPlayerScratch 0x208F /* a byte the player's routines keep for a moment */
+#define CardPlayerScratchB 0x2090 /* a second such byte */
+#define CardPlayerMeterLevel 0x2093 /* the sample's size, then the cells of the level left to draw */
+#define CardPlayerMeterLevelHi 0x2094 /* the sample's size  then the cells of the level left to draw: high byte */
+#define CardPlayerMeterPeak 0x2095 /* the level's cells left to draw */
+#define CardPlayerMeterEdge 0x2096 /* which pair of edge tiles: 0 or 2 */
+#define CardPlayerMeterCells 0x2097 /* cells of the meter's row left */
+#define CardPlayerMeterAt 0x2098 /* the VRAM address of the meter's next cell: low then high */
+#define CardPlayerMeterAtHi 0x2099 /* the VRAM address of the meter's next cell: low then high: high byte */
+#define CardPlayerMeterLeft 0x209A /* the pixels of the edge tile's first part */
+#define CardPlayerMeterRight 0x209B /* the pixels of the edge tile's second part */
+#define CardPlayerMeterPlane0 0x209C /* the low byte of the edge tile's row */
+#define CardPlayerMeterPlane1 0x209D /* the high byte of the edge tile's row */
+#define CardPlayerCopyStub 0x3FB0 /* a block move and RTS the player builds and calls */
+#define CardPlayerSkipTrack 0x3FB8 /* the track before a skip back */
+#define CardPlayerSkipPlace 0x3FB9 /* the program place before a skip back */
+#define CardPlayerFadeSeconds 0x3FBA /* seconds counted since a fade began */
+#define CardPlayerPadKeys 0x3FBB /* the pads' buttons with repeat */
+#define CardPlayerPadWait 0x3FC0 /* interrupts left before a held button repeats */
+#define CardPlayerPressed 0x3FC5 /* set when the player's confirm button is pressed */
+#define CardPlayerMarkSprite 0x4FB6 /* the sprite that marks a track */
+#define CardPlayerColonSprite 0x51C2 /* the clock's colon sprite */
+#define CardPlayerNumberPadSprites 0x527F /* the sprites of the number buttons */
+#define CardPlayerPanelSprite 0x54A9 /* the first of the sprites put across the screen */
+#define CardPlayerCursorSpriteFirst 0x54C8 /* the cursor's sprite as it starts */
+#define CardPlayerMeterEdgeTiles 0x569F /* the meter's edge tile numbers */
+#define CardPlayerMeterMasks 0x5726 /* a row of 0 to 8 pixels */
+#define CardPlayerMeterPlanes 0x572F /* which planes of an edge tile take which pixels */
+#define CardPlayerCursorMoves 0x5781 /* the button each direction leads to: four a button */
+#define CardPlayerWidgets 0x57F1 /* two bytes a widget: style and column then row */
+#define CardPlayerStyles 0x586D /* eight bytes a style: seven used */
+#define CardPlayerStyleFirst 0x5885 /* a style's six bytes the player starts with */
+#define CardPlayerBackgroundTiles 0x58AD /* the VRAM the screen is built from: from $2000 */
+#define CardPlayerRowData 0x884D /* rows of the screen: a VRAM address and 64 words each */
+#define CardPlayerSpriteTiles 0xA43B /* the sprite patterns */
+#define CardPlayerLevelSteps 0xAAFB /* the sample size each meter level starts at: a word each */
+#define CardUserTimerVector 0x2204 /* the program's timer handler */
+#define CardUserVsyncVector 0x2208 /* the program's vertical sync handler */
+#define CardSpriteYHi 0x2218 /* the sprite ex_sprput puts next: y high byte */
+#define CardSpriteX 0x2219 /* the sprite ex_sprput puts next: x low byte */
+#define CardSpriteXHi 0x221A /* the sprite ex_sprput puts next: x high byte */
+#define CardSpritePattern 0x221B /* the sprite ex_sprput puts next: pattern low byte */
+#define CardSpritePatternHi 0x221C /* the sprite ex_sprput puts next: pattern high byte */
+#define CardSpriteAttribute 0x221D /* the sprite ex_sprput puts next: attribute low byte */
+#define CardSpriteAttributeHi 0x221E /* the sprite ex_sprput puts next: attribute high byte */
+#define CardColorBackgroundHi 0x2221 /* the background colours' address: high byte */
+#define CardColorBackgroundSets 0x2222 /* the background colours' count of sets */
+#define CardColorSpritesHi 0x2224 /* the sprite colours' address: high byte */
+#define CardColorSpritesSets 0x2225 /* the sprite colours' count of sets */
+#define CardRndStir 0x224B /* the byte after the random seed: counted up each tick */
+#define CardVecCdBoot 0xE000 /* the jump table's entry for cd_boot */
+#define CardVecCdSubq 0xE01E /* the jump table's entry for cd_subq */
+#define CardVecCdPcmRead 0xE02A /* the jump table's entry for cd_pcmrd */
+#define CardVecExVsync 0xE07B /* the jump table's entry for ex_vsync */
+#define CardVecExDspOn 0xE096 /* the jump table's entry for ex_dspon */
+#define CardVecExDspOff 0xE099 /* the jump table's entry for ex_dspoff */
+#define CardVecExDmaMod 0xE09C /* the jump table's entry for ex_dmamod */
+#define CardVecExSprPut 0xE0A5 /* the jump table's entry for ex_sprput */
+#define CardVecExBinBcd 0xE0B4 /* the jump table's entry for ex_binbcd */
+#define CardVecExRnd 0xE0BA /* the jump table's entry for ex_rnd */
+#define CardPlayerCommand 0x2000 /* the player's: the command waiting to be run: $FF none */
+#define CardPlayerCommandRun 0x2001 /* the player's: the command being run */
+#define CardPlayerFading 0x2004 /* the player's: bit 0 set while the sound fades out */
+#define CardPlayerShuffle 0x2005 /* the player's: the play order: 0 in turn or 1 or 2 at random */
+#define CardPlayerRepeat 0x2006 /* the player's: bit 0 set to repeat */
+#define CardPlayerSpan 0x2007 /* the player's: the repeated span: 0 none 1 its first track given 2 both */
+#define CardPlayerIntroScan 0x2008 /* the player's: bit 0 set to play only the start of each track */
+#define CardPlayerAutoPause 0x200A /* the player's: bit 0 set to pause at each track's end */
 
 #endif
