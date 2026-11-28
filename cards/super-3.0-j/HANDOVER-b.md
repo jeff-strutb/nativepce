@@ -28,6 +28,9 @@ with any new symbols.csv rows.
   (commit what it redraws, README.md at the root too). The worktree's `references` and `tools/toolchains/` are
   untracked links.
 
+`cardmap.py --check` reports `player_type_scan_length` (04:493D) partly in found code: $4958-$497B is real
+code the map misses because it takes $00 (CardPlayerCommand) as constant.
+
 ## What blocks the rest of bank 04
 
 1. **ex_rnd takes the flags.** `ex_rnd` ($E0BA) uses C and pushes the flags byte, so $4BE6 and $4C26 must supply
@@ -50,7 +53,7 @@ $44CD and $4552.
 $A fade out, $B add to program, $C clear program, $D intro scan, $E repeat, $F A-B span, $10 play order,
 $11 auto pause (all filed); $12-$1B the digits ($4BA9, filed).
 
-## Next: bank 17
+## Next: bank 17 (nothing of it read yet)
 
 Roots: $4000 (from the reset's `jmp $4000` at $E133), $4202 stored at $2202, $54D8 stored at $2200
 (`cardmap.py`). 3,920 B of code.
