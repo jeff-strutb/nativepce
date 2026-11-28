@@ -332,5 +332,7 @@
 #define PsgNoteFreqs 0xD71A /* bank 2's note frequencies: 85 words, low byte first, a semitone each from $D5D down to $1B */
 #define PsgTempos 0xD7C4 /* bank 2's timer reloads for the tempo numbers $23 to $FF; read as PsgTempos-$23 plus the number */
 #define PsgBiosEntries 0xFE2D /* the entry at $FE0C: a word for each of the PSG BIOS's 21 functions, numbered by _DH */
+#define MathSinTable 0xCEDD /* bank 3: the sines of 0 to 89 degrees in 256ths */
+#define MathAtanTable 0xCF37 /* bank 3: the arctangents, in degrees, of 0 to 64 64ths */
 
 #endif

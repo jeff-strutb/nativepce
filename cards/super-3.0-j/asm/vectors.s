@@ -541,3 +541,83 @@ vec_ad_trans_begin:
 ; Entry, exit: as ad_trans_step.
 vec_ad_trans_step:
     jmp ad_trans_step
+
+; @card 00:E0C0 vec_ma_mul8s
+; WHAT IT DOES: The jump table's entry for ma_mul8s: goes to it.
+; HOW: A JMP to ma_mul8s, no frame of its own: the caller's JSR frame is the one ma_mul8s returns through.
+; WAITS: as ma_mul8s.
+; Entry, exit: as ma_mul8s.
+vec_ma_mul8s:
+    jmp ma_mul8s
+
+; @card 00:E0C3 vec_ma_mul16u
+; WHAT IT DOES: The jump table's entry for ma_mul16u: goes to it.
+; HOW: A JMP to ma_mul16u, no frame of its own: the caller's JSR frame is the one ma_mul16u returns through.
+; WAITS: as ma_mul16u.
+; Entry, exit: as ma_mul16u.
+vec_ma_mul16u:
+    jmp ma_mul16u
+
+; @card 00:E0C6 vec_ma_div16s
+; WHAT IT DOES: The jump table's entry for ma_div16s: goes to it.
+; HOW: A JMP to ma_div16s, no frame of its own: the caller's JSR frame is the one ma_div16s returns through.
+; WAITS: as ma_div16s.
+; Entry, exit: as ma_div16s.
+vec_ma_div16s:
+    jmp ma_div16s
+
+; @card 00:E0C9 vec_ma_div16u
+; WHAT IT DOES: The jump table's entry for ma_div16u: goes to it.
+; HOW: A JMP to ma_div16u, no frame of its own: the caller's JSR frame is the one ma_div16u returns through.
+; WAITS: as ma_div16u.
+; Entry, exit: as ma_div16u.
+vec_ma_div16u:
+    jmp ma_div16u
+
+; @card 00:E0CC vec_ma_sqrt
+; WHAT IT DOES: The jump table's entry for ma_sqrt: goes to it.
+; HOW: A JMP to ma_sqrt, no frame of its own: the caller's JSR frame is the one ma_sqrt returns through.
+; WAITS: as ma_sqrt.
+; Entry, exit: as ma_sqrt.
+vec_ma_sqrt:
+    jmp ma_sqrt
+
+; @card 00:E0CF vec_ma_sin
+; WHAT IT DOES: The jump table's entry for ma_sin: goes to it.
+; HOW: A JMP to ma_sin, no frame of its own: the caller's JSR frame is the one ma_sin returns through.
+; WAITS: as ma_sin.
+; Entry, exit: as ma_sin.
+vec_ma_sin:
+    jmp ma_sin
+
+; @card 00:E0D2 vec_ma_cos
+; WHAT IT DOES: The jump table's entry for ma_cos: goes to it.
+; HOW: A JMP to ma_cos, no frame of its own: the caller's JSR frame is the one ma_cos returns through.
+; WAITS: as ma_cos.
+; Entry, exit: as ma_cos.
+vec_ma_cos:
+    jmp ma_cos
+
+; @card 00:E0D5 vec_ma_atni
+; WHAT IT DOES: The jump table's entry for ma_atni: goes to it.
+; HOW: A JMP to ma_atni, no frame of its own: the caller's JSR frame is the one ma_atni returns through.
+; WAITS: as ma_atni.
+; Entry, exit: as ma_atni.
+vec_ma_atni:
+    jmp ma_atni
+
+; @card 00:E0ED vec_ma_mul16s
+; WHAT IT DOES: The jump table's entry for ma_mul16s: goes to it.
+; HOW: A JMP to ma_mul16s, no frame of its own: the caller's JSR frame is the one ma_mul16s returns through.
+; WAITS: as ma_mul16s.
+; Entry, exit: as ma_mul16s.
+vec_ma_mul16s:
+    jmp ma_mul16s
+
+; @card 00:E0F0 vec_ma_div8u
+; WHAT IT DOES: The jump table's entry for ma_div8u: goes to it.
+; HOW: A JMP to ma_div8u, no frame of its own: the caller's JSR frame is the one ma_div8u returns through.
+; WAITS: as ma_div8u.
+; Entry, exit: as ma_div8u.
+vec_ma_div8u:
+    jmp ma_div8u

@@ -329,3 +329,5 @@ PsgSubStackHi = $D251
 PsgNoteFreqs = $D71A
 PsgTempos = $D7C4
 PsgBiosEntries = $FE2D
+MathSinTable = $CEDD
+MathAtanTable = $CF37

@@ -197,6 +197,34 @@ CardExit aim_bx_at_vram_port(void);
 uint8_t ad_read_byte(void);
 uint8_t write_vram_word_pending(void);
 
+/* The registers and flags a math routine is entered with, or leaves. */
+typedef struct {
+    uint8_t a, x, y, flags;
+} MathRegs;
+
+MathRegs mul_s8(MathRegs r);
+MathRegs mul_u16(MathRegs r);
+MathRegs mul_s16(MathRegs r);
+MathRegs div_u8(MathRegs r);
+MathRegs div_u16_core(MathRegs r);
+MathRegs div_u16(MathRegs r);
+MathRegs div_s16(MathRegs r);
+MathRegs sqrt_byte(MathRegs r);
+MathRegs sqrt_u16(MathRegs r);
+MathRegs sin_byte(MathRegs r);
+MathRegs cos_byte(MathRegs r);
+MathRegs atan_byte(MathRegs r);
+MathRegs ma_mul8s(MathRegs r);
+MathRegs ma_mul16s(MathRegs r);
+MathRegs ma_mul16u(MathRegs r);
+MathRegs ma_div8u(MathRegs r);
+MathRegs ma_div16s(MathRegs r);
+MathRegs ma_div16u(MathRegs r);
+MathRegs ma_sqrt(MathRegs r);
+MathRegs ma_cos(MathRegs r);
+MathRegs ma_sin(MathRegs r);
+MathRegs ma_atni(MathRegs r);
+
 /* ma_mul8u's result: the product, and the A and flags it pulled back (the product's low byte, the flags as pushed). */
 typedef struct {
     uint16_t product;

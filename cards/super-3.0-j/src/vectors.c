@@ -43,6 +43,16 @@ void abi_run_bank2_tasks(void);
 void abi_ex_colorcmd(void);
 void abi_ad_trans_begin(void);
 void abi_ad_trans_step(void);
+void abi_ma_mul8s(void);
+void abi_ma_mul16u(void);
+void abi_ma_div16s(void);
+void abi_ma_div16u(void);
+void abi_ma_sqrt(void);
+void abi_ma_sin(void);
+void abi_ma_cos(void);
+void abi_ma_atni(void);
+void abi_ma_mul16s(void);
+void abi_ma_div8u(void);
 void abi_ex_joysns(void);
 void abi_cd_base(void);
 void abi_cd_read(void);
@@ -1224,4 +1234,174 @@ CardExit vec_ad_trans_step(void)
 void abi_vec_ad_trans_step(void)
 {
     abi_ad_trans_step();
+}
+
+/*
+ * @card 00:E0C0 vec_ma_mul8s
+ * WHAT IT DOES: The jump table's entry for ma_mul8s: goes to it.
+ * HOW: A JMP to ma_mul8s, no frame of its own: the caller's JSR frame is the one ma_mul8s returns through.
+ * WAITS: as ma_mul8s.
+ * Entry, exit: as ma_mul8s.
+ */
+MathRegs vec_ma_mul8s(MathRegs r)
+{
+    return ma_mul8s(r);
+}
+
+void abi_vec_ma_mul8s(void)
+{
+    abi_ma_mul8s();
+}
+
+/*
+ * @card 00:E0C3 vec_ma_mul16u
+ * WHAT IT DOES: The jump table's entry for ma_mul16u: goes to it.
+ * HOW: A JMP to ma_mul16u, no frame of its own: the caller's JSR frame is the one ma_mul16u returns through.
+ * WAITS: as ma_mul16u.
+ * Entry, exit: as ma_mul16u.
+ */
+MathRegs vec_ma_mul16u(MathRegs r)
+{
+    return ma_mul16u(r);
+}
+
+void abi_vec_ma_mul16u(void)
+{
+    abi_ma_mul16u();
+}
+
+/*
+ * @card 00:E0C6 vec_ma_div16s
+ * WHAT IT DOES: The jump table's entry for ma_div16s: goes to it.
+ * HOW: A JMP to ma_div16s, no frame of its own: the caller's JSR frame is the one ma_div16s returns through.
+ * WAITS: as ma_div16s.
+ * Entry, exit: as ma_div16s.
+ */
+MathRegs vec_ma_div16s(MathRegs r)
+{
+    return ma_div16s(r);
+}
+
+void abi_vec_ma_div16s(void)
+{
+    abi_ma_div16s();
+}
+
+/*
+ * @card 00:E0C9 vec_ma_div16u
+ * WHAT IT DOES: The jump table's entry for ma_div16u: goes to it.
+ * HOW: A JMP to ma_div16u, no frame of its own: the caller's JSR frame is the one ma_div16u returns through.
+ * WAITS: as ma_div16u.
+ * Entry, exit: as ma_div16u.
+ */
+MathRegs vec_ma_div16u(MathRegs r)
+{
+    return ma_div16u(r);
+}
+
+void abi_vec_ma_div16u(void)
+{
+    abi_ma_div16u();
+}
+
+/*
+ * @card 00:E0CC vec_ma_sqrt
+ * WHAT IT DOES: The jump table's entry for ma_sqrt: goes to it.
+ * HOW: A JMP to ma_sqrt, no frame of its own: the caller's JSR frame is the one ma_sqrt returns through.
+ * WAITS: as ma_sqrt.
+ * Entry, exit: as ma_sqrt.
+ */
+MathRegs vec_ma_sqrt(MathRegs r)
+{
+    return ma_sqrt(r);
+}
+
+void abi_vec_ma_sqrt(void)
+{
+    abi_ma_sqrt();
+}
+
+/*
+ * @card 00:E0CF vec_ma_sin
+ * WHAT IT DOES: The jump table's entry for ma_sin: goes to it.
+ * HOW: A JMP to ma_sin, no frame of its own: the caller's JSR frame is the one ma_sin returns through.
+ * WAITS: as ma_sin.
+ * Entry, exit: as ma_sin.
+ */
+MathRegs vec_ma_sin(MathRegs r)
+{
+    return ma_sin(r);
+}
+
+void abi_vec_ma_sin(void)
+{
+    abi_ma_sin();
+}
+
+/*
+ * @card 00:E0D2 vec_ma_cos
+ * WHAT IT DOES: The jump table's entry for ma_cos: goes to it.
+ * HOW: A JMP to ma_cos, no frame of its own: the caller's JSR frame is the one ma_cos returns through.
+ * WAITS: as ma_cos.
+ * Entry, exit: as ma_cos.
+ */
+MathRegs vec_ma_cos(MathRegs r)
+{
+    return ma_cos(r);
+}
+
+void abi_vec_ma_cos(void)
+{
+    abi_ma_cos();
+}
+
+/*
+ * @card 00:E0D5 vec_ma_atni
+ * WHAT IT DOES: The jump table's entry for ma_atni: goes to it.
+ * HOW: A JMP to ma_atni, no frame of its own: the caller's JSR frame is the one ma_atni returns through.
+ * WAITS: as ma_atni.
+ * Entry, exit: as ma_atni.
+ */
+MathRegs vec_ma_atni(MathRegs r)
+{
+    return ma_atni(r);
+}
+
+void abi_vec_ma_atni(void)
+{
+    abi_ma_atni();
+}
+
+/*
+ * @card 00:E0ED vec_ma_mul16s
+ * WHAT IT DOES: The jump table's entry for ma_mul16s: goes to it.
+ * HOW: A JMP to ma_mul16s, no frame of its own: the caller's JSR frame is the one ma_mul16s returns through.
+ * WAITS: as ma_mul16s.
+ * Entry, exit: as ma_mul16s.
+ */
+MathRegs vec_ma_mul16s(MathRegs r)
+{
+    return ma_mul16s(r);
+}
+
+void abi_vec_ma_mul16s(void)
+{
+    abi_ma_mul16s();
+}
+
+/*
+ * @card 00:E0F0 vec_ma_div8u
+ * WHAT IT DOES: The jump table's entry for ma_div8u: goes to it.
+ * HOW: A JMP to ma_div8u, no frame of its own: the caller's JSR frame is the one ma_div8u returns through.
+ * WAITS: as ma_div8u.
+ * Entry, exit: as ma_div8u.
+ */
+MathRegs vec_ma_div8u(MathRegs r)
+{
+    return ma_div8u(r);
+}
+
+void abi_vec_ma_div8u(void)
+{
+    abi_ma_div8u();
 }

@@ -346,3 +346,8 @@ member,CardPsgTempos,list,u8[221],00,PsgTempos,
 # The PSG BIOS's entry table in bank 0.
 record,CardPsgBiosEntries,aos,FE2D,1,2A,CPSGENTRIES
 member,CardPsgBiosEntries,list,u8[42],00,PsgBiosEntries,
+
+# Bank 3's math tables.
+record,CardMathTables,aos,CEDD,1,9B,CMATHTABLES
+member,CardMathTables,sin,u8[90],00,MathSinTable,
+member,CardMathTables,atan,u8[65],5A,MathAtanTable,

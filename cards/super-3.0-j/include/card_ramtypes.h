@@ -834,4 +834,16 @@ _Static_assert(sizeof(CardPsgBiosEntries) == 0x2A, "CardPsgBiosEntries size");
 _Static_assert(CardPsgBiosEntries_BASE + offsetof(CardPsgBiosEntries, list) + 0 == PsgBiosEntries, "CardPsgBiosEntries.list is not at PsgBiosEntries");
 #define CPSGENTRIES ((CardPsgBiosEntries *)CardPsgBiosEntries_BASE)
 
+/* CardMathTables: one struct at $CEDD, 1 element(s), 155 bytes */
+#define CardMathTables_BASE 0xCEDD
+#define CardMathTables_COUNT 1
+typedef struct {
+    uint8_t sin[90]; /* MathSinTable */
+    uint8_t atan[65]; /* MathAtanTable */
+} CardMathTables;
+_Static_assert(sizeof(CardMathTables) == 0x9B, "CardMathTables size");
+_Static_assert(CardMathTables_BASE + offsetof(CardMathTables, sin) + 0 == MathSinTable, "CardMathTables.sin is not at MathSinTable");
+_Static_assert(CardMathTables_BASE + offsetof(CardMathTables, atan) + 0 == MathAtanTable, "CardMathTables.atan is not at MathAtanTable");
+#define CMATHTABLES ((CardMathTables *)CardMathTables_BASE)
+
 #endif
