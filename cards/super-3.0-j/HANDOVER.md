@@ -11,10 +11,14 @@ rows, run `syscard/tools/ramnames.py`, and put each row's evidence in the commit
 
 ## What is left
 
+The merger has narrowed this area (2026-11-28) to banks 00, 01 and 03. Banks 04 and 17 belong to a second card writer on
+`writer/card-b`: file no routines there. Both writers add rows to `syscard/config`: before adding one, check that
+origin/main does not already name that address. The bank 00 routines that jump into banks 04 and 17 wait on that
+writer's C.
+
 - Bank 03 less its math (`math.c`, $CD10-$CEDC, done): the code ranges $C03C-$CD10, $CF78-$D06C, $D078-$D0C2, then
   pieces from $D2E7 to $DA50. It is entered by the reset (`JMP $CF78`) and by the entry at $FE57 (17 commands, a table
   at $FE70). It uses zero page $E0-$E5, which has no rows yet.
-- Banks 04 (5,868 B) and 17 (3,920 B): they run at $4000 with banks 05-08 and 18-1B mapped above them.
 - Bank 00, filed last because each calls or jumps into the above: the reset $E0F3-$E139, cd_exec $EBEC-$EC04 (on a
   failed read it jumps to the reset), bank 3's entry $FE57-$FE6F (the same shape as psg_bios, but it restores no X or Y
   and A ends as the MPR6 bank pulled), and the jump table's $E000, $E00F and $E0DB.
