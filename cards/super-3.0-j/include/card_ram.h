@@ -475,5 +475,34 @@
 #define CardPlayerSpan 0x2007 /* the player's: the repeated span: 0 none 1 its first track given 2 both */
 #define CardPlayerIntroScan 0x2008 /* the player's: bit 0 set to play only the start of each track */
 #define CardPlayerAutoPause 0x200A /* the player's: bit 0 set to pause at each track's end */
+#define CardMgrLine 0x2800 /* the backup memory manager's row of map entries, built here and written to VRAM */
+#define CardMgrFile 0x2820 /* the manager's file entry as bm_files gives it, name then size; also a number's digits, ones first */
+#define CardMgrFiles 0x282E /* the files the manager counted; $FF none */
+#define CardMgrScreen 0x282F /* the manager's screen: 0 menu; 1 format asked; 2 list; 3 delete asked; 4 formatted; 5 deleted; $FF leave */
+#define CardMgrCursorOn 0x2830 /* the manager's two cursors: whether each is drawn */
+#define CardMgrCursorKind 0x2832 /* which place list and sprite each of the manager's cursors takes: 2 is the file list's */
+#define CardMgrListTop 0x2834 /* the first file of the manager's list page */
+#define CardMgrUnused35 0x2835 /* set from the manager's initial state; no code reads it otherwise */
+#define CardMgrCursor 0x2836 /* where each of the manager's cursors is; also the VRAM address while its glyphs are loaded */
+#define CardMgrPadRepeat 0x2838 /* each pad's buttons as the manager acts on them: pressed, then repeated while held */
+#define CardMgrPadTimer 0x283D /* frames until each pad's held buttons count again */
+#define CardMgrColumns 0xD06C /* the file list's two columns on the screen */
+#define CardMgrRows 0xD06E /* the screen row of a file by the last digit of its place */
+#define CardMgrTextPointers 0xD0C2 /* the manager's sixteen screen texts: a word each */
+#define CardMgrTiles 0xD3D9 /* the manager's cursor tiles: 256 bytes */
+#define CardMgrGlyphCodes 0xD4D9 /* Shift-JIS codes of the glyphs the manager loads, low byte first, ended by $FF */
+#define CardMgrGlyphQuarters 0xD586 /* where the four quarters of a glyph start in its buffer: a word each */
+#define CardMgrInitialState 0xD5BE /* the eight bytes the manager's cursors and list start with */
+#define CardMgrMenuTexts 0xD5DB /* the menu screen's texts, ended by $FF */
+#define CardMgrFormatTexts 0xD5F5 /* the format screen's texts, ended by $FF */
+#define CardMgrListTexts 0xD62A /* the list screen's texts, ended by $FF */
+#define CardMgrFills 0xD681 /* the fills of VRAM by number: a word pointing at value, count and address */
+#define CardMgrMoveTable 0xD6D1 /* by screen, the routine that moves its cursor */
+#define CardMgrCursorAttributes 0xD86C /* the cursor sprites' attributes: the narrow one and the list's */
+#define CardMgrCursorCounts 0xD86E /* the sprites in each cursor less one */
+#define CardMgrCursorPlaces 0xD870 /* by cursor kind, a word pointing at its places: an x and a y each */
+#define CardMgrActTable 0xD8B6 /* by screen, the routine that reads its buttons */
+#define CardMgrMenuTable 0xD8D2 /* by menu line, the routine it runs */
+#define CardMgrResultTexts 0xD95A /* the text a format's result shows */
 
 #endif

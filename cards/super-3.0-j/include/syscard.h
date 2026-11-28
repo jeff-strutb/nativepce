@@ -607,4 +607,50 @@ CardExit psg_main_cmd_end(uint8_t command, uint8_t y);
 CardExit psg_main_skip_byte(uint8_t y);
 CardExit psg_main_stack_top(uint8_t x);
 
+/* More of the jump table's entries (vectors.c), which the manager calls. */
+BackupAccess vec_bm_files(uint8_t a);
+BackupAccess vec_bm_format(uint8_t a);
+CardExit vec_ex_vsync(void);
+CardExit vec_ex_sprdma(void);
+CardExit vec_ex_sprput(uint8_t y);
+void vec_ex_dspon(void);
+void vec_ex_dspoff(void);
+
+/* The backup memory manager's screen (bank 3, bm_manager.c). */
+void bm_pad_repeat(void);
+void bm_draw_file_row(uint8_t row, uint8_t x);
+void bm_draw_row_number(uint8_t row);
+void bm_draw_texts(uint8_t number);
+void bm_write_words(void);
+void bm_decimal(uint8_t value);
+void bm_clear_line(void);
+void bm_screen_init(uint8_t x);
+void bm_load_graphics(uint8_t x, uint8_t y);
+void bm_upload_glyph(void);
+void bm_count_files(void);
+void bm_init_screen_state(void);
+void bm_draw_menu_screen(void);
+void bm_draw_format_screen(void);
+void bm_draw_list_screen(void);
+void bm_redraw_list(void);
+void bm_draw_page(void);
+void bm_fill_vram(uint8_t number);
+void bm_move_cursor(void);
+void bm_move_menu(void);
+void bm_move_yes_no(void);
+void bm_move_list(void);
+void bm_move_none(void);
+void bm_draw_cursors(void);
+void bm_draw_cursor(uint8_t cursor);
+void bm_act(void);
+void bm_act_menu(void);
+void bm_menu_list(void);
+void bm_menu_format(void);
+void bm_menu_exit(void);
+void bm_act_format_ask(void);
+void bm_act_list(void);
+void bm_act_delete_ask(void);
+void bm_act_formatted(void);
+void bm_act_deleted(void);
+
 #endif

@@ -1211,4 +1211,91 @@ _Static_assert(sizeof(CardPlayerLevelStepsTable) == 0x100, "CardPlayerLevelSteps
 _Static_assert(CardPlayerLevelStepsTable_BASE + offsetof(CardPlayerLevelStepsTable, at) + 0 == CardPlayerLevelSteps, "CardPlayerLevelStepsTable.at is not at CardPlayerLevelSteps");
 #define CARDPLAYERLEVELS ((CardPlayerLevelStepsTable *)CardPlayerLevelStepsTable_BASE)
 
+/* CardManager: one struct at $2800, 1 element(s), 66 bytes */
+#define CardManager_BASE 0x2800
+#define CardManager_COUNT 1
+typedef struct {
+    uint8_t line[32]; /* CardMgrLine */
+    uint8_t file[14]; /* CardMgrFile */
+    uint8_t files; /* CardMgrFiles */
+    uint8_t screen; /* CardMgrScreen */
+    uint8_t cursor_on[2]; /* CardMgrCursorOn */
+    uint8_t cursor_kind[2]; /* CardMgrCursorKind */
+    uint8_t list_top; /* CardMgrListTop */
+    uint8_t unused_35; /* CardMgrUnused35 */
+    uint8_t cursor[2]; /* CardMgrCursor */
+    uint8_t pad[5]; /* CardMgrPadRepeat */
+    uint8_t pad_timer[5]; /* CardMgrPadTimer */
+} CardManager;
+_Static_assert(sizeof(CardManager) == 0x42, "CardManager size");
+_Static_assert(CardManager_BASE + offsetof(CardManager, line) + 0 == CardMgrLine, "CardManager.line is not at CardMgrLine");
+_Static_assert(CardManager_BASE + offsetof(CardManager, file) + 0 == CardMgrFile, "CardManager.file is not at CardMgrFile");
+_Static_assert(CardManager_BASE + offsetof(CardManager, files) + 0 == CardMgrFiles, "CardManager.files is not at CardMgrFiles");
+_Static_assert(CardManager_BASE + offsetof(CardManager, screen) + 0 == CardMgrScreen, "CardManager.screen is not at CardMgrScreen");
+_Static_assert(CardManager_BASE + offsetof(CardManager, cursor_on) + 0 == CardMgrCursorOn, "CardManager.cursor_on is not at CardMgrCursorOn");
+_Static_assert(CardManager_BASE + offsetof(CardManager, cursor_kind) + 0 == CardMgrCursorKind, "CardManager.cursor_kind is not at CardMgrCursorKind");
+_Static_assert(CardManager_BASE + offsetof(CardManager, list_top) + 0 == CardMgrListTop, "CardManager.list_top is not at CardMgrListTop");
+_Static_assert(CardManager_BASE + offsetof(CardManager, unused_35) + 0 == CardMgrUnused35, "CardManager.unused_35 is not at CardMgrUnused35");
+_Static_assert(CardManager_BASE + offsetof(CardManager, cursor) + 0 == CardMgrCursor, "CardManager.cursor is not at CardMgrCursor");
+_Static_assert(CardManager_BASE + offsetof(CardManager, pad) + 0 == CardMgrPadRepeat, "CardManager.pad is not at CardMgrPadRepeat");
+_Static_assert(CardManager_BASE + offsetof(CardManager, pad_timer) + 0 == CardMgrPadTimer, "CardManager.pad_timer is not at CardMgrPadTimer");
+#define CMGR ((CardManager *)CardManager_BASE)
+
+/* CardManagerTables: one struct at $D06C, 1 element(s), 2288 bytes */
+#define CardManagerTables_BASE 0xD06C
+#define CardManagerTables_COUNT 1
+typedef struct {
+    uint8_t columns[2]; /* CardMgrColumns */
+    uint8_t rows[10]; /* CardMgrRows */
+    uint8_t _gap_000C[74]; /* no name yet: $D078-$D0C1 */
+    uint8_t text_pointers[32]; /* CardMgrTextPointers */
+    uint8_t _gap_0076[759]; /* no name yet: $D0E2-$D3D8 */
+    uint8_t tiles[256]; /* CardMgrTiles */
+    uint8_t glyph_codes[93]; /* CardMgrGlyphCodes */
+    uint8_t _gap_04CA[80]; /* no name yet: $D536-$D585 */
+    uint8_t glyph_rows[8]; /* CardMgrGlyphQuarters */
+    uint8_t _gap_0522[48]; /* no name yet: $D58E-$D5BD */
+    uint8_t state_init[8]; /* CardMgrInitialState */
+    uint8_t _gap_055A[21]; /* no name yet: $D5C6-$D5DA */
+    uint8_t menu_texts[5]; /* CardMgrMenuTexts */
+    uint8_t _gap_0574[21]; /* no name yet: $D5E0-$D5F4 */
+    uint8_t format_texts[4]; /* CardMgrFormatTexts */
+    uint8_t _gap_058D[49]; /* no name yet: $D5F9-$D629 */
+    uint8_t list_texts[4]; /* CardMgrListTexts */
+    uint8_t _gap_05C2[83]; /* no name yet: $D62E-$D680 */
+    uint8_t fill_pointers[2]; /* CardMgrFills */
+    uint8_t _gap_0617[78]; /* no name yet: $D683-$D6D0 */
+    uint8_t move_table[12]; /* CardMgrMoveTable */
+    uint8_t _gap_0671[399]; /* no name yet: $D6DD-$D86B */
+    uint8_t cursor_attributes[2]; /* CardMgrCursorAttributes */
+    uint8_t cursor_counts[2]; /* CardMgrCursorCounts */
+    uint8_t cursor_pointers[8]; /* CardMgrCursorPlaces */
+    uint8_t _gap_080C[62]; /* no name yet: $D878-$D8B5 */
+    uint8_t act_table[12]; /* CardMgrActTable */
+    uint8_t _gap_0856[16]; /* no name yet: $D8C2-$D8D1 */
+    uint8_t menu_table[6]; /* CardMgrMenuTable */
+    uint8_t _gap_086C[130]; /* no name yet: $D8D8-$D959 */
+    uint8_t result_texts[2]; /* CardMgrResultTexts */
+} CardManagerTables;
+_Static_assert(sizeof(CardManagerTables) == 0x8F0, "CardManagerTables size");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, columns) + 0 == CardMgrColumns, "CardManagerTables.columns is not at CardMgrColumns");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, rows) + 0 == CardMgrRows, "CardManagerTables.rows is not at CardMgrRows");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, text_pointers) + 0 == CardMgrTextPointers, "CardManagerTables.text_pointers is not at CardMgrTextPointers");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, tiles) + 0 == CardMgrTiles, "CardManagerTables.tiles is not at CardMgrTiles");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, glyph_codes) + 0 == CardMgrGlyphCodes, "CardManagerTables.glyph_codes is not at CardMgrGlyphCodes");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, glyph_rows) + 0 == CardMgrGlyphQuarters, "CardManagerTables.glyph_rows is not at CardMgrGlyphQuarters");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, state_init) + 0 == CardMgrInitialState, "CardManagerTables.state_init is not at CardMgrInitialState");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, menu_texts) + 0 == CardMgrMenuTexts, "CardManagerTables.menu_texts is not at CardMgrMenuTexts");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, format_texts) + 0 == CardMgrFormatTexts, "CardManagerTables.format_texts is not at CardMgrFormatTexts");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, list_texts) + 0 == CardMgrListTexts, "CardManagerTables.list_texts is not at CardMgrListTexts");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, fill_pointers) + 0 == CardMgrFills, "CardManagerTables.fill_pointers is not at CardMgrFills");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, move_table) + 0 == CardMgrMoveTable, "CardManagerTables.move_table is not at CardMgrMoveTable");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, cursor_attributes) + 0 == CardMgrCursorAttributes, "CardManagerTables.cursor_attributes is not at CardMgrCursorAttributes");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, cursor_counts) + 0 == CardMgrCursorCounts, "CardManagerTables.cursor_counts is not at CardMgrCursorCounts");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, cursor_pointers) + 0 == CardMgrCursorPlaces, "CardManagerTables.cursor_pointers is not at CardMgrCursorPlaces");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, act_table) + 0 == CardMgrActTable, "CardManagerTables.act_table is not at CardMgrActTable");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, menu_table) + 0 == CardMgrMenuTable, "CardManagerTables.menu_table is not at CardMgrMenuTable");
+_Static_assert(CardManagerTables_BASE + offsetof(CardManagerTables, result_texts) + 0 == CardMgrResultTexts, "CardManagerTables.result_texts is not at CardMgrResultTexts");
+#define CMGRT ((CardManagerTables *)CardManagerTables_BASE)
+
 #endif

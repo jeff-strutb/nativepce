@@ -472,3 +472,32 @@ E0BA,abs,CardVecExRnd,the jump table's entry for ex_rnd
 07,zp,CardPlayerSpan,"the player's: the repeated span: 0 none 1 its first track given 2 both"
 08,zp,CardPlayerIntroScan,"the player's: bit 0 set to play only the start of each track"
 0A,zp,CardPlayerAutoPause,"the player's: bit 0 set to pause at each track's end"
+2800,abs,CardMgrLine,"the backup memory manager's row of map entries, built here and written to VRAM"
+2820,abs,CardMgrFile,"the manager's file entry as bm_files gives it, name then size; also a number's digits, ones first"
+282E,abs,CardMgrFiles,the files the manager counted; $FF none
+282F,abs,CardMgrScreen,the manager's screen: 0 menu; 1 format asked; 2 list; 3 delete asked; 4 formatted; 5 deleted; $FF leave
+2830,abs,CardMgrCursorOn,the manager's two cursors: whether each is drawn
+2832,abs,CardMgrCursorKind,which place list and sprite each of the manager's cursors takes: 2 is the file list's
+2834,abs,CardMgrListTop,the first file of the manager's list page
+2835,abs,CardMgrUnused35,set from the manager's initial state; no code reads it otherwise
+2836,abs,CardMgrCursor,where each of the manager's cursors is; also the VRAM address while its glyphs are loaded
+2838,abs,CardMgrPadRepeat,"each pad's buttons as the manager acts on them: pressed, then repeated while held"
+283D,abs,CardMgrPadTimer,frames until each pad's held buttons count again
+D06C,abs,CardMgrColumns,the file list's two columns on the screen
+D06E,abs,CardMgrRows,the screen row of a file by the last digit of its place
+D0C2,abs,CardMgrTextPointers,the manager's sixteen screen texts: a word each
+D3D9,abs,CardMgrTiles,the manager's cursor tiles: 256 bytes
+D4D9,abs,CardMgrGlyphCodes,"Shift-JIS codes of the glyphs the manager loads, low byte first, ended by $FF"
+D586,abs,CardMgrGlyphQuarters,where the four quarters of a glyph start in its buffer: a word each
+D5BE,abs,CardMgrInitialState,the eight bytes the manager's cursors and list start with
+D5DB,abs,CardMgrMenuTexts,"the menu screen's texts, ended by $FF"
+D5F5,abs,CardMgrFormatTexts,"the format screen's texts, ended by $FF"
+D62A,abs,CardMgrListTexts,"the list screen's texts, ended by $FF"
+D681,abs,CardMgrFills,"the fills of VRAM by number: a word pointing at value, count and address"
+D6D1,abs,CardMgrMoveTable,"by screen, the routine that moves its cursor"
+D86C,abs,CardMgrCursorAttributes,the cursor sprites' attributes: the narrow one and the list's
+D86E,abs,CardMgrCursorCounts,the sprites in each cursor less one
+D870,abs,CardMgrCursorPlaces,"by cursor kind, a word pointing at its places: an x and a y each"
+D8B6,abs,CardMgrActTable,"by screen, the routine that reads its buttons"
+D8D2,abs,CardMgrMenuTable,"by menu line, the routine it runs"
+D95A,abs,CardMgrResultTexts,the text a format's result shows
