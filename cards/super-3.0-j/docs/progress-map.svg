@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="812" viewBox="0 0 1200 812" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="1200" height="812" fill="#ffffff"/>
-<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 65.5%  M2 65.5%, every routine, sized by its code bytes</text>
+<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 69.3%  M2 69.3%, every routine, sized by its code bytes</text>
 <rect x="8" y="32" width="12" height="12" fill="#1f6feb"/>
 <text x="24" y="42" font-size="12" fill="#57606a">M2 (counts in M1 too)</text>
 <rect x="185" y="32" width="12" height="12" fill="#8cb4f5"/>
@@ -9,645 +9,651 @@
 <text x="329" y="42" font-size="12" fill="#57606a">assembly filed, C not finished</text>
 <rect x="553" y="32" width="12" height="12" fill="#d0d7de"/>
 <text x="569" y="42" font-size="12" fill="#57606a">to do</text>
-<rect x="0.0" y="52.0" width="555.8" height="431.2" fill="#f6f8fa" stroke="#ffffff"/>
+<rect x="0.0" y="52.0" width="556.6" height="430.1" fill="#f6f8fa" stroke="#ffffff"/>
 <text x="3.0" y="63.0" font-size="10" fill="#24292f">Bank 00 ($E000)</text>
-<rect x="1.5" y="67.5" width="99.3" height="121.8" fill="#1f6feb"><title>cd_read  00:0C05 at EC05  410 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="1.5" y="189.8" width="99.3" height="86.9" fill="#1f6feb"><title>cd_interrupt  00:0742 at E742  293 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="1.5" y="277.2" width="99.3" height="71.7" fill="#1f6feb"><title>cd_play  00:0E10 at EE10  242 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="1.5" y="349.3" width="99.3" height="70.5" fill="#1f6feb"><title>ad_write  00:14D8 at F4D8  238 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="1.5" y="420.3" width="99.3" height="60.9" fill="#1f6feb"><title>ex_colorcmd  00:0509 at E509  206 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="101.3" y="67.5" width="66.7" height="86.8" fill="#1f6feb"><title>bm_write  00:1955 at F955  197 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="101.3" y="154.8" width="66.7" height="84.6" fill="#1f6feb"><title>cd_send_command_start  00:0905 at E905  192 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="101.3" y="239.8" width="66.7" height="84.1" fill="#1f6feb"><title>check_boot_disc  00:014C at E14C  191 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="101.3" y="324.5" width="66.7" height="84.1" fill="#1f6feb"><title>ex_getfnt  00:1124 at F124  191 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="101.3" y="409.1" width="66.7" height="72.2" fill="#1f6feb"><title>ex_scrmod  00:029D at E29D  164 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="67.5" width="72.4" height="62.8" fill="#1f6feb"><title>sjis_to_font_index  00:11E3 at F1E3  155 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="241.3" y="67.5" width="53.6" height="62.8" fill="#1f6feb"><title>card_irq1  00:0870 at E870  115 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="295.3" y="67.5" width="53.1" height="62.8" fill="#1f6feb"><title>bm_read  00:18E3 at F8E3  114 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="348.9" y="67.5" width="52.1" height="62.8" fill="#1f6feb"><title>bm_files  00:1A72 at FA72  112 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="401.6" y="67.5" width="50.7" height="62.8" fill="#1f6feb"><title>ad_read_to_banks  00:146B at F46B  109 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="452.8" y="67.5" width="50.7" height="62.8" fill="#1f6feb"><title>ad_cplay  00:161F at F61F  109 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="504.1" y="67.5" width="49.8" height="62.8" fill="#1f6feb"><title>ad_trans  00:1393 at F393  107 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="130.8" width="50.7" height="61.1" fill="#1f6feb"><title>ex_joysns  00:049A at E49A  106 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="192.4" width="50.7" height="58.8" fill="#1f6feb"><title>bm_find_file  00:1B96 at FB96  102 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="251.6" width="50.7" height="57.6" fill="#1f6feb"><title>run_bank2_tasks  00:06CF at E6CF  100 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="309.8" width="50.7" height="57.6" fill="#1f6feb"><title>ad_read  00:1407 at F407  100 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="367.9" width="50.7" height="57.6" fill="#1f6feb"><title>bm_new_file  00:1AE2 at FAE2  100 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="168.4" y="426.0" width="50.7" height="55.3" fill="#1f6feb"><title>cd_search  00:0F34 at EF34  96 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="130.8" width="50.9" height="53.4" fill="#1f6feb"><title>cd_base  00:0B8F at EB8F  93 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="271.0" y="130.8" width="50.3" height="53.4" fill="#1f6feb"><title>cd_retry_after_error  00:020B at E20B  92 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="321.8" y="130.8" width="48.1" height="53.4" fill="#1f6feb"><title>cd_read_to_vram_fast  00:0ABE at EABE  88 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="370.4" y="130.8" width="48.1" height="53.4" fill="#1f6feb"><title>bm_delete  00:1A1A at FA1A  88 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.0" y="130.8" width="45.9" height="53.4" fill="#1f6feb"><title>bm_close  00:1C7F at FC7F  84 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="465.4" y="130.8" width="44.2" height="53.4" fill="#1f6feb"><title>bm_format  00:1858 at F858  81 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="510.2" y="130.8" width="43.7" height="53.4" fill="#1f6feb"><title>bm_place_span  00:1B46 at FB46  80 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="184.7" width="49.7" height="46.3" fill="#1f6feb"><title>ad_trans_finish  00:1809 at F809  79 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="231.5" width="49.7" height="44.0" fill="#1f6feb"><title>cd_read_status  00:09DC at E9DC  75 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="276.0" width="49.7" height="42.2" fill="#1f6feb"><title>cd_read_to_vram_slow  00:0B16 at EB16  72 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="318.7" width="49.7" height="40.4" fill="#1f6feb"><title>cd_read_to_memory  00:0A79 at EA79  69 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="359.6" width="49.7" height="40.4" fill="#1f6feb"><title>cd_seek  00:0DCB at EDCB  69 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="400.5" width="49.7" height="40.4" fill="#1f6feb"><title>cd_contnts  00:10A9 at F0A9  69 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="219.6" y="441.4" width="49.7" height="39.8" fill="#1f6feb"><title>bm_move  00:1CD3 at FCD3  68 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="184.7" width="42.2" height="45.5" fill="#1f6feb"><title>ex_sprput  00:063C at E63C  66 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="312.5" y="184.7" width="41.5" height="45.5" fill="#1f6feb"><title>set_screen_rows  00:0341 at E341  65 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="354.5" y="184.7" width="40.9" height="45.5" fill="#d0d7de"><title>(not filed)  00:00F3 at E0F3  64 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="395.9" y="184.7" width="39.6" height="45.5" fill="#1f6feb"><title>cd_read_data_in  00:0A3B at EA3B  62 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="436.0" y="184.7" width="39.6" height="45.5" fill="#1f6feb"><title>cd_request_sense  00:1053 at F053  62 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="476.1" y="184.7" width="38.9" height="45.5" fill="#1f6feb"><title>ex_setdma  00:045D at E45D  61 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="515.5" y="184.7" width="38.3" height="45.5" fill="#1f6feb"><title>cd_dinfo  00:0FF1 at EFF1  60 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="230.7" width="38.7" height="45.0" fill="#1f6feb"><title>ad_trans_begin  00:1730 at F730  60 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="276.2" width="38.7" height="43.5" fill="#1f6feb"><title>bm_move_direction  00:1D41 at FD41  58 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="320.2" width="38.7" height="40.5" fill="#1f6feb"><title>bm_sum_file  00:1BFC at FBFC  54 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="361.1" width="38.7" height="40.5" fill="#1f6feb"><title>bm_open  00:1C49 at FC49  54 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="402.1" width="38.7" height="39.7" fill="#1f6feb"><title>cplay_advance  00:168C at F68C  53 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="269.8" y="442.3" width="38.7" height="38.9" fill="#1f6feb"><title>expand_12dot_glyph  00:12CC at F2CC  52 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="230.7" width="42.6" height="35.4" fill="#1f6feb"><title>ad_trans_command  00:17BB at F7BB  52 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="352.1" y="230.7" width="40.9" height="35.4" fill="#1f6feb"><title>disc_end_minus_one_frame  00:0F02 at EF02  50 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="393.6" y="230.7" width="40.9" height="35.4" fill="#1f6feb"><title>cd_subq  00:0FBF at EFBF  50 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="435.0" y="230.7" width="40.1" height="35.4" fill="#1f6feb"><title>cd_drop_extra_data  00:0B5E at EB5E  49 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="475.6" y="230.7" width="39.3" height="35.4" fill="#1f6feb"><title>ex_memopen  00:1E92 at FE92  48 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="515.4" y="230.7" width="38.5" height="35.4" fill="#1f6feb"><title>ad_play  00:15C6 at F5C6  47 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="266.6" width="35.7" height="38.1" fill="#d0d7de"><title>(not filed)  loose code  47 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="305.2" width="35.7" height="35.6" fill="#1f6feb"><title>cd_bytes_to_sectors  00:0D9F at ED9F  44 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="341.3" width="35.7" height="34.8" fill="#1f6feb"><title>ex_rnd  00:067E at E67E  43 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="376.6" width="35.7" height="34.8" fill="#1f6feb"><title>cd_pause  00:0F94 at EF94  43 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="411.9" width="35.7" height="34.8" fill="#1f6feb"><title>bm_free  00:18B8 at F8B8  43 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="309.0" y="447.2" width="35.7" height="34.0" fill="#1f6feb"><title>ad_play_latch  00:15F5 at F5F5  42 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="266.6" width="38.4" height="30.1" fill="#1f6feb"><title>ad_trans_select  00:1793 at F793  40 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="384.2" y="266.6" width="37.4" height="30.1" fill="#1f6feb"><title>ad_trans_step  00:176C at F76C  39 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="422.1" y="266.6" width="36.5" height="30.1" fill="#1f6feb"><title>ex_satclr  00:05DA at E5DA  38 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="459.0" y="266.6" width="31.6" height="30.1" fill="#1f6feb"><title>ex_bcdbin  00:0600 at E600  33 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.1" y="266.6" width="31.6" height="30.1" fill="#1f6feb"><title>psg_bios  00:1E0C at FE0C  33 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="523.2" y="266.6" width="30.6" height="30.1" fill="#1f6feb"><title>add_cd_base  00:1104 at F104  32 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="297.2" width="27.7" height="33.2" fill="#1f6feb"><title>ex_dotmod  00:0272 at E272  32 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="330.9" width="27.7" height="32.2" fill="#1f6feb"><title>ex_setvec  00:1034 at F034  31 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="363.6" width="27.7" height="30.1" fill="#1f6feb"><title>cd_reset  00:08E3 at E8E3  29 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="394.2" width="27.7" height="29.0" fill="#1f6feb"><title>card_timer  00:06B3 at E6B3  28 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="423.7" width="27.7" height="29.0" fill="#1f6feb"><title>bm_map_name_window  00:1D7B at FD7B  28 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="345.3" y="453.3" width="27.7" height="28.0" fill="#1f6feb"><title>ex_binbcd  00:0621 at E621  27 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="297.2" width="27.5" height="27.1" fill="#1f6feb"><title>ad_stat  00:16DB at F6DB  26 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="401.5" y="297.2" width="27.5" height="27.1" fill="#1f6feb"><title>ad_trans_start_dma  00:17EF at F7EF  26 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="429.5" y="297.2" width="25.3" height="27.1" fill="#1f6feb"><title>cd_test_unit  00:1091 at F091  24 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="455.3" y="297.2" width="24.3" height="27.1" fill="#1f6feb"><title>ex_setred  00:042F at E42F  23 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="480.1" y="297.2" width="24.3" height="27.1" fill="#1f6feb"><title>ex_setwrt  00:0446 at E446  23 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="504.8" y="297.2" width="24.3" height="27.1" fill="#1f6feb"><title>cd_finish_command  00:09C5 at E9C5  23 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="529.6" y="297.2" width="24.3" height="27.1" fill="#1f6feb"><title>bm_open_formatted  00:1C32 at FC32  23 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="324.8" width="22.6" height="26.5" fill="#1f6feb"><title>cd_pcmrd  00:1364 at F364  21 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="351.8" width="22.6" height="26.5" fill="#1f6feb"><title>bm_copy_out  00:1D17 at FD17  21 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="378.8" width="22.6" height="26.5" fill="#1f6feb"><title>bm_copy_in  00:1D2C at FD2C  21 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="405.8" width="22.6" height="25.2" fill="#1f6feb"><title>ex_sprdma  00:040B at E40B  20 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="431.6" width="22.6" height="25.2" fill="#1f6feb"><title>ad_reset  00:137F at F37F  20 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="373.5" y="457.3" width="22.6" height="23.9" fill="#1f6feb"><title>ex_dmamod  00:03F8 at E3F8  19 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="324.8" width="22.8" height="23.7" fill="#1f6feb"><title>ex_vmode  00:0391 at E391  19 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="349.0" width="22.8" height="22.5" fill="#1f6feb"><title>map_boot_ram  00:013A at E13A  18 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="372.0" width="22.8" height="22.5" fill="#1f6feb"><title>bm_count_down  00:1D97 at FD97  18 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="395.0" width="22.8" height="22.5" fill="#1f6feb"><title>ex_vsync  00:03B5 at E3B5  18 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="417.9" width="22.8" height="21.2" fill="#1f6feb"><title>ad_latch_read_address  00:16FF at F6FF  17 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="439.6" width="22.8" height="21.2" fill="#1f6feb"><title>ex_hmode  00:03A4 at E3A4  17 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="396.6" y="461.3" width="22.8" height="19.9" fill="#1f6feb"><title>ex_setrcr  00:041F at E41F  16 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="324.8" width="22.9" height="19.9" fill="#1f6feb"><title>copy_args_to_command  00:1327 at F327  16 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="443.3" y="324.8" width="22.9" height="19.9" fill="#1f6feb"><title>write_vram_word_pending  00:1337 at F337  16 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="466.7" y="324.8" width="21.4" height="19.9" fill="#1f6feb"><title>save_card_args  00:1309 at F309  15 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="488.6" y="324.8" width="21.4" height="19.9" fill="#1f6feb"><title>restore_card_args  00:1318 at F318  15 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="510.5" y="324.8" width="21.4" height="19.9" fill="#1f6feb"><title>ex_imode  00:0382 at E382  15 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="532.4" y="324.8" width="21.4" height="19.9" fill="#1f6feb"><title>ex_irqoff  00:03D3 at E3D3  15 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="345.2" width="20.9" height="19.0" fill="#1f6feb"><title>ad_latch_write_address  00:1710 at F710  14 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="441.3" y="345.2" width="19.4" height="19.0" fill="#1f6feb"><title>cd_stat  00:1347 at F347  13 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="461.2" y="345.2" width="19.4" height="19.0" fill="#1f6feb"><title>ad_stop  00:16C1 at F6C1  13 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.0" y="345.2" width="19.4" height="19.0" fill="#1f6feb"><title>ad_stop_clear  00:16CE at F6CE  13 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.9" y="345.2" width="17.8" height="19.0" fill="#1f6feb"><title>card_irq2  00:0736 at E736  12 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="519.2" y="345.2" width="17.8" height="19.0" fill="#1f6feb"><title>map_math_bank  00:1DA9 at FDA9  12 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="537.5" y="345.2" width="16.3" height="19.0" fill="#1f6feb"><title>clear_cd_command  00:10EE at F0EE  11 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="364.6" width="18.3" height="16.9" fill="#1f6feb"><title>clear_cd_result  00:10F9 at F0F9  11 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="382.1" width="18.3" height="16.9" fill="#1f6feb"><title>ad_latch_length  00:171E at F71E  11 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="399.5" width="18.3" height="16.9" fill="#1f6feb"><title>ex_scrsiz  00:0267 at E267  11 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="416.9" width="18.3" height="16.9" fill="#1f6feb"><title>ex_scrmod_fallback  00:0292 at E292  11 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="434.3" width="18.3" height="15.3" fill="#1f6feb"><title>cd_subrd_read  00:135A at F35A  10 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="450.1" width="18.3" height="15.3" fill="#1f6feb"><title>aim_bx_at_vram_port  00:16F5 at F6F5  10 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="419.9" y="465.9" width="18.3" height="15.3" fill="#1f6feb"><title>unmap_math_bank  00:1DB5 at FDB5  10 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="364.6" width="16.6" height="15.2" fill="#1f6feb"><title>put_font_byte  00:1300 at F300  9 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="455.8" y="364.6" width="16.6" height="15.2" fill="#1f6feb"><title>ad_read_byte  00:13FE at F3FE  9 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.8" y="364.6" width="14.7" height="15.2" fill="#1f6feb"><title>cd_ack_pulse  00:0A27 at EA27  8 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="488.0" y="364.6" width="12.8" height="15.2" fill="#d0d7de"><title>(not filed)  00:0133 at E133  7 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="501.3" y="364.6" width="12.8" height="15.2" fill="#1f6feb"><title>ex_getver  00:102D at F02D  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="514.5" y="364.6" width="12.8" height="15.2" fill="#1f6feb"><title>ad_set_address  00:1729 at F729  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.8" y="364.6" width="12.8" height="15.2" fill="#1f6feb"><title>ma_mul8s  00:1DBF at FDBF  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="541.1" y="364.6" width="12.8" height="15.2" fill="#1f6feb"><title>ma_mul8u  00:1DC6 at FDC6  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="380.3" width="13.9" height="14.0" fill="#1f6feb"><title>ma_mul16s  00:1DCD at FDCD  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="394.8" width="13.9" height="14.0" fill="#1f6feb"><title>ma_mul16u  00:1DD4 at FDD4  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="409.3" width="13.9" height="14.0" fill="#1f6feb"><title>ma_div8u  00:1DDB at FDDB  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="423.8" width="13.9" height="14.0" fill="#1f6feb"><title>ma_div16s  00:1DE2 at FDE2  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="438.3" width="13.9" height="14.0" fill="#1f6feb"><title>ma_div16u  00:1DE9 at FDE9  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="452.8" width="13.9" height="14.0" fill="#1f6feb"><title>ma_sqrt  00:1DF0 at FDF0  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="438.7" y="467.3" width="13.9" height="14.0" fill="#1f6feb"><title>ma_cos  00:1DF7 at FDF7  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="380.3" width="16.0" height="12.1" fill="#1f6feb"><title>ma_sin  00:1DFE at FDFE  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="469.6" y="380.3" width="16.0" height="12.1" fill="#1f6feb"><title>ma_atni  00:1E05 at FE05  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="486.1" y="380.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_ack_off  00:0A2F at EA2F  6 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.2" y="380.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_ack_on  00:0A35 at EA35  6 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="514.3" y="380.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_subrd  00:1354 at F354  6 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="528.4" y="380.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_fade  00:1379 at F379  6 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="542.6" y="380.3" width="11.3" height="12.1" fill="#1f6feb"><title>ex_dspon  00:03EE at E3EE  5 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="393.0" width="10.2" height="13.4" fill="#1f6feb"><title>ex_dspoff  00:03F3 at E3F3  5 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="406.8" width="10.2" height="13.4" fill="#1f6feb"><title>cd_send_command  00:0900 at E900  5 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="420.7" width="10.2" height="10.6" fill="#1f6feb"><title>card_nmi  00:06A9 at E6A9  4 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="431.8" width="10.2" height="10.6" fill="#1f6feb"><title>ex_rcron  00:03C7 at E3C7  4 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="442.9" width="10.2" height="10.6" fill="#1f6feb"><title>ex_rcroff  00:03CB at E3CB  4 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="454.0" width="10.2" height="10.6" fill="#1f6feb"><title>ex_irqon  00:03CF at E3CF  4 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="465.1" width="10.2" height="7.8" fill="#d0d7de"><title>(not filed)  00:0000 at E000  3 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="453.1" y="473.4" width="10.2" height="7.8" fill="#1f6feb"><title>ex_spron  00:03E8 at E3E8  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>ex_sproff  00:03EB at E3EB  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_return_only  00:0066 at E066  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_scrsiz  00:0069 at E069  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_dotmod  00:006C at E06C  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_scrmod  00:006F at E06F  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_imode  00:0072 at E072  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_vmode  00:0075 at E075  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_seek  00:000C at E00C  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="463.8" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_hmode  00:0078 at E078  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_vsync  00:007B at E07B  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_rcron  00:007E at E07E  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_rcroff  00:0081 at E081  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_irqon  00:0084 at E084  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_irqoff  00:0087 at E087  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_bgon  00:008A at E08A  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_bgoff  00:008D at E08D  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_spron  00:0090 at E090  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="393.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_sproff  00:0093 at E093  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="402.8" width="8.6" height="9.4" fill="#d0d7de"><title>(not filed)  00:000F at E00F  3 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_dspon  00:0096 at E096  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_dspoff  00:0099 at E099  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_dmamod  00:009C at E09C  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_sprdma  00:009F at E09F  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_satclr  00:00A2 at E0A2  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_sprput  00:00A5 at E0A5  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="472.9" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_setrcr  00:00A8 at E0A8  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_nmi  00:06AD at E6AD  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_setred  00:00AB at E0AB  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_timer  00:06B0 at E6B0  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_setwrt  00:00AE at E0AE  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_setdma  00:00B1 at E0B1  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_play  00:0012 at E012  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_binbcd  00:00B4 at E0B4  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="402.8" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_bcdbin  00:00B7 at E0B7  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_irq2  00:0733 at E733  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_rnd  00:00BA at E0BA  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_mul8u  00:00BD at E0BD  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_mul8s  00:00C0 at E0C0  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_mul16u  00:00C3 at E0C3  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_div16s  00:00C6 at E0C6  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="481.9" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_div16u  00:00C9 at E0C9  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_sqrt  00:00CC at E0CC  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_sin  00:00CF at E0CF  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_search  00:0015 at E015  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_cos  00:00D2 at E0D2  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_atni  00:00D5 at E0D5  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_hsync  00:0867 at E867  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="412.7" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_vsync  00:086A at E86A  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>jump_user_irq1  00:086D at E86D  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_psg_bios  00:00D8 at E0D8  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="442.3" width="8.6" height="9.4" fill="#d0d7de"><title>(not filed)  00:00DB at E0DB  3 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_memopen  00:00DE at E0DE  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_run_bank2_tasks  00:00E1 at E0E1  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="491.0" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_colorcmd  00:00E4 at E0E4  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_trans_begin  00:00E7 at E0E7  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_trans_step  00:00EA at E0EA  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_mul16s  00:00ED at E0ED  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_pause  00:0018 at E018  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ma_div8u  00:00F0 at E0F0  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="422.6" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_stat  00:001B at E01B  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_reset  00:0003 at E003  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_subq  00:001E at E01E  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_dinfo  00:0021 at E021  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_contnts  00:0024 at E024  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="500.0" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_subrd  00:0027 at E027  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_pcmrd  00:002A at E02A  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_fade  00:002D at E02D  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_reset  00:0030 at E030  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_trans  00:0033 at E033  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="432.4" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_read  00:0036 at E036  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_write  00:0039 at E039  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_base  00:0006 at E006  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_play  00:003C at E03C  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="509.1" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_cplay  00:003F at E03F  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_stop  00:0042 at E042  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ad_stat  00:0045 at E045  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_format  00:0048 at E048  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="442.3" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_free  00:004B at E04B  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="452.2" width="8.6" height="9.4" fill="#d0d7de"><title>(not filed)  00:1E6D at FE6D  3 B  to do  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_read  00:004E at E04E  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="518.1" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_write  00:0051 at E051  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_delete  00:0054 at E054  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_bm_files  00:0057 at E057  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="452.2" width="8.6" height="9.4" fill="#1f6feb"><title>vec_cd_read  00:0009 at E009  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_getver  00:005A at E05A  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="527.2" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_setvec  00:005D at E05D  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_getfnt  00:0060 at E060  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="462.0" width="8.6" height="9.4" fill="#1f6feb"><title>vec_ex_joysns  00:0063 at E063  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="536.2" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>ex_bgon  00:03E2 at E3E2  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="545.3" y="471.9" width="8.6" height="9.4" fill="#1f6feb"><title>ex_bgoff  00:03E5 at E3E5  3 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="0.0" y="483.2" width="555.8" height="328.8" fill="#f6f8fa" stroke="#ffffff"/>
-<text x="3.0" y="494.2" font-size="10" fill="#24292f">Bank 04 ($4000)</text>
-<rect x="1.5" y="498.7" width="91.0" height="100.3" fill="#d0d7de"><title>(not filed)  04:05B6 at 45B6  314 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="1.5" y="599.6" width="91.0" height="80.4" fill="#d0d7de"><title>(not filed)  04:03DA at 43DA  252 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="1.5" y="680.5" width="91.0" height="67.9" fill="#1f6feb"><title>player_screen_init  04:1399 at 5399  213 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="1.5" y="748.9" width="91.0" height="61.1" fill="#d0d7de"><title>(not filed)  04:0A09 at 4A09  192 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="93.0" y="498.7" width="65.4" height="82.5" fill="#d0d7de"><title>(not filed)  04:04D6 at 44D6  186 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="93.0" y="581.7" width="65.4" height="82.0" fill="#d0d7de"><title>(not filed)  04:07C2 at 47C2  185 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="93.0" y="664.2" width="65.4" height="80.7" fill="#d0d7de"><title>(not filed)  04:0106 at 4106  182 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="93.0" y="745.4" width="65.4" height="64.6" fill="#d0d7de"><title>(not filed)  04:0000 at 4000  146 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="158.8" y="498.7" width="52.6" height="68.6" fill="#1f6feb"><title>player_show_no_time  04:0CE9 at 4CE9  125 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="158.8" y="567.8" width="52.6" height="64.2" fill="#1f6feb"><title>player_meter_row  04:1615 at 5615  117 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="158.8" y="632.5" width="52.6" height="62.0" fill="#1f6feb"><title>player_draw_numbers  04:1151 at 5151  113 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="158.8" y="695.0" width="52.6" height="58.1" fill="#d0d7de"><title>(not filed)  04:035D at 435D  106 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="158.8" y="753.6" width="52.6" height="56.4" fill="#d0d7de"><title>(not filed)  04:0710 at 4710  103 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="498.7" width="51.8" height="54.6" fill="#1f6feb"><title>player_level_meter  04:10EF at 50EF  98 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="553.8" width="51.8" height="54.0" fill="#1f6feb"><title>player_pad_act  04:101E at 501E  97 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="608.3" width="51.8" height="51.7" fill="#d0d7de"><title>(not filed)  04:08E0 at 48E0  93 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="660.5" width="51.8" height="51.7" fill="#1f6feb"><title>player_draw_number  04:11CA at 51CA  93 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="712.8" width="51.8" height="50.1" fill="#d0d7de"><title>(not filed)  04:0AC9 at 4AC9  90 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="212.0" y="763.3" width="51.8" height="46.7" fill="#d0d7de"><title>(not filed)  04:0301 at 4301  84 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="498.7" width="51.4" height="46.5" fill="#d0d7de"><title>(not filed)  04:087B at 487B  83 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="316.2" y="498.7" width="50.8" height="46.5" fill="#1f6feb"><title>player_meter_edge_rows  04:16D4 at 56D4  82 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="367.4" y="498.7" width="50.1" height="46.5" fill="#d0d7de"><title>(not filed)  04:0C26 at 4C26  81 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="418.1" y="498.7" width="45.8" height="46.5" fill="#1f6feb"><title>player_msf_add_to_sum  04:0E5E at 4E5E  74 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="464.3" y="498.7" width="44.5" height="46.5" fill="#1f6feb"><title>player_toc_entry  04:0249 at 4249  72 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="509.3" y="498.7" width="44.5" height="46.5" fill="#1f6feb"><title>player_program_elapsed_time  04:0E16 at 4E16  72 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="545.7" width="43.8" height="46.0" fill="#1f6feb"><title>player_widget_paint  04:12F3 at 52F3  70 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="592.2" width="43.8" height="44.6" fill="#1f6feb"><title>player_widget_load  04:10AB at 50AB  68 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="637.3" width="43.8" height="43.3" fill="#1f6feb"><title>player_drive_result  04:02BF at 42BF  66 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="681.1" width="43.8" height="43.3" fill="#1f6feb"><title>player_copy_to_vram  04:1554 at 5554  66 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="724.9" width="43.8" height="42.6" fill="#1f6feb"><title>player_read_toc  04:0ECA at 4ECA  65 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="264.3" y="768.0" width="43.8" height="42.0" fill="#d0d7de"><title>(not filed)  04:0BE6 at 4BE6  64 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="545.7" width="43.1" height="40.6" fill="#d0d7de"><title>(not filed)  04:0BA9 at 4BA9  61 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="352.1" y="545.7" width="43.1" height="40.6" fill="#d0d7de"><title>(not filed)  loose code  61 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="395.7" y="545.7" width="40.9" height="40.6" fill="#1f6feb"><title>player_set_palette  04:14DD at 54DD  58 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="437.2" y="545.7" width="39.5" height="40.6" fill="#1f6feb"><title>player_msf_subtract  04:0D93 at 4D93  56 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="477.2" y="545.7" width="38.1" height="40.6" fill="#1f6feb"><title>player_start_play  04:01E4 at 41E4  54 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="515.8" y="545.7" width="38.1" height="40.6" fill="#d0d7de"><title>(not filed)  04:0777 at 4777  54 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="586.8" width="38.8" height="38.4" fill="#1f6feb"><title>player_meter_cell  04:1737 at 5737  52 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="625.7" width="38.8" height="37.7" fill="#d0d7de"><title>(not filed)  04:0B23 at 4B23  51 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="663.9" width="38.8" height="37.7" fill="#d0d7de"><title>(not filed)  04:0B76 at 4B76  51 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="702.0" width="38.8" height="36.2" fill="#1f6feb"><title>player_meter_edge_tile  04:16A3 at 56A3  49 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="738.7" width="38.8" height="35.4" fill="#1f6feb"><title>player_row_write  04:1339 at 5339  48 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="308.5" y="774.6" width="38.8" height="35.4" fill="#1f6feb"><title>player_row_read  04:1369 at 5369  48 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="586.8" width="35.3" height="38.0" fill="#1f6feb"><title>player_pad_repeat  04:1596 at 5596  47 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="383.6" y="586.8" width="34.6" height="38.0" fill="#1f6feb"><title>player_mark_disc_tracks  04:0F65 at 4F65  46 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="418.7" y="586.8" width="33.8" height="38.0" fill="#1f6feb"><title>player_tick  04:0FDB at 4FDB  45 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="453.0" y="586.8" width="33.8" height="38.0" fill="#d0d7de"><title>(not filed)  04:15E8 at 55E8  45 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="487.3" y="586.8" width="33.0" height="38.0" fill="#1f6feb"><title>player_follow_track  04:0CAC at 4CAC  44 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="520.8" y="586.8" width="33.0" height="38.0" fill="#1f6feb"><title>player_cursor_move  04:107F at 507F  44 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="625.4" width="36.0" height="33.3" fill="#1f6feb"><title>player_track_length  04:0DEC at 4DEC  42 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="659.2" width="36.0" height="30.9" fill="#d0d7de"><title>(not filed)  04:0981 at 4981  39 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="690.6" width="36.0" height="30.9" fill="#1f6feb"><title>player_fill_background  04:1517 at 5517  39 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="722.0" width="36.0" height="30.1" fill="#1f6feb"><title>player_seek_track  04:0299 at 4299  38 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="752.5" width="36.0" height="28.5" fill="#1f6feb"><title>player_numbers_show  04:125B at 525B  36 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="347.8" y="781.5" width="36.0" height="28.5" fill="#1f6feb"><title>player_numbers_hide  04:1297 at 5297  36 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="625.4" width="34.7" height="28.7" fill="#d0d7de"><title>(not filed)  04:00BC at 40BC  35 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="419.5" y="625.4" width="34.7" height="28.7" fill="#1f6feb"><title>player_track_start_times  04:0226 at 4226  35 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="454.7" y="625.4" width="34.7" height="28.7" fill="#d0d7de"><title>(not filed)  04:15C5 at 55C5  35 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="489.9" y="625.4" width="31.7" height="28.7" fill="#d0d7de"><title>(not filed)  04:06F0 at 46F0  32 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="522.1" y="625.4" width="31.7" height="28.7" fill="#1f6feb"><title>player_mark_program  04:0F45 at 4F45  32 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="654.5" width="30.6" height="27.9" fill="#1f6feb"><title>player_clear_state  04:146E at 546E  30 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="682.9" width="30.6" height="26.9" fill="#1f6feb"><title>player_panel_sprites  04:148C at 548C  29 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="710.3" width="30.6" height="25.0" fill="#d0d7de"><title>(not filed)  04:093D at 493D  27 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="735.8" width="30.6" height="25.0" fill="#1f6feb"><title>player_track_sprite  04:0F93 at 4F93  27 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="761.4" width="30.6" height="24.1" fill="#1f6feb"><title>player_msf_length  04:0D66 at 4D66  26 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="384.3" y="785.9" width="30.6" height="24.1" fill="#1f6feb"><title>player_timer_irq  04:0FC1 at 4FC1  26 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="654.5" width="28.2" height="25.1" fill="#d0d7de"><title>(not filed)  04:00A3 at 40A3  25 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="444.1" y="654.5" width="28.2" height="25.1" fill="#1f6feb"><title>player_program_next  04:0590 at 4590  25 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="472.8" y="654.5" width="28.2" height="25.1" fill="#1f6feb"><title>player_show_track_marks  04:0F0B at 4F0B  25 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="501.5" y="654.5" width="27.1" height="25.1" fill="#1f6feb"><title>player_program_sum_times  04:0DD4 at 4DD4  24 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="529.1" y="654.5" width="24.8" height="25.1" fill="#1f6feb"><title>player_vsync  04:1008 at 5008  22 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="680.1" width="22.9" height="27.1" fill="#1f6feb"><title>player_meter_address  04:176B at 576B  22 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="707.7" width="22.9" height="25.8" fill="#d0d7de"><title>(not filed)  04:07AD at 47AD  21 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="734.0" width="22.9" height="25.8" fill="#1f6feb"><title>player_show_program_place  04:0B56 at 4B56  21 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="760.4" width="22.9" height="25.8" fill="#1f6feb"><title>player_meter_step  04:168A at 568A  21 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="415.4" y="786.7" width="22.9" height="23.3" fill="#1f6feb"><title>player_clear_modes  04:03C7 at 43C7  19 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="680.1" width="23.9" height="22.4" fill="#1f6feb"><title>player_update_time  04:0C99 at 4C99  19 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="463.2" y="680.1" width="23.9" height="22.4" fill="#1f6feb"><title>player_blink_program_flag  04:1248 at 5248  19 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="487.6" y="680.1" width="22.6" height="22.4" fill="#1f6feb"><title>player_seek_span_from  04:08CE at 48CE  18 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="510.7" y="680.1" width="21.3" height="22.4" fill="#d0d7de"><title>(not filed)  04:0092 at 4092  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="532.5" y="680.1" width="21.3" height="22.4" fill="#d0d7de"><title>(not filed)  04:09F8 at 49F8  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="703.0" width="22.2" height="21.5" fill="#1f6feb"><title>player_show_time  04:0CD8 at 4CD8  17 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="725.0" width="22.2" height="21.5" fill="#1f6feb"><title>player_program_clear_list  04:0EB9 at 4EB9  17 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="747.0" width="22.2" height="21.5" fill="#1f6feb"><title>player_clear_program_display  04:0F24 at 4F24  17 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="769.1" width="22.2" height="20.2" fill="#1f6feb"><title>player_check_track  04:01C6 at 41C6  16 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="438.8" y="789.8" width="22.2" height="20.2" fill="#1f6feb"><title>player_mark_current_track  04:0F35 at 4F35  16 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="461.5" y="703.0" width="23.1" height="18.2" fill="#1f6feb"><title>player_read_subq  04:0C8A at 4C8A  15 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="485.1" y="703.0" width="23.1" height="18.2" fill="#1f6feb"><title>player_blink_step  04:122D at 522D  15 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="508.7" y="703.0" width="23.1" height="18.2" fill="#1f6feb"><title>player_wait_press  04:153E at 553E  15 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="532.3" y="703.0" width="21.5" height="18.2" fill="#1f6feb"><title>player_check_repeat_span  04:01D6 at 41D6  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="461.5" y="721.6" width="18.0" height="21.7" fill="#1f6feb"><title>player_position_to_track_start  04:0C77 at 4C77  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="461.5" y="743.9" width="18.0" height="21.7" fill="#1f6feb"><title>player_widget_paint_index  04:12BB at 52BB  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="461.5" y="766.1" width="18.0" height="21.7" fill="#1f6feb"><title>player_widget_light  04:12C9 at 52C9  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="461.5" y="788.3" width="18.0" height="21.7" fill="#1f6feb"><title>player_widget_plain  04:12D7 at 52D7  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="480.0" y="721.6" width="18.8" height="20.8" fill="#1f6feb"><title>player_widget_mark  04:12E5 at 52E5  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="499.3" y="721.6" width="18.8" height="20.8" fill="#1f6feb"><title>player_cursor_first  04:14B1 at 54B1  14 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="518.5" y="721.6" width="17.4" height="20.8" fill="#1f6feb"><title>player_program_previous  04:05A9 at 45A9  13 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="536.4" y="721.6" width="17.4" height="20.8" fill="#1f6feb"><title>player_hide_time_mode  04:09B3 at 49B3  13 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="480.0" y="743.0" width="20.8" height="17.4" fill="#1f6feb"><title>player_next_palette  04:14D0 at 54D0  13 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="480.0" y="760.9" width="20.8" height="16.0" fill="#1f6feb"><title>player_resume_play  04:021A at 421A  12 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="480.0" y="777.4" width="20.8" height="16.0" fill="#1f6feb"><title>player_msf_program_remaining  04:0D80 at 4D80  12 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="480.0" y="794.0" width="20.8" height="16.0" fill="#1f6feb"><title>player_end_program_flag  04:123C at 523C  12 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="501.3" y="743.0" width="17.7" height="17.2" fill="#1f6feb"><title>player_show_time_mode  04:09A8 at 49A8  11 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="519.5" y="743.0" width="17.7" height="17.2" fill="#1f6feb"><title>player_show_index_label  04:0B6B at 4B6B  11 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="537.8" y="743.0" width="16.1" height="17.2" fill="#1f6feb"><title>player_take_digit_track  04:01BC at 41BC  10 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="501.3" y="760.7" width="14.8" height="16.7" fill="#1f6feb"><title>player_program_total_time  04:0DCB at 4DCB  9 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="501.3" y="777.9" width="14.8" height="16.7" fill="#1f6feb"><title>player_cursor_put  04:14BF at 54BF  9 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="501.3" y="795.2" width="14.8" height="14.8" fill="#1f6feb"><title>player_clear_playing  04:0291 at 4291  8 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="516.6" y="760.7" width="18.4" height="12.0" fill="#1f6feb"><title>player_set_paused  04:0355 at 4355  8 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="535.5" y="760.7" width="18.4" height="12.0" fill="#1f6feb"><title>player_track_sprite_off  04:0FAE at 4FAE  8 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="516.6" y="773.1" width="15.2" height="12.6" fill="#1f6feb"><title>player_msf_remaining_of_disc  04:0D8C at 4D8C  7 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="516.6" y="786.2" width="15.2" height="12.6" fill="#1f6feb"><title>player_wait_frames  04:154D at 554D  7 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="516.6" y="799.3" width="15.2" height="10.7" fill="#1f6feb"><title>player_bcd_increment  04:0EA8 at 4EA8  6 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="532.3" y="773.1" width="10.5" height="15.5" fill="#1f6feb"><title>player_bcd_decrement  04:0EAE at 4EAE  6 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="543.3" y="773.1" width="10.5" height="15.5" fill="#1f6feb"><title>player_blink_stop  04:1227 at 5227  6 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="532.3" y="789.2" width="13.3" height="10.2" fill="#1f6feb"><title>player_busy_or_paused  04:0C85 at 4C85  5 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="532.3" y="799.8" width="13.3" height="10.2" fill="#1f6feb"><title>player_program_reload  04:0EB4 at 4EB4  5 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="546.1" y="789.2" width="7.8" height="10.2" fill="#d0d7de"><title>(not filed)  04:00DF at 40DF  3 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="546.1" y="799.8" width="7.8" height="10.2" fill="#1f6feb"><title>player_clear_seconds  04:0FBE at 4FBE  3 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="555.8" y="52.0" width="328.5" height="532.5" fill="#f6f8fa" stroke="#ffffff"/>
-<text x="558.8" y="63.0" font-size="10" fill="#24292f">Bank 02 ($C000)</text>
-<rect x="557.3" y="67.5" width="82.7" height="88.9" fill="#1f6feb"><title>psg_main_slide_channel  02:085A at C85A  249 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="640.6" y="67.5" width="82.7" height="88.9" fill="#1f6feb"><title>psg_sub_slide_channel  02:1257 at D257  249 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="723.8" y="67.5" width="79.0" height="88.9" fill="#1f6feb"><title>psg_main_volume_envelope  02:0A25 at CA25  238 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="803.3" y="67.5" width="79.0" height="88.9" fill="#1f6feb"><title>psg_sub_volume_envelope  02:1422 at D422  238 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="156.9" width="80.9" height="76.6" fill="#1f6feb"><title>psg_main_percussion  02:0953 at C953  210 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="638.7" y="156.9" width="80.9" height="76.6" fill="#1f6feb"><title>psg_main_pitch_effects  02:0B13 at CB13  210 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="720.1" y="156.9" width="80.9" height="76.6" fill="#1f6feb"><title>psg_sub_percussion  02:1350 at D350  210 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="801.5" y="156.9" width="80.9" height="76.6" fill="#1f6feb"><title>psg_sub_pitch_effects  02:1510 at D510  210 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="234.0" width="82.6" height="66.0" fill="#1f6feb"><title>psg_sub_write_channels  02:164D at D64D  185 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="640.4" y="234.0" width="81.7" height="66.0" fill="#1f6feb"><title>psg_main_start_song  02:0330 at C330  183 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="722.6" y="234.0" width="80.3" height="66.0" fill="#1f6feb"><title>psg_main_write_channels  02:0C50 at CC50  180 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="803.4" y="234.0" width="79.0" height="66.0" fill="#1f6feb"><title>psg_sub_start_song  02:0D45 at CD45  177 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="300.5" width="66.8" height="60.4" fill="#1f6feb"><title>psg_main_note  02:046E at C46E  137 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="361.4" width="66.8" height="60.4" fill="#1f6feb"><title>psg_sub_note  02:0E7D at CE7D  137 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="422.2" width="66.8" height="58.1" fill="#1f6feb"><title>psg_init  02:0043 at C043  132 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="480.9" width="66.8" height="50.6" fill="#1f6feb"><title>psg_main_cmd_envelope  02:065B at C65B  115 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="557.3" y="532.0" width="66.8" height="50.6" fill="#1f6feb"><title>psg_sub_cmd_envelope  02:1058 at D058  115 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="300.5" width="55.2" height="47.7" fill="#1f6feb"><title>psg_main_note_tone  02:04FF at C4FF  90 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="680.3" y="300.5" width="55.2" height="47.7" fill="#1f6feb"><title>psg_sub_note_tone  02:0F0E at CF0E  90 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="736.1" y="300.5" width="53.4" height="47.7" fill="#1f6feb"><title>psg_sstop  02:01CA at C1CA  87 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="789.9" y="300.5" width="49.7" height="47.7" fill="#1f6feb"><title>psg_cont  02:027C at C27C  81 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="840.1" y="300.5" width="42.2" height="47.7" fill="#1f6feb"><title>psg_mstop  02:0185 at C185  69 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="348.8" width="38.6" height="49.1" fill="#1f6feb"><title>psg_main_step  02:02EF at C2EF  65 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="398.4" width="38.6" height="38.4" fill="#1f6feb"><title>psg_sub_step  02:0D12 at CD12  51 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="437.3" width="38.6" height="37.7" fill="#1f6feb"><title>psg_mvoff  02:024A at C24A  50 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="475.4" width="38.6" height="35.4" fill="#1f6feb"><title>psg_main_cmd_repeat  02:05F8 at C5F8  47 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="511.3" width="38.6" height="35.4" fill="#1f6feb"><title>psg_main_scale_amount  02:0BE5 at CBE5  47 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="624.6" y="547.2" width="38.6" height="35.4" fill="#1f6feb"><title>psg_sub_cmd_repeat  02:0FF5 at CFF5  47 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="348.8" width="38.1" height="35.9" fill="#1f6feb"><title>psg_sub_scale_amount  02:15E2 at D5E2  47 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="702.3" y="348.8" width="36.4" height="35.9" fill="#1f6feb"><title>psg_main_cmd_call  02:0754 at C754  45 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="739.2" y="348.8" width="36.4" height="35.9" fill="#1f6feb"><title>psg_sub_cmd_call  02:1151 at D151  45 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="776.2" y="348.8" width="35.6" height="35.9" fill="#1f6feb"><title>psg_main_cmd_repeat_end  02:0627 at C627  44 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="812.3" y="348.8" width="35.6" height="35.9" fill="#1f6feb"><title>psg_sub_cmd_repeat_end  02:1024 at D024  44 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="848.4" y="348.8" width="34.0" height="35.9" fill="#1f6feb"><title>psg_main_fade_tick  02:0C26 at CC26  42 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="385.2" width="34.7" height="35.2" fill="#1f6feb"><title>psg_sub_fade_tick  02:1623 at D623  42 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="420.8" width="34.7" height="34.3" fill="#1f6feb"><title>psg_astop  02:0221 at C221  41 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="455.7" width="34.7" height="32.6" fill="#1f6feb"><title>psg_main_read_track  02:03E7 at C3E7  39 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="488.8" width="34.7" height="32.6" fill="#1f6feb"><title>psg_sub_read_track  02:0DF6 at CDF6  39 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="521.9" width="34.7" height="30.1" fill="#1f6feb"><title>psg_main_cmd_return  02:0781 at C781  36 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="663.7" y="552.5" width="34.7" height="30.1" fill="#1f6feb"><title>psg_sub_cmd_return  02:117E at D17E  36 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_fm  02:06CE at C6CE  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="729.6" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_pe  02:0701 at C701  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="760.2" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_kind  02:07F5 at C7F5  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="790.9" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_fm  02:10CB at D0CB  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="821.5" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_pe  02:10FE at D0FE  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="852.2" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_kind  02:11F2 at D1F2  33 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="417.3" width="27.4" height="29.4" fill="#1f6feb"><title>psg_fdout  02:02CD at C2CD  28 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="447.3" width="27.4" height="28.4" fill="#1f6feb"><title>psg_mstat  02:0151 at C151  27 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="476.1" width="27.4" height="27.3" fill="#1f6feb"><title>psg_tempo  02:0128 at C128  26 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="503.9" width="27.4" height="26.2" fill="#1f6feb"><title>psg_on  02:0000 at C000  25 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="530.7" width="27.4" height="26.2" fill="#1f6feb"><title>psg_sstat  02:016C at C16C  25 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="698.9" y="557.4" width="27.4" height="25.2" fill="#1f6feb"><title>psg_main_cmd_fade  02:0816 at C816  24 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="417.3" width="27.9" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_fade  02:1213 at D213  24 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="755.2" y="417.3" width="26.7" height="24.8" fill="#1f6feb"><title>psg_main_cmd_volume_add  02:05C7 at C5C7  23 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="782.4" y="417.3" width="26.7" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_volume_add  02:0FC4 at CFC4  23 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="809.6" y="417.3" width="25.5" height="24.8" fill="#1f6feb"><title>psg_main_cmd_transpose_all  02:07BE at C7BE  22 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="835.6" y="417.3" width="25.5" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_transpose_all  02:11BB at D1BB  22 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="861.6" y="417.3" width="20.8" height="24.8" fill="#1f6feb"><title>psg_main_cmd_tempo  02:0585 at C585  18 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="442.6" width="22.1" height="23.3" fill="#1f6feb"><title>psg_main_cmd_jump  02:0742 at C742  18 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="466.5" width="22.1" height="23.3" fill="#1f6feb"><title>psg_main_add_pitch  02:0C14 at CC14  18 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="490.3" width="22.1" height="23.3" fill="#1f6feb"><title>psg_sub_cmd_jump  02:113F at D13F  18 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="514.2" width="22.1" height="23.3" fill="#1f6feb"><title>psg_sub_add_pitch  02:1611 at D611  18 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="538.0" width="22.1" height="22.0" fill="#1f6feb"><title>psg_off  02:0019 at C019  17 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="726.9" y="560.5" width="22.1" height="22.0" fill="#1f6feb"><title>psg_main_cmd_volume  02:0597 at C597  17 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_main_stack_top  02:083D at C83D  17 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="772.3" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_sub_cmd_volume  02:0F94 at CF94  17 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="795.2" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_sub_stack_top  02:123A at D23A  17 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="818.1" y="442.6" width="21.1" height="21.7" fill="#1f6feb"><title>psg_main_cmd_quantize  02:05B7 at C5B7  16 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="839.7" y="442.6" width="21.1" height="21.7" fill="#1f6feb"><title>psg_main_cmd_transpose_add  02:07AE at C7AE  16 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="861.3" y="442.6" width="21.1" height="21.7" fill="#1f6feb"><title>psg_sub_cmd_quantize  02:0FB4 at CFB4  16 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="464.8" width="21.7" height="21.0" fill="#1f6feb"><title>psg_sub_cmd_transpose_add  02:11AB at D1AB  16 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="486.3" width="21.7" height="19.7" fill="#1f6feb"><title>psg_play  02:0142 at C142  15 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="506.4" width="21.7" height="19.7" fill="#1f6feb"><title>psg_main_cmd_balance  02:05A8 at C5A8  15 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="526.6" width="21.7" height="19.7" fill="#1f6feb"><title>psg_sub_cmd_balance  02:0FA5 at CFA5  15 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="546.8" width="21.7" height="18.3" fill="#1f6feb"><title>psg_main_wave_offset  02:0D04 at CD04  14 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="749.4" y="565.6" width="21.7" height="17.0" fill="#1f6feb"><title>psg_main_cmd_loop  02:05DE at C5DE  13 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="464.8" width="19.6" height="18.8" fill="#1f6feb"><title>psg_main_cmd_loop_mark  02:05EB at C5EB  13 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="791.7" y="464.8" width="19.6" height="18.8" fill="#1f6feb"><title>psg_sub_cmd_loop  02:0FDB at CFDB  13 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="811.8" y="464.8" width="19.6" height="18.8" fill="#1f6feb"><title>psg_sub_cmd_loop_mark  02:0FE8 at CFE8  13 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="831.9" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_bank  02:00DB at C0DB  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="848.9" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_track  02:00E6 at C0E6  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="865.8" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_wave  02:00F1 at C0F1  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="484.1" width="16.1" height="19.3" fill="#1f6feb"><title>psg_env  02:00FC at C0FC  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="503.9" width="16.1" height="19.3" fill="#1f6feb"><title>psg_fm  02:0107 at C107  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="523.7" width="16.1" height="19.3" fill="#1f6feb"><title>psg_pe  02:0112 at C112  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="543.5" width="16.1" height="19.3" fill="#1f6feb"><title>psg_pc  02:011D at C11D  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="771.7" y="563.3" width="16.1" height="19.3" fill="#1f6feb"><title>psg_main_cmd_volume_slide  02:07D4 at C7D4  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_main_cmd_right_slide  02:07DF at C7DF  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="807.2" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_main_cmd_left_slide  02:07EA at C7EA  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="826.1" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_volume_slide  02:11D1 at D1D1  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="845.0" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_right_slide  02:11DC at D1DC  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="863.9" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_left_slide  02:11E7 at D1E7  11 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="501.5" width="17.5" height="16.1" fill="#1f6feb"><title>psg_main_cmd_length_unit  02:0559 at C559  10 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="518.2" width="17.5" height="16.1" fill="#1f6feb"><title>psg_main_cmd_effect_octave  02:06F7 at C6F7  10 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="534.8" width="17.5" height="16.1" fill="#1f6feb"><title>psg_sub_cmd_length_unit  02:0F68 at CF68  10 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="551.4" width="17.5" height="16.1" fill="#1f6feb"><title>psg_sub_cmd_effect_octave  02:10F4 at D0F4  10 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="788.3" y="568.1" width="17.5" height="14.5" fill="#1f6feb"><title>psg_main_cmd_octave_up  02:056B at C56B  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="806.2" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_cmd_octave_down  02:0574 at C574  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="821.6" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_cmd_transpose  02:07A5 at C7A5  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="836.9" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_skip_byte  02:0834 at C834  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="852.2" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_sub_cmd_octave_up  02:0F7A at CF7A  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="867.5" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_sub_cmd_octave_down  02:0F83 at CF83  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="806.2" y="519.1" width="15.4" height="16.4" fill="#1f6feb"><title>psg_sub_cmd_transpose  02:11A2 at D1A2  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="806.2" y="536.0" width="15.4" height="16.4" fill="#1f6feb"><title>psg_sub_skip_byte  02:1231 at D231  9 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="806.2" y="552.9" width="15.4" height="14.5" fill="#1f6feb"><title>psg_main_cmd_octave  02:0563 at C563  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="806.2" y="568.0" width="15.4" height="14.5" fill="#1f6feb"><title>psg_main_cmd_tie  02:057D at C57D  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="822.1" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_wave  02:0653 at C653  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="837.3" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_fm_delay  02:06EF at C6EF  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="852.5" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_pe_delay  02:0722 at C722  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="867.6" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_detune  02:072A at C72A  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="822.1" y="534.8" width="14.4" height="15.6" fill="#1f6feb"><title>psg_main_cmd_sweep_step  02:0732 at C732  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="822.1" y="550.9" width="14.4" height="15.6" fill="#1f6feb"><title>psg_main_cmd_sweep_time  02:073A at C73A  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="822.1" y="567.0" width="14.4" height="15.6" fill="#1f6feb"><title>psg_sub_cmd_octave  02:0F72 at CF72  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="837.0" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_tie  02:0F8C at CF8C  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="852.3" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_wave  02:1050 at D050  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="867.5" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_fm_delay  02:10EC at D0EC  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="837.0" y="550.5" width="14.2" height="15.8" fill="#1f6feb"><title>psg_sub_cmd_pe_delay  02:111F at D11F  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="837.0" y="566.7" width="14.2" height="15.8" fill="#1f6feb"><title>psg_sub_cmd_detune  02:1127 at D127  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="851.7" y="550.5" width="15.1" height="14.8" fill="#1f6feb"><title>psg_sub_cmd_sweep_step  02:112F at D12F  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="867.2" y="550.5" width="15.1" height="14.8" fill="#1f6feb"><title>psg_sub_cmd_sweep_time  02:1137 at D137  8 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="851.7" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_dcnt  02:02E9 at C2E9  6 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="862.0" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_main_cmd_end  02:082E at C82E  6 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="872.4" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_sub_cmd_end  02:122B at D22B  6 B  M2  [Bank 02 ($C000)]</title></rect>
-<rect x="884.3" y="52.0" width="315.7" height="532.5" fill="#f6f8fa" stroke="#ffffff"/>
-<text x="887.3" y="63.0" font-size="10" fill="#24292f">Bank 03 ($C000)</text>
-<rect x="885.8" y="67.5" width="156.3" height="102.5" fill="#d0d7de"><title>(not filed)  03:0085 at C085  541 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1042.6" y="67.5" width="155.4" height="102.5" fill="#d0d7de"><title>(not filed)  03:07F4 at C7F4  538 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="170.5" width="87.8" height="87.5" fill="#d0d7de"><title>(not filed)  03:06F0 at C6F0  260 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="974.1" y="170.5" width="80.3" height="87.5" fill="#d0d7de"><title>(not filed)  03:02A2 at C2A2  238 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1054.9" y="170.5" width="73.2" height="87.5" fill="#d0d7de"><title>(not filed)  03:0B14 at CB14  217 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1128.6" y="170.5" width="69.4" height="87.5" fill="#1f6feb"><title>bm_move_list  03:1713 at D713  206 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="258.5" width="65.8" height="73.3" fill="#d0d7de"><title>(not filed)  03:0A0E at CA0E  164 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="952.2" y="258.5" width="64.6" height="73.3" fill="#d0d7de"><title>(not filed)  03:064F at C64F  161 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1017.3" y="258.5" width="63.8" height="73.3" fill="#d0d7de"><title>(not filed)  03:0C71 at CC71  159 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1081.6" y="258.5" width="58.6" height="73.3" fill="#d0d7de"><title>(not filed)  03:0448 at C448  146 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1.5" y="67.5" width="99.4" height="121.4" fill="#1f6feb"><title>cd_read  00:0C05 at EC05  410 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="1.5" y="189.4" width="99.4" height="86.6" fill="#1f6feb"><title>cd_interrupt  00:0742 at E742  293 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="1.5" y="276.6" width="99.4" height="71.5" fill="#1f6feb"><title>cd_play  00:0E10 at EE10  242 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="1.5" y="348.5" width="99.4" height="70.3" fill="#1f6feb"><title>ad_write  00:14D8 at F4D8  238 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="1.5" y="419.3" width="99.4" height="60.8" fill="#1f6feb"><title>ex_colorcmd  00:0509 at E509  206 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="101.4" y="67.5" width="66.8" height="86.5" fill="#1f6feb"><title>bm_write  00:1955 at F955  197 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="101.4" y="154.5" width="66.8" height="84.3" fill="#1f6feb"><title>cd_send_command_start  00:0905 at E905  192 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="101.4" y="239.4" width="66.8" height="83.9" fill="#1f6feb"><title>check_boot_disc  00:014C at E14C  191 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="101.4" y="323.8" width="66.8" height="83.9" fill="#1f6feb"><title>ex_getfnt  00:1124 at F124  191 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="101.4" y="408.1" width="66.8" height="72.0" fill="#1f6feb"><title>ex_scrmod  00:029D at E29D  164 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="67.5" width="72.5" height="62.6" fill="#1f6feb"><title>sjis_to_font_index  00:11E3 at F1E3  155 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="241.6" y="67.5" width="53.6" height="62.6" fill="#1f6feb"><title>card_irq1  00:0870 at E870  115 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="295.8" y="67.5" width="53.2" height="62.6" fill="#1f6feb"><title>bm_read  00:18E3 at F8E3  114 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="349.4" y="67.5" width="52.2" height="62.6" fill="#1f6feb"><title>bm_files  00:1A72 at FA72  112 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="402.1" y="67.5" width="50.8" height="62.6" fill="#1f6feb"><title>ad_read_to_banks  00:146B at F46B  109 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="453.5" y="67.5" width="50.8" height="62.6" fill="#1f6feb"><title>ad_cplay  00:161F at F61F  109 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="504.8" y="67.5" width="49.9" height="62.6" fill="#1f6feb"><title>ad_trans  00:1393 at F393  107 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="130.6" width="50.8" height="60.9" fill="#1f6feb"><title>ex_joysns  00:049A at E49A  106 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="192.0" width="50.8" height="58.6" fill="#1f6feb"><title>bm_find_file  00:1B96 at FB96  102 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="251.1" width="50.8" height="57.4" fill="#1f6feb"><title>run_bank2_tasks  00:06CF at E6CF  100 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="309.1" width="50.8" height="57.4" fill="#1f6feb"><title>ad_read  00:1407 at F407  100 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="367.0" width="50.8" height="57.4" fill="#1f6feb"><title>bm_new_file  00:1AE2 at FAE2  100 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="168.7" y="425.0" width="50.8" height="55.1" fill="#1f6feb"><title>cd_search  00:0F34 at EF34  96 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="130.6" width="50.9" height="53.2" fill="#1f6feb"><title>cd_base  00:0B8F at EB8F  93 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="271.4" y="130.6" width="50.4" height="53.2" fill="#1f6feb"><title>cd_retry_after_error  00:020B at E20B  92 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="322.3" y="130.6" width="48.2" height="53.2" fill="#1f6feb"><title>cd_read_to_vram_fast  00:0ABE at EABE  88 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.9" y="130.6" width="48.2" height="53.2" fill="#1f6feb"><title>bm_delete  00:1A1A at FA1A  88 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="419.6" y="130.6" width="46.0" height="53.2" fill="#1f6feb"><title>bm_close  00:1C7F at FC7F  84 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="466.1" y="130.6" width="44.3" height="53.2" fill="#1f6feb"><title>bm_format  00:1858 at F858  81 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="510.9" y="130.6" width="43.8" height="53.2" fill="#1f6feb"><title>bm_place_span  00:1B46 at FB46  80 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="184.3" width="42.9" height="53.6" fill="#1f6feb"><title>ad_trans_finish  00:1809 at F809  79 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="238.4" width="42.9" height="50.8" fill="#1f6feb"><title>cd_read_status  00:09DC at E9DC  75 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="289.7" width="42.9" height="48.8" fill="#1f6feb"><title>cd_read_to_vram_slow  00:0B16 at EB16  72 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="339.0" width="42.9" height="46.7" fill="#1f6feb"><title>cd_read_to_memory  00:0A79 at EA79  69 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="386.2" width="42.9" height="46.7" fill="#1f6feb"><title>cd_seek  00:0DCB at EDCB  69 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="219.9" y="433.4" width="42.9" height="46.7" fill="#1f6feb"><title>cd_contnts  00:10A9 at F0A9  69 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="184.3" width="43.8" height="45.1" fill="#1f6feb"><title>bm_move  00:1CD3 at FCD3  68 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="307.7" y="184.3" width="42.5" height="45.1" fill="#1f6feb"><title>ex_sprput  00:063C at E63C  66 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="350.6" y="184.3" width="41.8" height="45.1" fill="#1f6feb"><title>set_screen_rows  00:0341 at E341  65 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="393.0" y="184.3" width="41.2" height="45.1" fill="#d0d7de"><title>(not filed)  00:00F3 at E0F3  64 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="434.7" y="184.3" width="39.9" height="45.1" fill="#1f6feb"><title>cd_read_data_in  00:0A3B at EA3B  62 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="475.0" y="184.3" width="39.9" height="45.1" fill="#1f6feb"><title>cd_request_sense  00:1053 at F053  62 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="515.4" y="184.3" width="39.2" height="45.1" fill="#1f6feb"><title>ex_setdma  00:045D at E45D  61 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="230.0" width="39.7" height="43.9" fill="#1f6feb"><title>cd_dinfo  00:0FF1 at EFF1  60 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="274.3" width="39.7" height="43.9" fill="#1f6feb"><title>ad_trans_begin  00:1730 at F730  60 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="318.7" width="39.7" height="42.4" fill="#1f6feb"><title>bm_move_direction  00:1D41 at FD41  58 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="361.6" width="39.7" height="39.4" fill="#1f6feb"><title>bm_sum_file  00:1BFC at FBFC  54 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="401.5" width="39.7" height="39.4" fill="#1f6feb"><title>bm_open  00:1C49 at FC49  54 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="263.4" y="441.4" width="39.7" height="38.7" fill="#1f6feb"><title>cplay_advance  00:168C at F68C  53 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="230.0" width="35.2" height="42.8" fill="#1f6feb"><title>expand_12dot_glyph  00:12CC at F2CC  52 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="273.3" width="35.2" height="42.8" fill="#1f6feb"><title>ad_trans_command  00:17BB at F7BB  52 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="316.6" width="35.2" height="41.1" fill="#1f6feb"><title>disc_end_minus_one_frame  00:0F02 at EF02  50 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="358.2" width="35.2" height="41.1" fill="#1f6feb"><title>cd_subq  00:0FBF at EFBF  50 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="399.8" width="35.2" height="40.3" fill="#1f6feb"><title>cd_drop_extra_data  00:0B5E at EB5E  49 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="303.6" y="440.6" width="35.2" height="39.5" fill="#1f6feb"><title>ex_memopen  00:1E92 at FE92  48 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="230.0" width="37.5" height="36.2" fill="#1f6feb"><title>ad_play  00:15C6 at F5C6  47 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="377.3" y="230.0" width="37.5" height="36.2" fill="#d0d7de"><title>(not filed)  loose code  47 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="415.3" y="230.0" width="35.1" height="36.2" fill="#1f6feb"><title>cd_bytes_to_sectors  00:0D9F at ED9F  44 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="450.8" y="230.0" width="34.3" height="36.2" fill="#1f6feb"><title>ex_rnd  00:067E at E67E  43 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="485.6" y="230.0" width="34.3" height="36.2" fill="#1f6feb"><title>cd_pause  00:0F94 at EF94  43 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="520.4" y="230.0" width="34.3" height="36.2" fill="#1f6feb"><title>bm_free  00:18B8 at F8B8  43 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="266.7" width="30.8" height="39.4" fill="#1f6feb"><title>ad_play_latch  00:15F5 at F5F5  42 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="306.6" width="30.8" height="37.5" fill="#1f6feb"><title>ad_trans_select  00:1793 at F793  40 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="344.7" width="30.8" height="36.6" fill="#1f6feb"><title>ad_trans_step  00:176C at F76C  39 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="381.7" width="30.8" height="35.6" fill="#1f6feb"><title>ex_satclr  00:05DA at E5DA  38 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="417.9" width="30.8" height="30.9" fill="#1f6feb"><title>ex_bcdbin  00:0600 at E600  33 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="339.2" y="449.2" width="30.8" height="30.9" fill="#1f6feb"><title>psg_bios  00:1E0C at FE0C  33 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="266.7" width="32.3" height="28.5" fill="#1f6feb"><title>add_cd_base  00:1104 at F104  32 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="403.3" y="266.7" width="32.3" height="28.5" fill="#1f6feb"><title>ex_dotmod  00:0272 at E272  32 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="436.2" y="266.7" width="31.3" height="28.5" fill="#1f6feb"><title>ex_setvec  00:1034 at F034  31 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="468.0" y="266.7" width="29.2" height="28.5" fill="#1f6feb"><title>cd_reset  00:08E3 at E8E3  29 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="497.7" y="266.7" width="28.2" height="28.5" fill="#1f6feb"><title>card_timer  00:06B3 at E6B3  28 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="526.4" y="266.7" width="28.2" height="28.5" fill="#1f6feb"><title>bm_map_name_window  00:1D7B at FD7B  28 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="295.7" width="28.5" height="27.2" fill="#1f6feb"><title>ex_binbcd  00:0621 at E621  27 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="399.5" y="295.7" width="27.4" height="27.2" fill="#1f6feb"><title>ad_stat  00:16DB at F6DB  26 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="427.4" y="295.7" width="27.4" height="27.2" fill="#1f6feb"><title>ad_trans_start_dma  00:17EF at F7EF  26 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="455.3" y="295.7" width="25.3" height="27.2" fill="#1f6feb"><title>cd_test_unit  00:1091 at F091  24 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="481.1" y="295.7" width="24.2" height="27.2" fill="#1f6feb"><title>ex_setred  00:042F at E42F  23 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="505.8" y="295.7" width="24.2" height="27.2" fill="#1f6feb"><title>ex_setwrt  00:0446 at E446  23 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="530.4" y="295.7" width="24.2" height="27.2" fill="#1f6feb"><title>cd_finish_command  00:09C5 at E9C5  23 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="323.4" width="23.3" height="28.2" fill="#1f6feb"><title>bm_open_formatted  00:1C32 at FC32  23 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="352.1" width="23.3" height="25.7" fill="#1f6feb"><title>cd_pcmrd  00:1364 at F364  21 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="378.3" width="23.3" height="25.7" fill="#1f6feb"><title>bm_copy_out  00:1D17 at FD17  21 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="404.5" width="23.3" height="25.7" fill="#1f6feb"><title>bm_copy_in  00:1D2C at FD2C  21 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="430.7" width="23.3" height="24.5" fill="#1f6feb"><title>ex_sprdma  00:040B at E40B  20 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="370.5" y="455.6" width="23.3" height="24.5" fill="#1f6feb"><title>ad_reset  00:137F at F37F  20 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="323.4" width="23.3" height="23.2" fill="#1f6feb"><title>ex_dmamod  00:03F8 at E3F8  19 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="347.1" width="23.3" height="23.2" fill="#1f6feb"><title>ex_vmode  00:0391 at E391  19 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="370.8" width="23.3" height="22.0" fill="#1f6feb"><title>map_boot_ram  00:013A at E13A  18 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="393.2" width="23.3" height="22.0" fill="#1f6feb"><title>bm_count_down  00:1D97 at FD97  18 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="415.7" width="23.3" height="22.0" fill="#1f6feb"><title>ex_vsync  00:03B5 at E3B5  18 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="438.2" width="23.3" height="20.7" fill="#1f6feb"><title>ad_latch_read_address  00:16FF at F6FF  17 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="394.3" y="459.4" width="23.3" height="20.7" fill="#1f6feb"><title>ex_hmode  00:03A4 at E3A4  17 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="323.4" width="23.1" height="19.7" fill="#1f6feb"><title>ex_setrcr  00:041F at E41F  16 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="441.7" y="323.4" width="23.1" height="19.7" fill="#1f6feb"><title>copy_args_to_command  00:1327 at F327  16 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="465.3" y="323.4" width="23.1" height="19.7" fill="#1f6feb"><title>write_vram_word_pending  00:1337 at F337  16 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="488.8" y="323.4" width="21.6" height="19.7" fill="#1f6feb"><title>save_card_args  00:1309 at F309  15 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="510.9" y="323.4" width="21.6" height="19.7" fill="#1f6feb"><title>restore_card_args  00:1318 at F318  15 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="533.0" y="323.4" width="21.6" height="19.7" fill="#1f6feb"><title>ex_imode  00:0382 at E382  15 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="343.5" width="21.8" height="19.5" fill="#1f6feb"><title>ex_irqoff  00:03D3 at E3D3  15 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="440.5" y="343.5" width="20.3" height="19.5" fill="#1f6feb"><title>ad_latch_write_address  00:1710 at F710  14 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="461.3" y="343.5" width="18.9" height="19.5" fill="#1f6feb"><title>cd_stat  00:1347 at F347  13 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="480.7" y="343.5" width="18.9" height="19.5" fill="#1f6feb"><title>ad_stop  00:16C1 at F6C1  13 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="500.0" y="343.5" width="18.9" height="19.5" fill="#1f6feb"><title>ad_stop_clear  00:16CE at F6CE  13 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.4" y="343.5" width="17.4" height="19.5" fill="#1f6feb"><title>card_irq2  00:0736 at E736  12 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.3" y="343.5" width="17.4" height="19.5" fill="#1f6feb"><title>map_math_bank  00:1DA9 at FDA9  12 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="363.5" width="16.0" height="19.3" fill="#1f6feb"><title>clear_cd_command  00:10EE at F0EE  11 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="383.3" width="16.0" height="19.3" fill="#1f6feb"><title>clear_cd_result  00:10F9 at F0F9  11 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="403.1" width="16.0" height="19.3" fill="#1f6feb"><title>ad_latch_length  00:171E at F71E  11 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="422.9" width="16.0" height="19.3" fill="#1f6feb"><title>ex_scrsiz  00:0267 at E267  11 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="442.8" width="16.0" height="19.3" fill="#1f6feb"><title>ex_scrmod_fallback  00:0292 at E292  11 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="418.1" y="462.6" width="16.0" height="17.5" fill="#1f6feb"><title>cd_subrd_read  00:135A at F35A  10 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="363.5" width="14.7" height="19.0" fill="#1f6feb"><title>aim_bx_at_vram_port  00:16F5 at F6F5  10 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="383.0" width="14.7" height="19.0" fill="#1f6feb"><title>unmap_math_bank  00:1DB5 at FDB5  10 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="402.5" width="14.7" height="17.1" fill="#1f6feb"><title>put_font_byte  00:1300 at F300  9 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="420.1" width="14.7" height="17.1" fill="#1f6feb"><title>ad_read_byte  00:13FE at F3FE  9 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="437.7" width="14.7" height="15.1" fill="#1f6feb"><title>cd_ack_pulse  00:0A27 at EA27  8 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="453.3" width="14.7" height="13.2" fill="#d0d7de"><title>(not filed)  00:0133 at E133  7 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="434.6" y="466.9" width="14.7" height="13.2" fill="#1f6feb"><title>ex_getver  00:102D at F02D  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ad_set_address  00:1729 at F729  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="464.9" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_mul8s  00:1DBF at FDBF  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="479.9" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_mul8u  00:1DC6 at FDC6  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="495.0" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_mul16s  00:1DCD at FDCD  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="510.0" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_mul16u  00:1DD4 at FDD4  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="525.1" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_div8u  00:1DDB at FDDB  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="540.1" y="363.5" width="14.5" height="13.3" fill="#1f6feb"><title>ma_div16s  00:1DE2 at FDE2  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="377.3" width="13.0" height="14.9" fill="#1f6feb"><title>ma_div16u  00:1DE9 at FDE9  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="392.7" width="13.0" height="14.9" fill="#1f6feb"><title>ma_sqrt  00:1DF0 at FDF0  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="408.1" width="13.0" height="14.9" fill="#1f6feb"><title>ma_cos  00:1DF7 at FDF7  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="423.5" width="13.0" height="14.9" fill="#1f6feb"><title>ma_sin  00:1DFE at FDFE  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="438.8" width="13.0" height="14.9" fill="#1f6feb"><title>ma_atni  00:1E05 at FE05  7 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="454.2" width="13.0" height="12.7" fill="#1f6feb"><title>cd_ack_off  00:0A2F at EA2F  6 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="449.8" y="467.4" width="13.0" height="12.7" fill="#1f6feb"><title>cd_ack_on  00:0A35 at EA35  6 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="377.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_subrd  00:1354 at F354  6 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="477.5" y="377.3" width="13.6" height="12.1" fill="#1f6feb"><title>cd_fade  00:1379 at F379  6 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="491.6" y="377.3" width="11.3" height="12.1" fill="#1f6feb"><title>ex_dspon  00:03EE at E3EE  5 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="503.4" y="377.3" width="11.3" height="12.1" fill="#1f6feb"><title>ex_dspoff  00:03F3 at E3F3  5 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="515.1" y="377.3" width="11.3" height="12.1" fill="#1f6feb"><title>cd_send_command  00:0900 at E900  5 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="526.9" y="377.3" width="8.9" height="12.1" fill="#1f6feb"><title>card_nmi  00:06A9 at E6A9  4 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="536.3" y="377.3" width="8.9" height="12.1" fill="#1f6feb"><title>ex_rcron  00:03C7 at E3C7  4 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="545.7" y="377.3" width="8.9" height="12.1" fill="#1f6feb"><title>ex_rcroff  00:03CB at E3CB  4 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="389.9" width="9.7" height="11.2" fill="#1f6feb"><title>ex_irqon  00:03CF at E3CF  4 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="401.6" width="9.7" height="8.3" fill="#d0d7de"><title>(not filed)  00:0000 at E000  3 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="410.4" width="9.7" height="8.3" fill="#1f6feb"><title>ex_spron  00:03E8 at E3E8  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="419.2" width="9.7" height="8.3" fill="#1f6feb"><title>ex_sproff  00:03EB at E3EB  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="428.0" width="9.7" height="8.3" fill="#1f6feb"><title>vec_return_only  00:0066 at E066  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="436.7" width="9.7" height="8.3" fill="#1f6feb"><title>vec_ex_scrsiz  00:0069 at E069  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="445.5" width="9.7" height="8.3" fill="#1f6feb"><title>vec_ex_dotmod  00:006C at E06C  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="454.3" width="9.7" height="8.3" fill="#1f6feb"><title>vec_ex_scrmod  00:006F at E06F  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="463.0" width="9.7" height="8.3" fill="#1f6feb"><title>vec_ex_imode  00:0072 at E072  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="463.4" y="471.8" width="9.7" height="8.3" fill="#1f6feb"><title>vec_ex_vmode  00:0075 at E075  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_cd_seek  00:000C at E00C  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="482.6" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_hmode  00:0078 at E078  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="491.7" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_vsync  00:007B at E07B  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="500.7" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_rcron  00:007E at E07E  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="509.8" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_rcroff  00:0081 at E081  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="518.9" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_irqon  00:0084 at E084  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="527.9" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_irqoff  00:0087 at E087  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.0" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_bgon  00:008A at E08A  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.1" y="389.9" width="8.6" height="9.3" fill="#1f6feb"><title>vec_ex_bgoff  00:008D at E08D  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="399.8" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_spron  00:0090 at E090  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="408.7" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_sproff  00:0093 at E093  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="417.7" width="9.4" height="8.5" fill="#d0d7de"><title>(not filed)  00:000F at E00F  3 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="426.7" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_dspon  00:0096 at E096  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="435.7" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_dspoff  00:0099 at E099  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="444.7" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_dmamod  00:009C at E09C  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="453.7" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_sprdma  00:009F at E09F  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="462.6" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_satclr  00:00A2 at E0A2  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="473.5" y="471.6" width="9.4" height="8.5" fill="#1f6feb"><title>vec_ex_sprput  00:00A5 at E0A5  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_ex_setrcr  00:00A8 at E0A8  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="492.4" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>jump_user_nmi  00:06AD at E6AD  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="501.4" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_ex_setred  00:00AB at E0AB  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="510.3" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>jump_user_timer  00:06B0 at E6B0  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.3" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_ex_setwrt  00:00AE at E0AE  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.3" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_ex_setdma  00:00B1 at E0B1  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.2" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_cd_play  00:0012 at E012  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.2" y="399.8" width="8.5" height="9.4" fill="#1f6feb"><title>vec_ex_binbcd  00:00B4 at E0B4  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="409.7" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ex_bcdbin  00:00B7 at E0B7  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="418.6" width="9.6" height="8.4" fill="#1f6feb"><title>jump_user_irq2  00:0733 at E733  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="427.4" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ex_rnd  00:00BA at E0BA  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="436.3" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ma_mul8u  00:00BD at E0BD  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="445.2" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ma_mul8s  00:00C0 at E0C0  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="454.0" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ma_mul16u  00:00C3 at E0C3  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="462.9" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ma_div16s  00:00C6 at E0C6  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="483.5" y="471.7" width="9.6" height="8.4" fill="#1f6feb"><title>vec_ma_div16u  00:00C9 at E0C9  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_sqrt  00:00CC at E0CC  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_sin  00:00CF at E0CF  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_search  00:0015 at E015  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_cos  00:00D2 at E0D2  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_atni  00:00D5 at E0D5  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>jump_user_hsync  00:0867 at E867  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="409.7" width="8.3" height="9.6" fill="#1f6feb"><title>jump_user_vsync  00:086A at E86A  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>jump_user_irq1  00:086D at E86D  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_psg_bios  00:00D8 at E0D8  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="440.1" width="8.3" height="9.6" fill="#d0d7de"><title>(not filed)  00:00DB at E0DB  3 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_memopen  00:00DE at E0DE  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_run_bank2_tasks  00:00E1 at E0E1  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="493.5" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_colorcmd  00:00E4 at E0E4  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_trans_begin  00:00E7 at E0E7  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_trans_step  00:00EA at E0EA  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_mul16s  00:00ED at E0ED  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_pause  00:0018 at E018  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ma_div8u  00:00F0 at E0F0  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="419.8" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_stat  00:001B at E01B  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_reset  00:0003 at E003  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_subq  00:001E at E01E  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_dinfo  00:0021 at E021  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_contnts  00:0024 at E024  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="502.3" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_subrd  00:0027 at E027  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_pcmrd  00:002A at E02A  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_fade  00:002D at E02D  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_reset  00:0030 at E030  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_trans  00:0033 at E033  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="430.0" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_read  00:0036 at E036  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_write  00:0039 at E039  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_base  00:0006 at E006  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_play  00:003C at E03C  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="511.1" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_cplay  00:003F at E03F  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_stop  00:0042 at E042  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ad_stat  00:0045 at E045  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_format  00:0048 at E048  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="440.1" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_free  00:004B at E04B  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="450.2" width="8.3" height="9.6" fill="#d0d7de"><title>(not filed)  00:1E6D at FE6D  3 B  to do  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_read  00:004E at E04E  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="519.9" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_write  00:0051 at E051  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_delete  00:0054 at E054  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_bm_files  00:0057 at E057  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="450.2" width="8.3" height="9.6" fill="#1f6feb"><title>vec_cd_read  00:0009 at E009  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_getver  00:005A at E05A  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="528.7" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_setvec  00:005D at E05D  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_getfnt  00:0060 at E060  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="460.3" width="8.3" height="9.6" fill="#1f6feb"><title>vec_ex_joysns  00:0063 at E063  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="537.5" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>ex_bgon  00:03E2 at E3E2  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="546.3" y="470.5" width="8.3" height="9.6" fill="#1f6feb"><title>ex_bgoff  00:03E5 at E3E5  3 B  M2  [Bank 00 ($E000)]</title></rect>
+<rect x="0.0" y="482.1" width="556.6" height="329.9" fill="#f6f8fa" stroke="#ffffff"/>
+<text x="3.0" y="493.1" font-size="10" fill="#24292f">Bank 04 ($4000)</text>
+<rect x="1.5" y="497.6" width="90.6" height="100.7" fill="#d0d7de"><title>(not filed)  04:05B6 at 45B6  314 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="1.5" y="598.8" width="90.6" height="80.7" fill="#d0d7de"><title>(not filed)  04:03DA at 43DA  252 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="1.5" y="680.0" width="90.6" height="68.1" fill="#1f6feb"><title>player_screen_init  04:1399 at 5399  213 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="1.5" y="748.6" width="90.6" height="61.4" fill="#d0d7de"><title>(not filed)  04:0A09 at 4A09  192 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="92.6" y="497.6" width="64.4" height="83.6" fill="#d0d7de"><title>(not filed)  04:04D6 at 44D6  186 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="92.6" y="581.7" width="64.4" height="65.5" fill="#d0d7de"><title>(not filed)  04:0000 at 4000  146 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="92.6" y="647.7" width="64.4" height="56.0" fill="#1f6feb"><title>player_show_no_time  04:0CE9 at 4CE9  125 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="92.6" y="704.2" width="64.4" height="52.9" fill="#1f6feb"><title>player_span_off  04:07D9 at 47D9  118 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="92.6" y="757.6" width="64.4" height="52.4" fill="#1f6feb"><title>player_meter_row  04:1615 at 5615  117 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="497.6" width="55.5" height="58.7" fill="#1f6feb"><title>player_draw_numbers  04:1151 at 5151  113 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="556.8" width="55.5" height="53.5" fill="#d0d7de"><title>(not filed)  04:0710 at 4710  103 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="610.8" width="55.5" height="50.9" fill="#1f6feb"><title>player_level_meter  04:10EF at 50EF  98 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="662.2" width="55.5" height="50.3" fill="#1f6feb"><title>player_pad_act  04:101E at 501E  97 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="713.0" width="55.5" height="48.2" fill="#d0d7de"><title>(not filed)  04:0106 at 4106  93 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="157.4" y="761.8" width="55.5" height="48.2" fill="#1f6feb"><title>player_command_intro_scan  04:08E0 at 48E0  93 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="497.6" width="48.2" height="55.6" fill="#1f6feb"><title>player_draw_number  04:11CA at 51CA  93 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="553.7" width="48.2" height="53.8" fill="#1f6feb"><title>player_command_program_add  04:0AC9 at 4AC9  90 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="607.9" width="48.2" height="53.2" fill="#1f6feb"><title>player_play_current  04:0163 at 4163  89 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="661.6" width="48.2" height="50.1" fill="#d0d7de"><title>(not filed)  04:0301 at 4301  84 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="712.2" width="48.2" height="48.9" fill="#1f6feb"><title>player_meter_edge_rows  04:16D4 at 56D4  82 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="213.4" y="761.7" width="48.2" height="48.3" fill="#d0d7de"><title>(not filed)  04:0C26 at 4C26  81 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="497.6" width="50.6" height="42.0" fill="#1f6feb"><title>player_msf_add_to_sum  04:0E5E at 4E5E  74 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="313.2" y="497.6" width="49.3" height="42.0" fill="#1f6feb"><title>player_toc_entry  04:0249 at 4249  72 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="363.0" y="497.6" width="49.3" height="42.0" fill="#1f6feb"><title>player_program_elapsed_time  04:0E16 at 4E16  72 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="412.8" y="497.6" width="47.9" height="42.0" fill="#1f6feb"><title>player_widget_paint  04:12F3 at 52F3  70 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="461.1" y="497.6" width="46.5" height="42.0" fill="#1f6feb"><title>player_type_scan_length  04:093D at 493D  68 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="508.1" y="497.6" width="46.5" height="42.0" fill="#1f6feb"><title>player_widget_load  04:10AB at 50AB  68 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="540.0" width="40.8" height="46.3" fill="#1f6feb"><title>player_drive_result  04:02BF at 42BF  66 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="586.9" width="40.8" height="46.3" fill="#1f6feb"><title>player_copy_to_vram  04:1554 at 5554  66 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="633.7" width="40.8" height="45.6" fill="#1f6feb"><title>player_read_toc  04:0ECA at 4ECA  65 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="679.9" width="40.8" height="44.9" fill="#d0d7de"><title>(not filed)  04:0BE6 at 4BE6  64 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="725.3" width="40.8" height="42.8" fill="#1f6feb"><title>player_command_digit  04:0BA9 at 4BA9  61 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="768.6" width="40.8" height="41.4" fill="#1f6feb"><title>player_stop  04:0365 at 4365  59 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="540.0" width="43.7" height="38.0" fill="#1f6feb"><title>player_set_palette  04:14DD at 54DD  58 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="347.7" y="540.0" width="42.2" height="38.0" fill="#1f6feb"><title>player_show_total_with_track  04:09C0 at 49C0  56 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="390.4" y="540.0" width="42.2" height="38.0" fill="#1f6feb"><title>player_msf_subtract  04:0D93 at 4D93  56 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="433.1" y="540.0" width="40.7" height="38.0" fill="#1f6feb"><title>player_start_play  04:01E4 at 41E4  54 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="474.3" y="540.0" width="40.7" height="38.0" fill="#1f6feb"><title>player_command_play_order  04:0777 at 4777  54 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="515.5" y="540.0" width="39.2" height="38.0" fill="#1f6feb"><title>player_meter_cell  04:1737 at 5737  52 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="578.5" width="36.7" height="39.7" fill="#1f6feb"><title>player_show_program  04:0B23 at 4B23  51 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="618.8" width="36.7" height="39.7" fill="#1f6feb"><title>player_command_program_clear  04:0B76 at 4B76  51 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="659.0" width="36.7" height="38.2" fill="#1f6feb"><title>player_meter_edge_tile  04:16A3 at 56A3  49 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="697.7" width="36.7" height="37.4" fill="#1f6feb"><title>player_row_write  04:1339 at 5339  48 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="735.5" width="36.7" height="37.4" fill="#1f6feb"><title>player_row_read  04:1369 at 5369  48 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="303.4" y="773.4" width="36.7" height="36.6" fill="#1f6feb"><title>player_pad_repeat  04:1596 at 5596  47 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="578.5" width="36.3" height="36.2" fill="#1f6feb"><title>player_mark_disc_tracks  04:0F65 at 4F65  46 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.4" y="578.5" width="35.5" height="36.2" fill="#1f6feb"><title>player_tick  04:0FDB at 4FDB  45 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="413.5" y="578.5" width="35.5" height="36.2" fill="#d0d7de"><title>(not filed)  04:15E8 at 55E8  45 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="449.5" y="578.5" width="34.7" height="36.2" fill="#1f6feb"><title>player_clear_span  04:084F at 484F  44 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="484.7" y="578.5" width="34.7" height="36.2" fill="#1f6feb"><title>player_follow_track  04:0CAC at 4CAC  44 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="519.9" y="578.5" width="34.7" height="36.2" fill="#1f6feb"><title>player_cursor_move  04:107F at 507F  44 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="615.2" width="35.9" height="33.4" fill="#1f6feb"><title>player_check_span_end  04:087B at 487B  42 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="649.1" width="35.9" height="33.4" fill="#1f6feb"><title>player_track_length  04:0DEC at 4DEC  42 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="683.0" width="35.9" height="32.6" fill="#1f6feb"><title>player_restart_span  04:08A5 at 48A5  41 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="716.1" width="35.9" height="31.0" fill="#1f6feb"><title>player_stop_at_disc_start  04:03A0 at 43A0  39 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="747.5" width="35.9" height="31.0" fill="#1f6feb"><title>player_command_time_mode  04:0981 at 4981  39 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="340.6" y="779.0" width="35.9" height="31.0" fill="#1f6feb"><title>player_fill_background  04:1517 at 5517  39 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="615.2" width="31.0" height="34.9" fill="#1f6feb"><title>player_seek_track  04:0299 at 4299  38 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="408.5" y="615.2" width="29.3" height="34.9" fill="#1f6feb"><title>player_numbers_show  04:125B at 525B  36 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="438.3" y="615.2" width="29.3" height="34.9" fill="#1f6feb"><title>player_numbers_hide  04:1297 at 5297  36 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.1" y="615.2" width="28.5" height="34.9" fill="#d0d7de"><title>(not filed)  04:00BC at 40BC  35 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="497.1" y="615.2" width="28.5" height="34.9" fill="#1f6feb"><title>player_track_start_times  04:0226 at 4226  35 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="526.1" y="615.2" width="28.5" height="34.9" fill="#1f6feb"><title>player_reset_drive  04:15C5 at 55C5  35 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="650.6" width="27.0" height="33.6" fill="#1f6feb"><title>player_command_fade  04:06F0 at 46F0  32 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="684.7" width="27.0" height="33.6" fill="#1f6feb"><title>player_mark_program  04:0F45 at 4F45  32 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="718.8" width="27.0" height="31.5" fill="#1f6feb"><title>player_clear_state  04:146E at 546E  30 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="750.8" width="27.0" height="30.4" fill="#1f6feb"><title>player_panel_sprites  04:148C at 548C  29 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="377.0" y="781.7" width="27.0" height="28.3" fill="#1f6feb"><title>player_track_sprite  04:0F93 at 4F93  27 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="650.6" width="25.4" height="28.9" fill="#1f6feb"><title>player_msf_length  04:0D66 at 4D66  26 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="430.4" y="650.6" width="25.4" height="28.9" fill="#1f6feb"><title>player_timer_irq  04:0FC1 at 4FC1  26 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="456.4" y="650.6" width="24.4" height="28.9" fill="#d0d7de"><title>(not filed)  04:00A3 at 40A3  25 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="481.3" y="650.6" width="24.4" height="28.9" fill="#1f6feb"><title>player_program_next  04:0590 at 4590  25 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="506.3" y="650.6" width="24.4" height="28.9" fill="#1f6feb"><title>player_show_track_marks  04:0F0B at 4F0B  25 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="531.2" y="650.6" width="23.4" height="28.9" fill="#1f6feb"><title>player_program_sum_times  04:0DD4 at 4DD4  24 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="680.0" width="24.0" height="27.0" fill="#1f6feb"><title>player_command_span  04:07C2 at 47C2  23 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="707.5" width="24.0" height="25.8" fill="#1f6feb"><title>player_vsync  04:1008 at 5008  22 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="733.9" width="24.0" height="25.8" fill="#1f6feb"><title>player_meter_address  04:176B at 576B  22 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="760.2" width="24.0" height="24.6" fill="#1f6feb"><title>player_command_repeat  04:07AD at 47AD  21 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="404.5" y="785.4" width="24.0" height="24.6" fill="#1f6feb"><title>player_show_program_place  04:0B56 at 4B56  21 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="680.0" width="27.1" height="21.8" fill="#1f6feb"><title>player_meter_step  04:168A at 568A  21 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="456.6" y="680.0" width="24.5" height="21.8" fill="#1f6feb"><title>player_clear_modes  04:03C7 at 43C7  19 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="481.6" y="680.0" width="24.5" height="21.8" fill="#1f6feb"><title>player_update_time  04:0C99 at 4C99  19 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="506.5" y="680.0" width="24.5" height="21.8" fill="#1f6feb"><title>player_blink_program_flag  04:1248 at 5248  19 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="531.5" y="680.0" width="23.2" height="21.8" fill="#1f6feb"><title>player_seek_span_from  04:08CE at 48CE  18 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="702.3" width="22.6" height="21.1" fill="#d0d7de"><title>(not filed)  04:0092 at 4092  17 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="724.0" width="22.6" height="21.1" fill="#1f6feb"><title>player_command_auto_pause  04:09F8 at 49F8  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="745.6" width="22.6" height="21.1" fill="#1f6feb"><title>player_show_time  04:0CD8 at 4CD8  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="767.2" width="22.6" height="21.1" fill="#1f6feb"><title>player_program_clear_list  04:0EB9 at 4EB9  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="429.0" y="788.9" width="22.6" height="21.1" fill="#1f6feb"><title>player_clear_program_display  04:0F24 at 4F24  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="452.1" y="702.3" width="20.9" height="21.4" fill="#1f6feb"><title>player_check_track  04:01C6 at 41C6  16 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="473.5" y="702.3" width="20.9" height="21.4" fill="#1f6feb"><title>player_mark_current_track  04:0F35 at 4F35  16 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="494.9" y="702.3" width="19.6" height="21.4" fill="#1f6feb"><title>player_read_subq  04:0C8A at 4C8A  15 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="515.0" y="702.3" width="19.6" height="21.4" fill="#1f6feb"><title>player_blink_step  04:122D at 522D  15 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="535.1" y="702.3" width="19.6" height="21.4" fill="#1f6feb"><title>player_wait_press  04:153E at 553E  15 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="452.1" y="724.2" width="18.6" height="21.1" fill="#1f6feb"><title>player_check_repeat_span  04:01D6 at 41D6  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="452.1" y="745.8" width="18.6" height="21.1" fill="#1f6feb"><title>player_position_to_track_start  04:0C77 at 4C77  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="452.1" y="767.4" width="18.6" height="21.1" fill="#1f6feb"><title>player_widget_paint_index  04:12BB at 52BB  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="452.1" y="788.9" width="18.6" height="21.1" fill="#1f6feb"><title>player_widget_light  04:12C9 at 52C9  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="471.1" y="724.2" width="20.9" height="18.7" fill="#1f6feb"><title>player_widget_plain  04:12D7 at 52D7  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="492.5" y="724.2" width="20.9" height="18.7" fill="#1f6feb"><title>player_widget_mark  04:12E5 at 52E5  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="513.9" y="724.2" width="20.9" height="18.7" fill="#1f6feb"><title>player_cursor_first  04:14B1 at 54B1  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="535.3" y="724.2" width="19.4" height="18.7" fill="#1f6feb"><title>player_program_previous  04:05A9 at 45A9  13 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="471.1" y="743.5" width="21.4" height="16.9" fill="#1f6feb"><title>player_hide_time_mode  04:09B3 at 49B3  13 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="471.1" y="760.9" width="21.4" height="16.9" fill="#1f6feb"><title>player_next_palette  04:14D0 at 54D0  13 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="471.1" y="778.3" width="21.4" height="15.6" fill="#1f6feb"><title>player_resume_play  04:021A at 421A  12 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="471.1" y="794.4" width="21.4" height="15.6" fill="#1f6feb"><title>player_msf_program_remaining  04:0D80 at 4D80  12 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="493.0" y="743.5" width="21.4" height="15.6" fill="#1f6feb"><title>player_end_program_flag  04:123C at 523C  12 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="514.9" y="743.5" width="19.6" height="15.6" fill="#1f6feb"><title>player_show_time_mode  04:09A8 at 49A8  11 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="535.0" y="743.5" width="19.6" height="15.6" fill="#1f6feb"><title>player_show_index_label  04:0B6B at 4B6B  11 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="493.0" y="759.5" width="15.6" height="17.7" fill="#1f6feb"><title>player_take_digit_track  04:01BC at 41BC  10 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="493.0" y="777.7" width="15.6" height="15.9" fill="#1f6feb"><title>player_program_total_time  04:0DCB at 4DCB  9 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="493.0" y="794.1" width="15.6" height="15.9" fill="#1f6feb"><title>player_cursor_put  04:14BF at 54BF  9 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.1" y="759.5" width="14.8" height="14.8" fill="#1f6feb"><title>player_clear_playing  04:0291 at 4291  8 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="524.4" y="759.5" width="14.8" height="14.8" fill="#1f6feb"><title>player_set_paused  04:0355 at 4355  8 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="539.8" y="759.5" width="14.8" height="14.8" fill="#1f6feb"><title>player_command_stop  04:035D at 435D  8 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.1" y="774.8" width="11.8" height="18.5" fill="#1f6feb"><title>player_track_sprite_off  04:0FAE at 4FAE  8 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.1" y="793.8" width="11.8" height="16.2" fill="#1f6feb"><title>player_msf_remaining_of_disc  04:0D8C at 4D8C  7 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="521.4" y="774.8" width="11.9" height="16.0" fill="#1f6feb"><title>player_wait_frames  04:154D at 554D  7 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="533.9" y="774.8" width="10.1" height="16.0" fill="#1f6feb"><title>player_bcd_increment  04:0EA8 at 4EA8  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="544.5" y="774.8" width="10.1" height="16.0" fill="#1f6feb"><title>player_bcd_decrement  04:0EAE at 4EAE  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="521.4" y="791.3" width="16.4" height="9.9" fill="#1f6feb"><title>player_blink_stop  04:1227 at 5227  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="521.4" y="801.8" width="16.4" height="8.2" fill="#1f6feb"><title>player_busy_or_paused  04:0C85 at 4C85  5 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="538.3" y="791.3" width="16.4" height="8.2" fill="#1f6feb"><title>player_program_reload  04:0EB4 at 4EB4  5 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="538.3" y="800.1" width="7.9" height="9.9" fill="#d0d7de"><title>(not filed)  04:00DF at 40DF  3 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="546.7" y="800.1" width="7.9" height="9.9" fill="#1f6feb"><title>player_clear_seconds  04:0FBE at 4FBE  3 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="556.6" y="52.0" width="328.1" height="532.5" fill="#f6f8fa" stroke="#ffffff"/>
+<text x="559.6" y="63.0" font-size="10" fill="#24292f">Bank 02 ($C000)</text>
+<rect x="558.1" y="67.5" width="82.6" height="88.9" fill="#1f6feb"><title>psg_main_slide_channel  02:085A at C85A  249 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="641.2" y="67.5" width="82.6" height="88.9" fill="#1f6feb"><title>psg_sub_slide_channel  02:1257 at D257  249 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="724.3" y="67.5" width="78.9" height="88.9" fill="#1f6feb"><title>psg_main_volume_envelope  02:0A25 at CA25  238 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="803.8" y="67.5" width="78.9" height="88.9" fill="#1f6feb"><title>psg_sub_volume_envelope  02:1422 at D422  238 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="156.9" width="80.8" height="76.6" fill="#1f6feb"><title>psg_main_percussion  02:0953 at C953  210 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="639.4" y="156.9" width="80.8" height="76.6" fill="#1f6feb"><title>psg_main_pitch_effects  02:0B13 at CB13  210 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="720.7" y="156.9" width="80.8" height="76.6" fill="#1f6feb"><title>psg_sub_percussion  02:1350 at D350  210 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="801.9" y="156.9" width="80.8" height="76.6" fill="#1f6feb"><title>psg_sub_pitch_effects  02:1510 at D510  210 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="234.0" width="82.5" height="66.0" fill="#1f6feb"><title>psg_sub_write_channels  02:164D at D64D  185 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="641.1" y="234.0" width="81.6" height="66.0" fill="#1f6feb"><title>psg_main_start_song  02:0330 at C330  183 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="723.1" y="234.0" width="80.2" height="66.0" fill="#1f6feb"><title>psg_main_write_channels  02:0C50 at CC50  180 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="803.9" y="234.0" width="78.9" height="66.0" fill="#1f6feb"><title>psg_sub_start_song  02:0D45 at CD45  177 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="300.5" width="66.7" height="60.4" fill="#1f6feb"><title>psg_main_note  02:046E at C46E  137 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="361.4" width="66.7" height="60.4" fill="#1f6feb"><title>psg_sub_note  02:0E7D at CE7D  137 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="422.2" width="66.7" height="58.1" fill="#1f6feb"><title>psg_init  02:0043 at C043  132 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="480.9" width="66.7" height="50.6" fill="#1f6feb"><title>psg_main_cmd_envelope  02:065B at C65B  115 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="558.1" y="532.0" width="66.7" height="50.6" fill="#1f6feb"><title>psg_sub_cmd_envelope  02:1058 at D058  115 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="300.5" width="55.2" height="47.7" fill="#1f6feb"><title>psg_main_note_tone  02:04FF at C4FF  90 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="681.0" y="300.5" width="55.2" height="47.7" fill="#1f6feb"><title>psg_sub_note_tone  02:0F0E at CF0E  90 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="736.6" y="300.5" width="53.3" height="47.7" fill="#1f6feb"><title>psg_sstop  02:01CA at C1CA  87 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="790.4" y="300.5" width="49.6" height="47.7" fill="#1f6feb"><title>psg_cont  02:027C at C27C  81 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="840.5" y="300.5" width="42.2" height="47.7" fill="#1f6feb"><title>psg_mstop  02:0185 at C185  69 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="348.8" width="38.6" height="49.1" fill="#1f6feb"><title>psg_main_step  02:02EF at C2EF  65 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="398.4" width="38.6" height="38.4" fill="#1f6feb"><title>psg_sub_step  02:0D12 at CD12  51 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="437.3" width="38.6" height="37.7" fill="#1f6feb"><title>psg_mvoff  02:024A at C24A  50 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="475.4" width="38.6" height="35.4" fill="#1f6feb"><title>psg_main_cmd_repeat  02:05F8 at C5F8  47 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="511.3" width="38.6" height="35.4" fill="#1f6feb"><title>psg_main_scale_amount  02:0BE5 at CBE5  47 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="625.3" y="547.2" width="38.6" height="35.4" fill="#1f6feb"><title>psg_sub_cmd_repeat  02:0FF5 at CFF5  47 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="348.8" width="38.0" height="35.9" fill="#1f6feb"><title>psg_sub_scale_amount  02:15E2 at D5E2  47 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="702.9" y="348.8" width="36.4" height="35.9" fill="#1f6feb"><title>psg_main_cmd_call  02:0754 at C754  45 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="739.8" y="348.8" width="36.4" height="35.9" fill="#1f6feb"><title>psg_sub_cmd_call  02:1151 at D151  45 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="776.7" y="348.8" width="35.6" height="35.9" fill="#1f6feb"><title>psg_main_cmd_repeat_end  02:0627 at C627  44 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="812.7" y="348.8" width="35.6" height="35.9" fill="#1f6feb"><title>psg_sub_cmd_repeat_end  02:1024 at D024  44 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="848.8" y="348.8" width="33.9" height="35.9" fill="#1f6feb"><title>psg_main_fade_tick  02:0C26 at CC26  42 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="385.2" width="34.6" height="35.2" fill="#1f6feb"><title>psg_sub_fade_tick  02:1623 at D623  42 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="420.8" width="34.6" height="34.3" fill="#1f6feb"><title>psg_astop  02:0221 at C221  41 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="455.7" width="34.6" height="32.6" fill="#1f6feb"><title>psg_main_read_track  02:03E7 at C3E7  39 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="488.8" width="34.6" height="32.6" fill="#1f6feb"><title>psg_sub_read_track  02:0DF6 at CDF6  39 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="521.9" width="34.6" height="30.1" fill="#1f6feb"><title>psg_main_cmd_return  02:0781 at C781  36 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="664.4" y="552.5" width="34.6" height="30.1" fill="#1f6feb"><title>psg_sub_cmd_return  02:117E at D17E  36 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_fm  02:06CE at C6CE  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="730.2" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_pe  02:0701 at C701  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="760.8" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_main_cmd_kind  02:07F5 at C7F5  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="791.4" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_fm  02:10CB at D0CB  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.0" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_pe  02:10FE at D0FE  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.6" y="385.2" width="30.1" height="31.7" fill="#1f6feb"><title>psg_sub_cmd_kind  02:11F2 at D1F2  33 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="417.3" width="27.4" height="29.4" fill="#1f6feb"><title>psg_fdout  02:02CD at C2CD  28 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="447.3" width="27.4" height="28.4" fill="#1f6feb"><title>psg_mstat  02:0151 at C151  27 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="476.1" width="27.4" height="27.3" fill="#1f6feb"><title>psg_tempo  02:0128 at C128  26 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="503.9" width="27.4" height="26.2" fill="#1f6feb"><title>psg_on  02:0000 at C000  25 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="530.7" width="27.4" height="26.2" fill="#1f6feb"><title>psg_sstat  02:016C at C16C  25 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="699.5" y="557.4" width="27.4" height="25.2" fill="#1f6feb"><title>psg_main_cmd_fade  02:0816 at C816  24 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="417.3" width="27.8" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_fade  02:1213 at D213  24 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="755.8" y="417.3" width="26.6" height="24.8" fill="#1f6feb"><title>psg_main_cmd_volume_add  02:05C7 at C5C7  23 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="782.9" y="417.3" width="26.6" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_volume_add  02:0FC4 at CFC4  23 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="810.1" y="417.3" width="25.5" height="24.8" fill="#1f6feb"><title>psg_main_cmd_transpose_all  02:07BE at C7BE  22 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="836.0" y="417.3" width="25.5" height="24.8" fill="#1f6feb"><title>psg_sub_cmd_transpose_all  02:11BB at D1BB  22 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="862.0" y="417.3" width="20.7" height="24.8" fill="#1f6feb"><title>psg_main_cmd_tempo  02:0585 at C585  18 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="442.6" width="22.0" height="23.3" fill="#1f6feb"><title>psg_main_cmd_jump  02:0742 at C742  18 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="466.5" width="22.0" height="23.3" fill="#1f6feb"><title>psg_main_add_pitch  02:0C14 at CC14  18 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="490.3" width="22.0" height="23.3" fill="#1f6feb"><title>psg_sub_cmd_jump  02:113F at D13F  18 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="514.2" width="22.0" height="23.3" fill="#1f6feb"><title>psg_sub_add_pitch  02:1611 at D611  18 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="538.0" width="22.0" height="22.0" fill="#1f6feb"><title>psg_off  02:0019 at C019  17 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="727.5" y="560.5" width="22.0" height="22.0" fill="#1f6feb"><title>psg_main_cmd_volume  02:0597 at C597  17 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_main_stack_top  02:083D at C83D  17 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.9" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_sub_cmd_volume  02:0F94 at CF94  17 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="795.7" y="442.6" width="22.4" height="21.7" fill="#1f6feb"><title>psg_sub_stack_top  02:123A at D23A  17 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="818.6" y="442.6" width="21.0" height="21.7" fill="#1f6feb"><title>psg_main_cmd_quantize  02:05B7 at C5B7  16 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="840.1" y="442.6" width="21.0" height="21.7" fill="#1f6feb"><title>psg_main_cmd_transpose_add  02:07AE at C7AE  16 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="861.7" y="442.6" width="21.0" height="21.7" fill="#1f6feb"><title>psg_sub_cmd_quantize  02:0FB4 at CFB4  16 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="464.8" width="21.7" height="21.0" fill="#1f6feb"><title>psg_sub_cmd_transpose_add  02:11AB at D1AB  16 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="486.3" width="21.7" height="19.7" fill="#1f6feb"><title>psg_play  02:0142 at C142  15 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="506.4" width="21.7" height="19.7" fill="#1f6feb"><title>psg_main_cmd_balance  02:05A8 at C5A8  15 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="526.6" width="21.7" height="19.7" fill="#1f6feb"><title>psg_sub_cmd_balance  02:0FA5 at CFA5  15 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="546.8" width="21.7" height="18.3" fill="#1f6feb"><title>psg_main_wave_offset  02:0D04 at CD04  14 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="750.0" y="565.6" width="21.7" height="17.0" fill="#1f6feb"><title>psg_main_cmd_loop  02:05DE at C5DE  13 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="464.8" width="19.5" height="18.8" fill="#1f6feb"><title>psg_main_cmd_loop_mark  02:05EB at C5EB  13 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="792.2" y="464.8" width="19.5" height="18.8" fill="#1f6feb"><title>psg_sub_cmd_loop  02:0FDB at CFDB  13 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="812.3" y="464.8" width="19.5" height="18.8" fill="#1f6feb"><title>psg_sub_cmd_loop_mark  02:0FE8 at CFE8  13 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="832.3" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_bank  02:00DB at C0DB  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="849.3" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_track  02:00E6 at C0E6  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="866.3" y="464.8" width="16.5" height="18.8" fill="#1f6feb"><title>psg_wave  02:00F1 at C0F1  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="484.1" width="16.1" height="19.3" fill="#1f6feb"><title>psg_env  02:00FC at C0FC  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="503.9" width="16.1" height="19.3" fill="#1f6feb"><title>psg_fm  02:0107 at C107  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="523.7" width="16.1" height="19.3" fill="#1f6feb"><title>psg_pe  02:0112 at C112  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="543.5" width="16.1" height="19.3" fill="#1f6feb"><title>psg_pc  02:011D at C11D  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="772.2" y="563.3" width="16.1" height="19.3" fill="#1f6feb"><title>psg_main_cmd_volume_slide  02:07D4 at C7D4  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_main_cmd_right_slide  02:07DF at C7DF  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="807.7" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_main_cmd_left_slide  02:07EA at C7EA  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="826.6" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_volume_slide  02:11D1 at D1D1  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="845.4" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_right_slide  02:11DC at D1DC  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="864.3" y="484.1" width="18.4" height="16.9" fill="#1f6feb"><title>psg_sub_cmd_left_slide  02:11E7 at D1E7  11 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="501.5" width="17.4" height="16.1" fill="#1f6feb"><title>psg_main_cmd_length_unit  02:0559 at C559  10 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="518.2" width="17.4" height="16.1" fill="#1f6feb"><title>psg_main_cmd_effect_octave  02:06F7 at C6F7  10 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="534.8" width="17.4" height="16.1" fill="#1f6feb"><title>psg_sub_cmd_length_unit  02:0F68 at CF68  10 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="551.4" width="17.4" height="16.1" fill="#1f6feb"><title>psg_sub_cmd_effect_octave  02:10F4 at D0F4  10 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="788.8" y="568.1" width="17.4" height="14.5" fill="#1f6feb"><title>psg_main_cmd_octave_up  02:056B at C56B  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="806.7" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_cmd_octave_down  02:0574 at C574  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.0" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_cmd_transpose  02:07A5 at C7A5  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="837.3" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_main_skip_byte  02:0834 at C834  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.6" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_sub_cmd_octave_up  02:0F7A at CF7A  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="867.9" y="501.5" width="14.8" height="17.1" fill="#1f6feb"><title>psg_sub_cmd_octave_down  02:0F83 at CF83  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="806.7" y="519.1" width="15.4" height="16.4" fill="#1f6feb"><title>psg_sub_cmd_transpose  02:11A2 at D1A2  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="806.7" y="536.0" width="15.4" height="16.4" fill="#1f6feb"><title>psg_sub_skip_byte  02:1231 at D231  9 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="806.7" y="552.9" width="15.4" height="14.5" fill="#1f6feb"><title>psg_main_cmd_octave  02:0563 at C563  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="806.7" y="568.0" width="15.4" height="14.5" fill="#1f6feb"><title>psg_main_cmd_tie  02:057D at C57D  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.6" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_wave  02:0653 at C653  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="837.7" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_fm_delay  02:06EF at C6EF  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.9" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_pe_delay  02:0722 at C722  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="868.1" y="519.1" width="14.7" height="15.2" fill="#1f6feb"><title>psg_main_cmd_detune  02:072A at C72A  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.6" y="534.8" width="14.4" height="15.6" fill="#1f6feb"><title>psg_main_cmd_sweep_step  02:0732 at C732  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.6" y="550.9" width="14.4" height="15.6" fill="#1f6feb"><title>psg_main_cmd_sweep_time  02:073A at C73A  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="822.6" y="567.0" width="14.4" height="15.6" fill="#1f6feb"><title>psg_sub_cmd_octave  02:0F72 at CF72  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="837.4" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_tie  02:0F8C at CF8C  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.7" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_wave  02:1050 at D050  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="868.0" y="534.8" width="14.8" height="15.1" fill="#1f6feb"><title>psg_sub_cmd_fm_delay  02:10EC at D0EC  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="837.4" y="550.5" width="14.2" height="15.8" fill="#1f6feb"><title>psg_sub_cmd_pe_delay  02:111F at D11F  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="837.4" y="566.7" width="14.2" height="15.8" fill="#1f6feb"><title>psg_sub_cmd_detune  02:1127 at D127  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.1" y="550.5" width="15.1" height="14.8" fill="#1f6feb"><title>psg_sub_cmd_sweep_step  02:112F at D12F  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="867.6" y="550.5" width="15.1" height="14.8" fill="#1f6feb"><title>psg_sub_cmd_sweep_time  02:1137 at D137  8 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="852.1" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_dcnt  02:02E9 at C2E9  6 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="862.5" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_main_cmd_end  02:082E at C82E  6 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="872.8" y="565.8" width="9.9" height="16.7" fill="#1f6feb"><title>psg_sub_cmd_end  02:122B at D22B  6 B  M2  [Bank 02 ($C000)]</title></rect>
+<rect x="884.7" y="52.0" width="315.3" height="532.5" fill="#f6f8fa" stroke="#ffffff"/>
+<text x="887.7" y="63.0" font-size="10" fill="#24292f">Bank 03 ($C000)</text>
+<rect x="886.2" y="67.5" width="156.1" height="102.5" fill="#d0d7de"><title>(not filed)  03:0085 at C085  541 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1042.8" y="67.5" width="155.2" height="102.5" fill="#d0d7de"><title>(not filed)  03:07F4 at C7F4  538 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="170.5" width="87.7" height="87.5" fill="#d0d7de"><title>(not filed)  03:06F0 at C6F0  260 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="974.4" y="170.5" width="80.2" height="87.5" fill="#d0d7de"><title>(not filed)  03:02A2 at C2A2  238 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1055.1" y="170.5" width="73.1" height="87.5" fill="#d0d7de"><title>(not filed)  03:0B14 at CB14  217 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1128.7" y="170.5" width="69.3" height="87.5" fill="#1f6feb"><title>bm_move_list  03:1713 at D713  206 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="258.5" width="65.8" height="73.3" fill="#d0d7de"><title>(not filed)  03:0A0E at CA0E  164 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="952.5" y="258.5" width="64.5" height="73.3" fill="#d0d7de"><title>(not filed)  03:064F at C64F  161 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1017.5" y="258.5" width="63.7" height="73.3" fill="#d0d7de"><title>(not filed)  03:0C71 at CC71  159 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1081.7" y="258.5" width="58.5" height="73.3" fill="#d0d7de"><title>(not filed)  03:0448 at C448  146 B  to do  [Bank 03 ($C000)]</title></rect>
 <rect x="1140.7" y="258.5" width="57.3" height="73.3" fill="#1f6feb"><title>bm_act_delete_ask  03:199A at D99A  143 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="332.3" width="61.7" height="64.8" fill="#d0d7de"><title>(not filed)  03:0390 at C390  136 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="397.6" width="61.7" height="64.8" fill="#d0d7de"><title>(not filed)  03:0551 at C551  136 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="463.0" width="61.7" height="60.0" fill="#1f6feb"><title>bm_draw_file_row  03:0FC9 at CFC9  126 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="885.8" y="523.5" width="61.7" height="59.1" fill="#1f6feb"><title>bm_draw_cursor  03:17F0 at D7F0  124 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="948.0" y="332.3" width="65.3" height="53.0" fill="#d0d7de"><title>(not filed)  03:05D9 at C5D9  118 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1013.8" y="332.3" width="46.9" height="53.0" fill="#d0d7de"><title>(not filed)  03:0C1C at CC1C  85 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1061.3" y="332.3" width="45.8" height="53.0" fill="#1f6feb"><title>div_s16  03:0DDB at CDDB  83 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1107.6" y="332.3" width="45.8" height="53.0" fill="#1f6feb"><title>bm_fill_vram  03:162E at D62E  83 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="332.3" width="61.6" height="64.8" fill="#d0d7de"><title>(not filed)  03:0390 at C390  136 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="397.6" width="61.6" height="64.8" fill="#d0d7de"><title>(not filed)  03:0551 at C551  136 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="463.0" width="61.6" height="60.0" fill="#1f6feb"><title>bm_draw_file_row  03:0FC9 at CFC9  126 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="886.2" y="523.5" width="61.6" height="59.1" fill="#1f6feb"><title>bm_draw_cursor  03:17F0 at D7F0  124 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="948.3" y="332.3" width="65.3" height="53.0" fill="#d0d7de"><title>(not filed)  03:05D9 at C5D9  118 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1014.1" y="332.3" width="46.9" height="53.0" fill="#d0d7de"><title>(not filed)  03:0C1C at CC1C  85 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1061.4" y="332.3" width="45.7" height="53.0" fill="#1f6feb"><title>div_s16  03:0DDB at CDDB  83 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1107.7" y="332.3" width="45.7" height="53.0" fill="#1f6feb"><title>bm_fill_vram  03:162E at D62E  83 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1153.9" y="332.3" width="44.1" height="53.0" fill="#1f6feb"><title>bm_upload_glyph  03:1536 at D536  80 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="948.0" y="385.9" width="43.0" height="52.4" fill="#1f6feb"><title>bm_load_graphics  03:138C at D38C  77 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="948.0" y="438.8" width="43.0" height="50.3" fill="#1f6feb"><title>bm_draw_texts  03:1078 at D078  74 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="948.0" y="489.6" width="43.0" height="48.3" fill="#1f6feb"><title>bm_act_format_ask  03:1908 at D908  71 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="948.0" y="538.4" width="43.0" height="44.2" fill="#d0d7de"><title>(not filed)  03:0AB2 at CAB2  65 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="991.5" y="385.9" width="43.7" height="42.0" fill="#1f6feb"><title>bm_write_words  03:12E7 at D2E7  63 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="991.5" y="428.4" width="43.7" height="41.4" fill="#1f6feb"><title>bm_act_list  03:195C at D95C  62 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="991.5" y="470.3" width="43.7" height="39.3" fill="#1f6feb"><title>mul_s16  03:0D57 at CD57  59 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="991.5" y="510.1" width="43.7" height="38.7" fill="#1f6feb"><title>sqrt_byte  03:0E89 at CE89  58 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="991.5" y="549.3" width="43.7" height="33.3" fill="#d0d7de"><title>(not filed)  03:04DA at C4DA  50 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="385.9" width="40.8" height="34.9" fill="#1f6feb"><title>mul_u16  03:0D92 at CD92  49 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1077.0" y="385.9" width="40.8" height="34.9" fill="#1f6feb"><title>bm_screen_init  03:135B at D35B  49 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1118.4" y="385.9" width="40.0" height="34.9" fill="#d0d7de"><title>(not filed)  03:0418 at C418  48 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="948.3" y="385.9" width="42.9" height="52.4" fill="#1f6feb"><title>bm_load_graphics  03:138C at D38C  77 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="948.3" y="438.8" width="42.9" height="50.3" fill="#1f6feb"><title>bm_draw_texts  03:1078 at D078  74 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="948.3" y="489.6" width="42.9" height="48.3" fill="#1f6feb"><title>bm_act_format_ask  03:1908 at D908  71 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="948.3" y="538.4" width="42.9" height="44.2" fill="#d0d7de"><title>(not filed)  03:0AB2 at CAB2  65 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="991.7" y="385.9" width="43.7" height="42.0" fill="#1f6feb"><title>bm_write_words  03:12E7 at D2E7  63 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="991.7" y="428.4" width="43.7" height="41.4" fill="#1f6feb"><title>bm_act_list  03:195C at D95C  62 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="991.7" y="470.3" width="43.7" height="39.3" fill="#1f6feb"><title>mul_s16  03:0D57 at CD57  59 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="991.7" y="510.1" width="43.7" height="38.7" fill="#1f6feb"><title>sqrt_byte  03:0E89 at CE89  58 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="991.7" y="549.3" width="43.7" height="33.3" fill="#d0d7de"><title>(not filed)  03:04DA at C4DA  50 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="385.9" width="40.8" height="34.9" fill="#1f6feb"><title>mul_u16  03:0D92 at CD92  49 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1077.2" y="385.9" width="40.8" height="34.9" fill="#1f6feb"><title>bm_screen_init  03:135B at D35B  49 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1118.5" y="385.9" width="39.9" height="34.9" fill="#d0d7de"><title>(not filed)  03:0418 at C418  48 B  to do  [Bank 03 ($C000)]</title></rect>
 <rect x="1158.9" y="385.9" width="39.1" height="34.9" fill="#1f6feb"><title>bm_pad_repeat  03:0F9A at CF9A  47 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="421.3" width="37.2" height="33.6" fill="#d0d7de"><title>(not filed)  03:003C at C03C  43 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="455.4" width="37.2" height="32.8" fill="#1f6feb"><title>mul_s8  03:0D10 at CD10  42 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="488.7" width="37.2" height="32.8" fill="#1f6feb"><title>div_u16_core  03:0E4B at CE4B  42 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="522.0" width="37.2" height="31.2" fill="#d0d7de"><title>(not filed)  03:0529 at C529  40 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1035.7" y="553.7" width="37.2" height="28.8" fill="#1f6feb"><title>bm_draw_row_number  03:1047 at D047  37 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="421.3" width="32.2" height="31.5" fill="#1f6feb"><title>bm_decimal  03:1326 at D326  35 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1106.0" y="421.3" width="31.3" height="31.5" fill="#d0d7de"><title>(not filed)  03:0F78 at CF78  34 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1137.8" y="421.3" width="30.3" height="31.5" fill="#1f6feb"><title>bm_count_files  03:158E at D58E  33 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1168.6" y="421.3" width="29.4" height="31.5" fill="#1f6feb"><title>bm_move_menu  03:16DD at D6DD  32 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="453.2" width="31.9" height="27.2" fill="#d0d7de"><title>(not filed)  03:0067 at C067  30 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1105.7" y="453.2" width="30.8" height="27.2" fill="#d0d7de"><title>(not filed)  03:050C at C50C  29 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1137.0" y="453.2" width="30.8" height="27.2" fill="#1f6feb"><title>div_u16  03:0E2E at CE2E  29 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="421.3" width="37.1" height="33.6" fill="#d0d7de"><title>(not filed)  03:003C at C03C  43 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="455.4" width="37.1" height="32.8" fill="#1f6feb"><title>mul_s8  03:0D10 at CD10  42 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="488.7" width="37.1" height="32.8" fill="#1f6feb"><title>div_u16_core  03:0E4B at CE4B  42 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="522.0" width="37.1" height="31.2" fill="#d0d7de"><title>(not filed)  03:0529 at C529  40 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1035.9" y="553.7" width="37.1" height="28.8" fill="#1f6feb"><title>bm_draw_row_number  03:1047 at D047  37 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="421.3" width="32.1" height="31.5" fill="#1f6feb"><title>bm_decimal  03:1326 at D326  35 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1106.2" y="421.3" width="31.2" height="31.5" fill="#d0d7de"><title>(not filed)  03:0F78 at CF78  34 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1137.9" y="421.3" width="30.3" height="31.5" fill="#1f6feb"><title>bm_count_files  03:158E at D58E  33 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1168.7" y="421.3" width="29.3" height="31.5" fill="#1f6feb"><title>bm_move_menu  03:16DD at D6DD  32 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="453.2" width="31.8" height="27.2" fill="#d0d7de"><title>(not filed)  03:0067 at C067  30 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1105.8" y="453.2" width="30.7" height="27.2" fill="#d0d7de"><title>(not filed)  03:050C at C50C  29 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1137.1" y="453.2" width="30.7" height="27.2" fill="#1f6feb"><title>div_u16  03:0E2E at CE2E  29 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1168.3" y="453.2" width="29.7" height="27.2" fill="#1f6feb"><title>bm_redraw_list  03:15FD at D5FD  28 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="480.9" width="28.4" height="27.4" fill="#d0d7de"><title>(not filed)  03:0AF3 at CAF3  27 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="508.8" width="28.4" height="25.3" fill="#1f6feb"><title>mul_u8_ax  03:0D3E at CD3E  25 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="534.5" width="28.4" height="24.3" fill="#1f6feb"><title>div_u8  03:0DC3 at CDC3  24 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1073.3" y="559.3" width="28.4" height="23.2" fill="#1f6feb"><title>bm_act_formatted  03:1A2B at DA2B  23 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1102.3" y="480.9" width="24.1" height="26.2" fill="#1f6feb"><title>bm_move_yes_no  03:16FD at D6FD  22 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1126.9" y="480.9" width="24.1" height="26.2" fill="#1f6feb"><title>bm_menu_list  03:18D8 at D8D8  22 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1151.5" y="480.9" width="23.0" height="26.2" fill="#1f6feb"><title>bm_draw_menu_screen  03:15C6 at D5C6  21 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="480.9" width="28.4" height="27.4" fill="#d0d7de"><title>(not filed)  03:0AF3 at CAF3  27 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="508.8" width="28.4" height="25.3" fill="#1f6feb"><title>mul_u8_ax  03:0D3E at CD3E  25 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="534.5" width="28.4" height="24.3" fill="#1f6feb"><title>div_u8  03:0DC3 at CDC3  24 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1073.5" y="559.3" width="28.4" height="23.2" fill="#1f6feb"><title>bm_act_formatted  03:1A2B at DA2B  23 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1102.4" y="480.9" width="24.1" height="26.2" fill="#1f6feb"><title>bm_move_yes_no  03:16FD at D6FD  22 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1127.0" y="480.9" width="24.1" height="26.2" fill="#1f6feb"><title>bm_menu_list  03:18D8 at D8D8  22 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1151.6" y="480.9" width="23.0" height="26.2" fill="#1f6feb"><title>bm_draw_menu_screen  03:15C6 at D5C6  21 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1175.0" y="480.9" width="23.0" height="26.2" fill="#1f6feb"><title>bm_draw_format_screen  03:15E0 at D5E0  21 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1102.3" y="507.6" width="22.9" height="25.1" fill="#1f6feb"><title>sqrt_u16  03:0E75 at CE75  20 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1102.3" y="533.2" width="22.9" height="25.1" fill="#1f6feb"><title>bm_menu_format  03:18EE at D8EE  20 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1102.3" y="558.7" width="22.9" height="23.8" fill="#d0d7de"><title>(not filed)  03:0BED at CBED  19 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1102.4" y="507.6" width="22.8" height="25.1" fill="#1f6feb"><title>sqrt_u16  03:0E75 at CE75  20 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1102.4" y="533.2" width="22.8" height="25.1" fill="#1f6feb"><title>bm_menu_format  03:18EE at D8EE  20 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1102.4" y="558.7" width="22.8" height="23.8" fill="#d0d7de"><title>(not filed)  03:0BED at CBED  19 B  to do  [Bank 03 ($C000)]</title></rect>
 <rect x="1125.7" y="507.6" width="25.2" height="20.4" fill="#1f6feb"><title>bm_clear_line  03:1349 at D349  18 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1151.4" y="507.6" width="23.8" height="20.4" fill="#1f6feb"><title>bm_draw_page  03:1619 at D619  17 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1175.6" y="507.6" width="22.4" height="20.4" fill="#1f6feb"><title>bm_act_menu  03:18C2 at D8C2  16 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1125.7" y="528.5" width="23.1" height="18.5" fill="#1f6feb"><title>bm_init_screen_state  03:15AF at D5AF  15 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1125.7" y="547.5" width="23.1" height="17.3" fill="#d0d7de"><title>(not filed)  03:0C00 at CC00  14 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1125.7" y="565.3" width="23.1" height="17.3" fill="#d0d7de"><title>(not filed)  03:0C0E at CC0E  14 B  to do  [Bank 03 ($C000)]</title></rect>
-<rect x="1149.2" y="528.5" width="24.1" height="16.5" fill="#1f6feb"><title>bm_draw_cursors  03:17E2 at D7E2  14 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1175.7" y="507.6" width="22.3" height="20.4" fill="#1f6feb"><title>bm_act_menu  03:18C2 at D8C2  16 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1125.7" y="528.5" width="23.0" height="18.5" fill="#1f6feb"><title>bm_init_screen_state  03:15AF at D5AF  15 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1125.7" y="547.5" width="23.0" height="17.3" fill="#d0d7de"><title>(not filed)  03:0C00 at CC00  14 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1125.7" y="565.3" width="23.0" height="17.3" fill="#d0d7de"><title>(not filed)  03:0C0E at CC0E  14 B  to do  [Bank 03 ($C000)]</title></rect>
+<rect x="1149.3" y="528.5" width="24.1" height="16.5" fill="#1f6feb"><title>bm_draw_cursors  03:17E2 at D7E2  14 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1173.9" y="528.5" width="24.1" height="16.5" fill="#1f6feb"><title>bm_act_deleted  03:1A42 at DA42  14 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1149.2" y="545.5" width="16.2" height="19.2" fill="#1f6feb"><title>atan_byte  03:0ED2 at CED2  11 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1149.2" y="565.1" width="16.2" height="17.4" fill="#1f6feb"><title>sin_byte  03:0EC8 at CEC8  10 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1149.3" y="545.5" width="16.2" height="19.2" fill="#1f6feb"><title>atan_byte  03:0ED2 at CED2  11 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1149.3" y="565.1" width="16.2" height="17.4" fill="#1f6feb"><title>sin_byte  03:0EC8 at CEC8  10 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1165.9" y="545.5" width="15.8" height="14.2" fill="#1f6feb"><title>bm_move_cursor  03:16C9 at D6C9  8 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1182.2" y="545.5" width="15.8" height="14.2" fill="#1f6feb"><title>bm_act  03:18AE at D8AE  8 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1165.9" y="560.1" width="15.1" height="11.0" fill="#d0d7de"><title>(not filed)  03:0B0E at CB0E  6 B  to do  [Bank 03 ($C000)]</title></rect>
 <rect x="1165.9" y="571.6" width="15.1" height="11.0" fill="#1f6feb"><title>bm_menu_exit  03:1902 at D902  6 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1181.5" y="560.1" width="16.5" height="8.3" fill="#1f6feb"><title>cos_byte  03:0EC3 at CEC3  5 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="1181.5" y="568.9" width="8.0" height="13.6" fill="#1f6feb"><title>mul_u8  03:0D3A at CD3A  4 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1181.6" y="560.1" width="16.4" height="8.3" fill="#1f6feb"><title>cos_byte  03:0EC3 at CEC3  5 B  M2  [Bank 03 ($C000)]</title></rect>
+<rect x="1181.6" y="568.9" width="8.0" height="13.6" fill="#1f6feb"><title>mul_u8  03:0D3A at CD3A  4 B  M2  [Bank 03 ($C000)]</title></rect>
 <rect x="1190.0" y="568.9" width="8.0" height="13.6" fill="#1f6feb"><title>bm_draw_list_screen  03:15F9 at D5F9  4 B  M2  [Bank 03 ($C000)]</title></rect>
-<rect x="555.8" y="584.5" width="536.7" height="227.5" fill="#f6f8fa" stroke="#ffffff"/>
-<text x="558.8" y="595.5" font-size="10" fill="#24292f">Bank 17 ($4000)</text>
-<rect x="557.3" y="600.0" width="118.9" height="210.0" fill="#d0d7de"><title>(not filed)  17:0F8E at 4F8E  877 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="676.7" y="600.0" width="82.4" height="102.5" fill="#d0d7de"><title>(not filed)  17:1986 at 5986  298 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="676.7" y="703.0" width="82.4" height="55.1" fill="#d0d7de"><title>(not filed)  17:0349 at 4349  161 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="676.7" y="758.7" width="82.4" height="51.3" fill="#d0d7de"><title>(not filed)  17:182A at 582A  150 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="759.7" y="600.0" width="63.4" height="66.4" fill="#d0d7de"><title>(not filed)  17:1ACF at 5ACF  149 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="759.7" y="666.9" width="63.4" height="51.6" fill="#d0d7de"><title>(not filed)  17:1586 at 5586  116 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="759.7" y="719.0" width="63.4" height="49.3" fill="#d0d7de"><title>(not filed)  17:15FA at 55FA  111 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="759.7" y="768.8" width="63.4" height="41.2" fill="#d0d7de"><title>(not filed)  17:0202 at 4202  93 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="823.5" y="600.0" width="44.3" height="55.8" fill="#d0d7de"><title>(not filed)  17:0048 at 4048  88 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="823.5" y="656.3" width="44.3" height="55.2" fill="#d0d7de"><title>(not filed)  17:177E at 577E  87 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="823.5" y="712.0" width="44.3" height="52.6" fill="#d0d7de"><title>(not filed)  17:172B at 572B  83 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="823.5" y="765.1" width="44.3" height="44.9" fill="#d0d7de"><title>(not filed)  17:1B88 at 5B88  71 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="868.3" y="600.0" width="41.2" height="45.6" fill="#d0d7de"><title>(not filed)  17:013F at 413F  67 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="868.3" y="646.1" width="41.2" height="40.8" fill="#d0d7de"><title>(not filed)  17:00D3 at 40D3  60 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="868.3" y="687.4" width="41.2" height="40.8" fill="#d0d7de"><title>(not filed)  17:1C6F at 5C6F  60 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="868.3" y="728.7" width="41.2" height="40.8" fill="#d0d7de"><title>(not filed)  17:1CBD at 5CBD  60 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="868.3" y="769.9" width="41.2" height="40.1" fill="#d0d7de"><title>(not filed)  17:166D at 566D  59 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="910.0" y="600.0" width="45.4" height="36.4" fill="#d0d7de"><title>(not filed)  17:16A8 at 56A8  59 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="955.8" y="600.0" width="44.6" height="36.4" fill="#d0d7de"><title>(not filed)  17:025F at 425F  58 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1000.9" y="600.0" width="44.6" height="36.4" fill="#d0d7de"><title>(not filed)  17:154C at 554C  58 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1046.0" y="600.0" width="44.6" height="36.4" fill="#d0d7de"><title>(not filed)  17:18C0 at 58C0  58 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="910.0" y="636.9" width="35.0" height="43.9" fill="#d0d7de"><title>(not filed)  17:077D at 477D  55 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="910.0" y="681.3" width="35.0" height="43.9" fill="#d0d7de"><title>(not filed)  17:1513 at 5513  55 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="910.0" y="725.7" width="35.0" height="42.3" fill="#d0d7de"><title>(not filed)  17:02C2 at 42C2  53 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="910.0" y="768.5" width="35.0" height="41.5" fill="#d0d7de"><title>(not filed)  loose code  52 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="945.4" y="636.9" width="38.0" height="37.5" fill="#d0d7de"><title>(not filed)  17:16F8 at 56F8  51 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="983.9" y="636.9" width="38.0" height="37.5" fill="#d0d7de"><title>(not filed)  17:1936 at 5936  51 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1022.4" y="636.9" width="36.5" height="37.5" fill="#d0d7de"><title>(not filed)  17:14E2 at 54E2  49 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1059.3" y="636.9" width="31.2" height="37.5" fill="#d0d7de"><title>(not filed)  17:1BCF at 5BCF  42 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="945.4" y="674.9" width="32.9" height="34.7" fill="#d0d7de"><title>(not filed)  17:0299 at 4299  41 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="945.4" y="710.1" width="32.9" height="34.7" fill="#d0d7de"><title>(not filed)  17:1BF9 at 5BF9  41 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="945.4" y="745.3" width="32.9" height="32.1" fill="#d0d7de"><title>(not filed)  17:0323 at 4323  38 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="945.4" y="777.9" width="32.9" height="32.1" fill="#d0d7de"><title>(not filed)  17:1CF9 at 5CF9  38 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="978.8" y="674.9" width="30.7" height="33.5" fill="#d0d7de"><title>(not filed)  17:17F4 at 57F4  37 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1010.0" y="674.9" width="28.2" height="33.5" fill="#d0d7de"><title>(not filed)  17:18FA at 58FA  34 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1038.7" y="674.9" width="25.7" height="33.5" fill="#d0d7de"><title>(not filed)  17:02F7 at 42F7  31 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1064.9" y="674.9" width="25.7" height="33.5" fill="#d0d7de"><title>(not filed)  17:1B64 at 5B64  31 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="978.8" y="708.9" width="29.7" height="27.0" fill="#d0d7de"><title>(not filed)  17:1969 at 5969  29 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="978.8" y="736.4" width="29.7" height="25.1" fill="#d0d7de"><title>(not filed)  17:002D at 402D  27 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="978.8" y="762.1" width="29.7" height="25.1" fill="#d0d7de"><title>(not filed)  17:1C22 at 5C22  27 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="978.8" y="787.7" width="29.7" height="22.3" fill="#d0d7de"><title>(not filed)  17:0015 at 4015  24 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1009.0" y="708.9" width="29.3" height="22.6" fill="#d0d7de"><title>(not filed)  17:03EA at 43EA  24 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1038.8" y="708.9" width="25.6" height="22.6" fill="#d0d7de"><title>(not filed)  17:0000 at 4000  21 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1064.9" y="708.9" width="25.6" height="22.6" fill="#d0d7de"><title>(not filed)  17:16E3 at 56E3  21 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1009.0" y="731.9" width="19.9" height="26.2" fill="#d0d7de"><title>(not filed)  17:00C0 at 40C0  19 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1009.0" y="758.6" width="19.9" height="26.2" fill="#d0d7de"><title>(not filed)  17:14BB at 54BB  19 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1009.0" y="785.2" width="19.9" height="24.8" fill="#d0d7de"><title>(not filed)  17:17E2 at 57E2  18 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1029.4" y="731.9" width="21.3" height="21.8" fill="#d0d7de"><title>(not filed)  17:1819 at 5819  17 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1051.2" y="731.9" width="21.3" height="21.8" fill="#d0d7de"><title>(not filed)  17:1C3D at 5C3D  17 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1073.1" y="731.9" width="17.5" height="21.8" fill="#d0d7de"><title>(not filed)  17:1928 at 5928  14 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1029.4" y="754.2" width="19.9" height="19.2" fill="#d0d7de"><title>(not filed)  17:1C61 at 5C61  14 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1029.4" y="773.9" width="19.9" height="17.8" fill="#d0d7de"><title>(not filed)  17:0316 at 4316  13 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1029.4" y="792.2" width="19.9" height="17.8" fill="#d0d7de"><title>(not filed)  17:17D5 at 57D5  13 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1049.8" y="754.2" width="20.1" height="16.2" fill="#d0d7de"><title>(not filed)  17:1C55 at 5C55  12 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1070.4" y="754.2" width="20.1" height="16.2" fill="#d0d7de"><title>(not filed)  17:1D1F at 5D1F  12 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1049.8" y="770.9" width="14.7" height="20.2" fill="#d0d7de"><title>(not filed)  17:1CAB at 5CAB  11 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1049.8" y="791.6" width="14.7" height="18.4" fill="#d0d7de"><title>(not filed)  17:14CE at 54CE  10 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1065.0" y="770.9" width="13.2" height="20.4" fill="#d0d7de"><title>(not filed)  17:14D8 at 54D8  10 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1078.7" y="770.9" width="11.8" height="20.4" fill="#d0d7de"><title>(not filed)  17:010F at 410F  9 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1065.0" y="791.8" width="10.2" height="18.2" fill="#d0d7de"><title>(not filed)  17:1C4E at 5C4E  7 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1075.7" y="791.8" width="14.8" height="12.6" fill="#d0d7de"><title>(not filed)  17:1CB6 at 5CB6  7 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1075.7" y="804.9" width="14.8" height="5.1" fill="#d0d7de"><title>(not filed)  17:1AB6 at 5AB6  3 B  to do  [Bank 17 ($4000)]</title></rect>
-<rect x="1092.5" y="584.5" width="107.5" height="227.5" fill="#f6f8fa" stroke="#ffffff"/>
-<text x="1095.5" y="595.5" font-size="10" fill="#24292f">Bank 01 ($C000)</text>
-<rect x="1094.0" y="600.0" width="104.0" height="51.5" fill="#1f6feb"><title>start_screen  01:0860 at C860  194 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1094.0" y="652.0" width="52.8" height="51.5" fill="#1f6feb"><title>msf_to_lba  01:0C17 at CC17  99 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1147.3" y="652.0" width="50.7" height="51.5" fill="#1f6feb"><title>init_card_hardware  01:0B64 at CB64  95 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1094.0" y="704.1" width="51.7" height="48.3" fill="#1f6feb"><title>load_font  01:0C9E at CC9E  91 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1146.3" y="704.1" width="25.9" height="48.3" fill="#1f6feb"><title>text_cursor  01:0922 at C922  46 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1172.7" y="704.1" width="25.3" height="48.3" fill="#1f6feb"><title>boot_display  01:0BC3 at CBC3  45 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1094.0" y="752.9" width="35.9" height="29.5" fill="#1f6feb"><title>clear_vram  01:0BF0 at CBF0  39 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1094.0" y="782.8" width="35.9" height="27.2" fill="#1f6feb"><title>init_card_vectors  01:0B30 at CB30  36 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1130.5" y="752.9" width="28.2" height="31.7" fill="#1f6feb"><title>card_boot_init  01:0B0F at CB0F  33 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1130.5" y="785.1" width="28.2" height="24.9" fill="#1f6feb"><title>print_text  01:0950 at C950  26 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1159.1" y="752.9" width="20.8" height="25.8" fill="#1f6feb"><title>lba_add_term  01:0C83 at CC83  20 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1180.4" y="752.9" width="17.6" height="25.8" fill="#1f6feb"><title>print_text_run  01:096A at C96A  17 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1159.1" y="779.2" width="24.5" height="17.4" fill="#1f6feb"><title>reset_cd_unit  01:0B54 at CB54  16 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1159.1" y="797.1" width="24.5" height="12.9" fill="#1f6feb"><title>print_load_error  01:0B03 at CB03  12 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1184.2" y="779.2" width="13.8" height="13.2" fill="#1f6feb"><title>lba_double_term  01:0C7A at CC7A  7 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1184.2" y="792.9" width="13.8" height="13.2" fill="#1f6feb"><title>lba_load_term  01:0C97 at CC97  7 B  M2  [Bank 01 ($C000)]</title></rect>
-<rect x="1184.2" y="806.6" width="13.8" height="3.4" fill="#1f6feb"><title>lba_double_and_add  01:0C81 at CC81  2 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="556.6" y="584.5" width="536.0" height="227.5" fill="#f6f8fa" stroke="#ffffff"/>
+<text x="559.6" y="595.5" font-size="10" fill="#24292f">Bank 17 ($4000)</text>
+<rect x="558.1" y="600.0" width="118.7" height="210.0" fill="#d0d7de"><title>(not filed)  17:0F8E at 4F8E  877 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="677.4" y="600.0" width="82.3" height="102.5" fill="#d0d7de"><title>(not filed)  17:1986 at 5986  298 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="677.4" y="703.0" width="82.3" height="55.1" fill="#d0d7de"><title>(not filed)  17:0349 at 4349  161 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="677.4" y="758.7" width="82.3" height="51.3" fill="#d0d7de"><title>(not filed)  17:182A at 582A  150 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="760.2" y="600.0" width="63.3" height="66.4" fill="#d0d7de"><title>(not filed)  17:1ACF at 5ACF  149 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="760.2" y="666.9" width="63.3" height="51.6" fill="#d0d7de"><title>(not filed)  17:1586 at 5586  116 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="760.2" y="719.0" width="63.3" height="49.3" fill="#d0d7de"><title>(not filed)  17:15FA at 55FA  111 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="760.2" y="768.8" width="63.3" height="41.2" fill="#d0d7de"><title>(not filed)  17:0202 at 4202  93 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="824.0" y="600.0" width="44.2" height="55.8" fill="#d0d7de"><title>(not filed)  17:0048 at 4048  88 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="824.0" y="656.3" width="44.2" height="55.2" fill="#d0d7de"><title>(not filed)  17:177E at 577E  87 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="824.0" y="712.0" width="44.2" height="52.6" fill="#d0d7de"><title>(not filed)  17:172B at 572B  83 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="824.0" y="765.1" width="44.2" height="44.9" fill="#d0d7de"><title>(not filed)  17:1B88 at 5B88  71 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="868.7" y="600.0" width="41.1" height="45.6" fill="#d0d7de"><title>(not filed)  17:013F at 413F  67 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="868.7" y="646.1" width="41.1" height="40.8" fill="#d0d7de"><title>(not filed)  17:00D3 at 40D3  60 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="868.7" y="687.4" width="41.1" height="40.8" fill="#d0d7de"><title>(not filed)  17:1C6F at 5C6F  60 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="868.7" y="728.7" width="41.1" height="40.8" fill="#d0d7de"><title>(not filed)  17:1CBD at 5CBD  60 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="868.7" y="769.9" width="41.1" height="40.1" fill="#d0d7de"><title>(not filed)  17:166D at 566D  59 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="910.3" y="600.0" width="45.3" height="36.4" fill="#d0d7de"><title>(not filed)  17:16A8 at 56A8  59 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="956.1" y="600.0" width="44.5" height="36.4" fill="#d0d7de"><title>(not filed)  17:025F at 425F  58 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1001.1" y="600.0" width="44.5" height="36.4" fill="#d0d7de"><title>(not filed)  17:154C at 554C  58 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1046.1" y="600.0" width="44.5" height="36.4" fill="#d0d7de"><title>(not filed)  17:18C0 at 58C0  58 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="910.3" y="636.9" width="34.9" height="43.9" fill="#d0d7de"><title>(not filed)  17:077D at 477D  55 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="910.3" y="681.3" width="34.9" height="43.9" fill="#d0d7de"><title>(not filed)  17:1513 at 5513  55 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="910.3" y="725.7" width="34.9" height="42.3" fill="#d0d7de"><title>(not filed)  17:02C2 at 42C2  53 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="910.3" y="768.5" width="34.9" height="41.5" fill="#d0d7de"><title>(not filed)  loose code  52 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="945.8" y="636.9" width="37.9" height="37.5" fill="#d0d7de"><title>(not filed)  17:16F8 at 56F8  51 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="984.2" y="636.9" width="37.9" height="37.5" fill="#d0d7de"><title>(not filed)  17:1936 at 5936  51 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1022.6" y="636.9" width="36.4" height="37.5" fill="#d0d7de"><title>(not filed)  17:14E2 at 54E2  49 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1059.5" y="636.9" width="31.1" height="37.5" fill="#d0d7de"><title>(not filed)  17:1BCF at 5BCF  42 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="945.8" y="674.9" width="32.8" height="34.7" fill="#d0d7de"><title>(not filed)  17:0299 at 4299  41 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="945.8" y="710.1" width="32.8" height="34.7" fill="#d0d7de"><title>(not filed)  17:1BF9 at 5BF9  41 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="945.8" y="745.3" width="32.8" height="32.1" fill="#d0d7de"><title>(not filed)  17:0323 at 4323  38 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="945.8" y="777.9" width="32.8" height="32.1" fill="#d0d7de"><title>(not filed)  17:1CF9 at 5CF9  38 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="979.1" y="674.9" width="30.7" height="33.5" fill="#d0d7de"><title>(not filed)  17:17F4 at 57F4  37 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1010.3" y="674.9" width="28.1" height="33.5" fill="#d0d7de"><title>(not filed)  17:18FA at 58FA  34 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1038.9" y="674.9" width="25.6" height="33.5" fill="#d0d7de"><title>(not filed)  17:02F7 at 42F7  31 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1065.0" y="674.9" width="25.6" height="33.5" fill="#d0d7de"><title>(not filed)  17:1B64 at 5B64  31 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="979.1" y="708.9" width="29.6" height="27.0" fill="#d0d7de"><title>(not filed)  17:1969 at 5969  29 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="979.1" y="736.4" width="29.6" height="25.1" fill="#d0d7de"><title>(not filed)  17:002D at 402D  27 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="979.1" y="762.1" width="29.6" height="25.1" fill="#d0d7de"><title>(not filed)  17:1C22 at 5C22  27 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="979.1" y="787.7" width="29.6" height="22.3" fill="#d0d7de"><title>(not filed)  17:0015 at 4015  24 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1009.2" y="708.9" width="29.3" height="22.6" fill="#d0d7de"><title>(not filed)  17:03EA at 43EA  24 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1039.0" y="708.9" width="25.6" height="22.6" fill="#d0d7de"><title>(not filed)  17:0000 at 4000  21 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1065.1" y="708.9" width="25.6" height="22.6" fill="#d0d7de"><title>(not filed)  17:16E3 at 56E3  21 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1009.2" y="731.9" width="19.9" height="26.2" fill="#d0d7de"><title>(not filed)  17:00C0 at 40C0  19 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1009.2" y="758.6" width="19.9" height="26.2" fill="#d0d7de"><title>(not filed)  17:14BB at 54BB  19 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1009.2" y="785.2" width="19.9" height="24.8" fill="#d0d7de"><title>(not filed)  17:17E2 at 57E2  18 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1029.6" y="731.9" width="21.3" height="21.8" fill="#d0d7de"><title>(not filed)  17:1819 at 5819  17 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1051.4" y="731.9" width="21.3" height="21.8" fill="#d0d7de"><title>(not filed)  17:1C3D at 5C3D  17 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1073.2" y="731.9" width="17.4" height="21.8" fill="#d0d7de"><title>(not filed)  17:1928 at 5928  14 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1029.6" y="754.2" width="19.8" height="19.2" fill="#d0d7de"><title>(not filed)  17:1C61 at 5C61  14 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1029.6" y="773.9" width="19.8" height="17.8" fill="#d0d7de"><title>(not filed)  17:0316 at 4316  13 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1029.6" y="792.2" width="19.8" height="17.8" fill="#d0d7de"><title>(not filed)  17:17D5 at 57D5  13 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1050.0" y="754.2" width="20.1" height="16.2" fill="#d0d7de"><title>(not filed)  17:1C55 at 5C55  12 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1070.6" y="754.2" width="20.1" height="16.2" fill="#d0d7de"><title>(not filed)  17:1D1F at 5D1F  12 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1050.0" y="770.9" width="14.7" height="20.2" fill="#d0d7de"><title>(not filed)  17:1CAB at 5CAB  11 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1050.0" y="791.6" width="14.7" height="18.4" fill="#d0d7de"><title>(not filed)  17:14CE at 54CE  10 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1065.1" y="770.9" width="13.2" height="20.4" fill="#d0d7de"><title>(not filed)  17:14D8 at 54D8  10 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1078.8" y="770.9" width="11.8" height="20.4" fill="#d0d7de"><title>(not filed)  17:010F at 410F  9 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1065.1" y="791.8" width="10.2" height="18.2" fill="#d0d7de"><title>(not filed)  17:1C4E at 5C4E  7 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1075.9" y="791.8" width="14.8" height="12.6" fill="#d0d7de"><title>(not filed)  17:1CB6 at 5CB6  7 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1075.9" y="804.9" width="14.8" height="5.1" fill="#d0d7de"><title>(not filed)  17:1AB6 at 5AB6  3 B  to do  [Bank 17 ($4000)]</title></rect>
+<rect x="1092.7" y="584.5" width="107.3" height="227.5" fill="#f6f8fa" stroke="#ffffff"/>
+<text x="1095.7" y="595.5" font-size="10" fill="#24292f">Bank 01 ($C000)</text>
+<rect x="1094.2" y="600.0" width="103.8" height="51.5" fill="#1f6feb"><title>start_screen  01:0860 at C860  194 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1094.2" y="652.0" width="52.7" height="51.5" fill="#1f6feb"><title>msf_to_lba  01:0C17 at CC17  99 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1147.4" y="652.0" width="50.6" height="51.5" fill="#1f6feb"><title>init_card_hardware  01:0B64 at CB64  95 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1094.2" y="704.1" width="68.8" height="36.2" fill="#1f6feb"><title>load_font  01:0C9E at CC9E  91 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1163.5" y="704.1" width="34.5" height="36.2" fill="#1f6feb"><title>text_cursor  01:0922 at C922  46 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1094.2" y="740.8" width="33.2" height="36.8" fill="#1f6feb"><title>boot_display  01:0BC3 at CBC3  45 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1094.2" y="778.1" width="33.2" height="31.9" fill="#1f6feb"><title>clear_vram  01:0BF0 at CBF0  39 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1127.9" y="740.8" width="27.2" height="35.9" fill="#1f6feb"><title>init_card_vectors  01:0B30 at CB30  36 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1127.9" y="777.2" width="27.2" height="32.8" fill="#1f6feb"><title>card_boot_init  01:0B0F at CB0F  33 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1155.6" y="740.8" width="23.8" height="29.5" fill="#1f6feb"><title>print_text  01:0950 at C950  26 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1179.8" y="740.8" width="18.2" height="29.5" fill="#1f6feb"><title>lba_add_term  01:0C83 at CC83  20 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1155.6" y="770.8" width="22.7" height="20.0" fill="#1f6feb"><title>print_text_run  01:096A at C96A  17 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1155.6" y="791.2" width="22.7" height="18.8" fill="#1f6feb"><title>reset_cd_unit  01:0B54 at CB54  16 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1178.8" y="770.8" width="19.2" height="16.5" fill="#1f6feb"><title>print_load_error  01:0B03 at CB03  12 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1178.8" y="787.8" width="19.2" height="9.4" fill="#1f6feb"><title>lba_double_term  01:0C7A at CC7A  7 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1178.8" y="797.7" width="14.8" height="12.3" fill="#1f6feb"><title>lba_load_term  01:0C97 at CC97  7 B  M2  [Bank 01 ($C000)]</title></rect>
+<rect x="1194.1" y="797.7" width="3.9" height="12.3" fill="#1f6feb"><title>lba_double_and_add  01:0C81 at CC81  2 B  M2  [Bank 01 ($C000)]</title></rect>
 </svg>

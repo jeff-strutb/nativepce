@@ -152,3 +152,26 @@ player_read_subq:
     jsr vec_cd_subq
     jsr player_drive_result
     rts
+
+; @card 04:55C5 player_reset_drive
+; WHAT IT DOES: Resets the CD unit and reads the disc afresh.
+; HOW: cd_reset; cd_stat 1 until it answers 0, 15 frames apart; cd_contnts; CardCdNotReady and
+; CardPlayerDriveFlags cleared; the disc's tracks and length copied to CardPlayerDiscInfo.
+; WAITS: until the drive is ready.
+; Entry: nothing. Exit: as cd_contnts leaves the registers.
+player_reset_drive:
+    jsr cd_reset
+player_reset_drive_at0:
+    lda #$01
+    jsr cd_stat
+    cmp #$00
+    beq player_reset_drive_at1
+    ldy #$0F
+    jsr player_wait_frames
+    bra player_reset_drive_at0
+player_reset_drive_at1:
+    jsr cd_contnts
+    stz a:CardCdNotReady
+    stz z:CardPlayerDriveFlags
+    tii CardDiscFirstTrack,ZeroPage+CardPlayerDiscInfo,$0005
+    rts

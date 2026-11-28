@@ -11,7 +11,8 @@ enum {
     LAST_TRACK_NUMBER = 0x99, PLAY_FROM_HERE = 0xC0, PLAY_END_TRACK = 0x83, PLAY_END_DISC = 0xC3,
     SEEK_TRACK_PLAY = 0x82, SEEK_TRACK_HOLD = 0x80, SEEK_TIME_HOLD = 0x40,
     ERROR_NO_DISC = 0x0B, ERROR_TRAY_OPEN = 0x0D, ERROR_RESET_1 = 0x1C, ERROR_RESET_2 = 0x21,
-    NOT_READY = 0x04, DISC_CHANGED_BIT = 0, DRIVE_RESET_BIT = 1, DISC_INFO_BYTES = 5, TIME_BYTES = 3
+    NOT_READY = 0x04, DISC_CHANGED_BIT = 0, DRIVE_RESET_BIT = 1, DISC_INFO_BYTES = 5, TIME_BYTES = 3,
+    READY_TEST = 1, RETRY_FRAMES = 0x0F
 };
 
 /*
@@ -224,3 +225,37 @@ Held player_read_subq(Held held)
 }
 
 HELD_ABI(player_read_subq)
+
+/*
+ * @card 04:55C5 player_reset_drive
+ * WHAT IT DOES: Resets the CD unit and reads the disc afresh.
+ * HOW: cd_reset; cd_stat 1 until it answers 0, 15 frames apart; cd_contnts; CardCdNotReady and
+ * CardPlayerDriveFlags cleared; the disc's tracks and length copied to CardPlayerDiscInfo.
+ * WAITS: until the drive is ready.
+ * Entry: nothing. Exit: as cd_contnts leaves the registers.
+ */
+Held player_reset_drive(void)
+{
+    Held held = { 0, 0, 0 };
+
+    CALL(0x55C8, held = held_after(held, cd_reset()));
+    for (;;) {
+        held.a = READY_TEST;
+        CALL(0x55CD, held = held_after(held, cd_stat(held.a, held.x)));
+        if (held.a == 0) {
+            break;
+        }
+        held.y = RETRY_FRAMES;
+        CALL(0x55D6, held = player_wait_frames(held));
+    }
+    CALL(0x55DB, held = held_after(held, cd_contnts(held.a, held.x)));
+    WR8(CRAM->cd_not_ready, 0);
+    WR8(CZP->drive_flags, 0);
+    tii(held, CardDiscFirstTrack, ADDR_OF(CZP->disc_info), DISC_INFO_BYTES);
+    return held;
+}
+
+void abi_player_reset_drive(void)
+{
+    abi_leave(player_reset_drive());
+}

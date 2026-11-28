@@ -45,13 +45,13 @@ typedef struct {
     uint8_t blink; /* CardPlayerBlink */
     uint8_t seconds; /* CardPlayerSeconds */
     uint8_t ticks; /* CardPlayerTicks */
-    uint8_t _gap_001D[1]; /* no name yet: $201D-$201D */
+    uint8_t paused_seconds; /* CardPlayerPausedSeconds */
     uint8_t digit_time; /* CardPlayerDigitTime */
     uint8_t time_mode_off; /* CardPlayerTimeModeOff */
     uint8_t number_pad; /* CardPlayerNumberPad */
     uint8_t pad_return; /* CardPlayerPadReturn */
     uint8_t blink_widget; /* CardPlayerBlinkWidget */
-    uint8_t _gap_0023[1]; /* no name yet: $2023-$2023 */
+    uint8_t digit; /* CardPlayerDigit */
     uint8_t direction; /* CardPlayerDirection */
     uint8_t cursor; /* CardPlayerCursor */
     uint8_t style_at; /* CardPlayerStyleAt */
@@ -85,7 +85,7 @@ typedef struct {
     uint8_t subq_disc_time[3]; /* CardPlayerSubqDiscTime */
     uint8_t next_start[3]; /* CardPlayerNextStart */
     uint8_t track_start[3]; /* CardPlayerTrackStart */
-    uint8_t _gap_0059[1]; /* no name yet: $2059-$2059 */
+    uint8_t second_digit; /* CardPlayerSecondDigit */
     uint8_t blink_fields; /* CardPlayerBlinkFields */
     uint8_t blink_this; /* CardPlayerBlinkThis */
     uint8_t digits; /* CardPlayerDigits */
@@ -162,11 +162,13 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, seek_seconds) + 0 == C
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink) + 0 == CardPlayerBlink, "CardZeroPage.blink is not at CardPlayerBlink");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, seconds) + 0 == CardPlayerSeconds, "CardZeroPage.seconds is not at CardPlayerSeconds");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, ticks) + 0 == CardPlayerTicks, "CardZeroPage.ticks is not at CardPlayerTicks");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, paused_seconds) + 0 == CardPlayerPausedSeconds, "CardZeroPage.paused_seconds is not at CardPlayerPausedSeconds");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digit_time) + 0 == CardPlayerDigitTime, "CardZeroPage.digit_time is not at CardPlayerDigitTime");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, time_mode_off) + 0 == CardPlayerTimeModeOff, "CardZeroPage.time_mode_off is not at CardPlayerTimeModeOff");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, number_pad) + 0 == CardPlayerNumberPad, "CardZeroPage.number_pad is not at CardPlayerNumberPad");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pad_return) + 0 == CardPlayerPadReturn, "CardZeroPage.pad_return is not at CardPlayerPadReturn");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_widget) + 0 == CardPlayerBlinkWidget, "CardZeroPage.blink_widget is not at CardPlayerBlinkWidget");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digit) + 0 == CardPlayerDigit, "CardZeroPage.digit is not at CardPlayerDigit");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, direction) + 0 == CardPlayerDirection, "CardZeroPage.direction is not at CardPlayerDirection");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, cursor) + 0 == CardPlayerCursor, "CardZeroPage.cursor is not at CardPlayerCursor");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, style_at) + 0 == CardPlayerStyleAt, "CardZeroPage.style_at is not at CardPlayerStyleAt");
@@ -200,6 +202,7 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, subq_track_time) + 0 =
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, subq_disc_time) + 0 == CardPlayerSubqDiscTime, "CardZeroPage.subq_disc_time is not at CardPlayerSubqDiscTime");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, next_start) + 0 == CardPlayerNextStart, "CardZeroPage.next_start is not at CardPlayerNextStart");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, track_start) + 0 == CardPlayerTrackStart, "CardZeroPage.track_start is not at CardPlayerTrackStart");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, second_digit) + 0 == CardPlayerSecondDigit, "CardZeroPage.second_digit is not at CardPlayerSecondDigit");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_fields) + 0 == CardPlayerBlinkFields, "CardZeroPage.blink_fields is not at CardPlayerBlinkFields");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, blink_this) + 0 == CardPlayerBlinkThis, "CardZeroPage.blink_this is not at CardPlayerBlinkThis");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digits) + 0 == CardPlayerDigits, "CardZeroPage.digits is not at CardPlayerDigits");

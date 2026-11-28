@@ -510,3 +510,6 @@ D95A,abs,CardMgrResultTexts,the text a format's result shows
 67,zp,CardPlayerSpanFrom,"where the span being repeated starts on the disc: minutes, seconds, frames"
 6A,zp,CardPlayerSpanTo,"where the span being repeated ends on the disc: minutes, seconds, frames"
 0F,zp,CardPlayerShuffleDrawing,bit 0 set while a shuffle's next track is being drawn
+1D,zp,CardPlayerPausedSeconds,the count of seconds kept while paused
+23,zp,CardPlayerDigit,the value of the digit button just pressed
+59,zp,CardPlayerSecondDigit,bit 0 set once the first of the intro scan's two digits is typed

@@ -510,3 +510,6 @@ CardPlayerSubqTrack = $4B
 CardPlayerSpanFrom = $67
 CardPlayerSpanTo = $6A
 CardPlayerShuffleDrawing = $0F
+CardPlayerPausedSeconds = $1D
+CardPlayerDigit = $23
+CardPlayerSecondDigit = $59

@@ -41,6 +41,12 @@ typedef struct {
     bool taken;
 } DigitTrack;
 
+/* The two digits typed for the intro scan's length: whether both were, and the registers. */
+typedef struct {
+    Held held;
+    bool typed;
+} ScanDigits;
+
 /* What loading a widget leaves in X and Y: its first byte, and the offset past its style. */
 typedef struct {
     uint8_t x, y;
@@ -121,6 +127,14 @@ static inline void tia(Held held, uint16_t source, uint16_t destination, uint16_
     (void)pull8();
     (void)pull8();
 }
+
+/* A JSR the player makes: ret is the address after it. */
+#define CALL(ret, call)  \
+    do {                 \
+        jsr_push(ret);   \
+        call;            \
+        jsr_pop();       \
+    } while (0)
 
 /* The registers a card routine changed, laid over those held. */
 static inline Held held_after(Held held, CardExit e)
@@ -247,6 +261,32 @@ Held player_seek_track(Held held);
 Held player_drive_result(Held held);
 Held player_seek_span_from(Held held);
 Held player_read_subq(Held held);
+Held player_reset_drive(void);
+
+/* player_command.c */
+Held player_play_current(Held held);
+Held player_command_stop(void);
+Held player_stop(Held held);
+Held player_stop_at_disc_start(Held held);
+Held player_command_fade(Held held);
+Held player_command_play_order(Held held);
+Held player_command_repeat(Held held);
+Held player_command_intro_scan(void);
+ScanDigits player_type_scan_length(Held held);
+Held player_command_time_mode(Held held);
+Held player_show_total_with_track(void);
+Held player_command_auto_pause(Held held);
+Held player_command_program_add(Held held);
+Held player_show_program(void);
+Held player_command_program_clear(Held held);
+Held player_command_digit(Held held);
+
+/* player_span.c */
+Held player_command_span(Held held);
+Held player_span_off(Held held);
+Held player_clear_span(void);
+Held player_check_span_end(Held held);
+Held player_restart_span(Held held);
 
 /* player_show.c */
 Held player_clear_playing(void);
