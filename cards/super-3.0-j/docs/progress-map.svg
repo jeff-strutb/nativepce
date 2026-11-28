@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="812" viewBox="0 0 1200 812" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="1200" height="812" fill="#ffffff"/>
-<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 46.8%  M2 46.8%, every routine, sized by its code bytes</text>
+<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 55.6%  M2 55.6%, every routine, sized by its code bytes</text>
 <rect x="8" y="32" width="12" height="12" fill="#1f6feb"/>
 <text x="24" y="42" font-size="12" fill="#57606a">M2 (counts in M1 too)</text>
 <rect x="185" y="32" width="12" height="12" fill="#8cb4f5"/>
@@ -237,111 +237,118 @@
 <text x="3.0" y="494.2" font-size="10" fill="#24292f">Bank 04 ($4000)</text>
 <rect x="1.5" y="498.7" width="92.2" height="99.0" fill="#d0d7de"><title>(not filed)  04:05B6 at 45B6  314 B  to do  [Bank 04 ($4000)]</title></rect>
 <rect x="1.5" y="598.2" width="92.2" height="79.3" fill="#d0d7de"><title>(not filed)  04:03DA at 43DA  252 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="1.5" y="678.1" width="92.2" height="67.0" fill="#d0d7de"><title>(not filed)  04:1399 at 5399  213 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="1.5" y="678.1" width="92.2" height="67.0" fill="#1f6feb"><title>player_screen_init  04:1399 at 5399  213 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="1.5" y="745.5" width="92.2" height="64.5" fill="#d0d7de"><title>(not filed)  04:0C99 at 4C99  205 B  to do  [Bank 04 ($4000)]</title></rect>
 <rect x="94.2" y="498.7" width="69.7" height="79.8" fill="#d0d7de"><title>(not filed)  04:0A09 at 4A09  192 B  to do  [Bank 04 ($4000)]</title></rect>
 <rect x="94.2" y="579.1" width="69.7" height="77.3" fill="#d0d7de"><title>(not filed)  04:04D6 at 44D6  186 B  to do  [Bank 04 ($4000)]</title></rect>
 <rect x="94.2" y="656.9" width="69.7" height="76.9" fill="#d0d7de"><title>(not filed)  04:07C2 at 47C2  185 B  to do  [Bank 04 ($4000)]</title></rect>
 <rect x="94.2" y="734.3" width="69.7" height="75.7" fill="#d0d7de"><title>(not filed)  04:0106 at 4106  182 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="164.4" y="498.7" width="58.9" height="71.8" fill="#d0d7de"><title>(not filed)  04:0000 at 4000  146 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="164.4" y="571.0" width="58.9" height="69.3" fill="#d0d7de"><title>(not filed)  04:101E at 501E  141 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="164.4" y="640.8" width="58.9" height="57.4" fill="#d0d7de"><title>(not filed)  04:1615 at 5615  117 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="164.4" y="698.7" width="58.9" height="55.4" fill="#d0d7de"><title>(not filed)  04:1151 at 5151  113 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="164.4" y="754.6" width="58.9" height="55.4" fill="#d0d7de"><title>(not filed)  loose code  113 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="498.7" width="55.5" height="55.1" fill="#d0d7de"><title>(not filed)  04:035D at 435D  106 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="554.4" width="55.5" height="53.6" fill="#d0d7de"><title>(not filed)  04:0710 at 4710  103 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="608.4" width="55.5" height="52.5" fill="#d0d7de"><title>(not filed)  04:0D66 at 4D66  101 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="661.4" width="55.5" height="50.9" fill="#d0d7de"><title>(not filed)  04:10EF at 50EF  98 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="712.9" width="55.5" height="48.3" fill="#d0d7de"><title>(not filed)  04:08E0 at 48E0  93 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="223.8" y="761.7" width="55.5" height="48.3" fill="#d0d7de"><title>(not filed)  04:11CA at 51CA  93 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="498.7" width="49.5" height="52.3" fill="#d0d7de"><title>(not filed)  04:0AC9 at 4AC9  90 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="329.7" y="498.7" width="46.2" height="52.3" fill="#d0d7de"><title>(not filed)  04:0301 at 4301  84 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="376.4" y="498.7" width="45.6" height="52.3" fill="#d0d7de"><title>(not filed)  04:087B at 487B  83 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="422.6" y="498.7" width="45.1" height="52.3" fill="#d0d7de"><title>(not filed)  04:16D4 at 56D4  82 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="468.2" y="498.7" width="44.5" height="52.3" fill="#d0d7de"><title>(not filed)  04:0C26 at 4C26  81 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="513.2" y="498.7" width="40.6" height="52.3" fill="#d0d7de"><title>(not filed)  04:0E5E at 4E5E  74 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="551.6" width="47.3" height="44.4" fill="#d0d7de"><title>(not filed)  04:0F65 at 4F65  73 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="596.5" width="47.3" height="43.8" fill="#d0d7de"><title>(not filed)  04:0249 at 4249  72 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="640.8" width="47.3" height="43.8" fill="#d0d7de"><title>(not filed)  04:0E16 at 4E16  72 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="685.0" width="47.3" height="42.6" fill="#d0d7de"><title>(not filed)  04:12F3 at 52F3  70 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="728.1" width="47.3" height="41.3" fill="#d0d7de"><title>(not filed)  04:10AB at 50AB  68 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="279.7" y="769.9" width="47.3" height="40.1" fill="#d0d7de"><title>(not filed)  04:01E4 at 41E4  66 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="551.6" width="46.0" height="41.2" fill="#d0d7de"><title>(not filed)  04:02BF at 42BF  66 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="374.0" y="551.6" width="46.0" height="41.2" fill="#d0d7de"><title>(not filed)  04:1554 at 5554  66 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="420.5" y="551.6" width="45.3" height="41.2" fill="#d0d7de"><title>(not filed)  04:0ECA at 4ECA  65 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="466.3" y="551.6" width="44.6" height="41.2" fill="#d0d7de"><title>(not filed)  04:0BE6 at 4BE6  64 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="511.4" y="551.6" width="42.5" height="41.2" fill="#d0d7de"><title>(not filed)  04:0BA9 at 4BA9  61 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="593.3" width="42.1" height="39.5" fill="#d0d7de"><title>(not filed)  04:14DD at 54DD  58 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="633.3" width="42.1" height="36.7" fill="#d0d7de"><title>(not filed)  04:0777 at 4777  54 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="670.5" width="42.1" height="35.4" fill="#d0d7de"><title>(not filed)  04:1737 at 5737  52 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="706.4" width="42.1" height="34.7" fill="#d0d7de"><title>(not filed)  04:0B23 at 4B23  51 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="741.5" width="42.1" height="34.7" fill="#d0d7de"><title>(not filed)  04:0B76 at 4B76  51 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="327.5" y="776.7" width="42.1" height="33.3" fill="#d0d7de"><title>(not filed)  04:16A3 at 56A3  49 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="593.3" width="37.5" height="36.6" fill="#d0d7de"><title>(not filed)  04:1339 at 5339  48 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="408.0" y="593.3" width="37.5" height="36.6" fill="#d0d7de"><title>(not filed)  04:1369 at 5369  48 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="446.0" y="593.3" width="36.7" height="36.6" fill="#d0d7de"><title>(not filed)  04:1596 at 5596  47 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="483.2" y="593.3" width="35.1" height="36.6" fill="#d0d7de"><title>(not filed)  04:0FDB at 4FDB  45 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="518.8" y="593.3" width="35.1" height="36.6" fill="#d0d7de"><title>(not filed)  04:15E8 at 55E8  45 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="630.4" width="31.1" height="38.5" fill="#d0d7de"><title>(not filed)  04:0DEC at 4DEC  42 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="669.4" width="31.1" height="35.7" fill="#d0d7de"><title>(not filed)  04:0981 at 4981  39 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="705.6" width="31.1" height="35.7" fill="#d0d7de"><title>(not filed)  04:1517 at 5517  39 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="741.8" width="31.1" height="34.8" fill="#d0d7de"><title>(not filed)  04:0299 at 4299  38 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="370.1" y="777.1" width="31.1" height="32.9" fill="#d0d7de"><title>(not filed)  04:125B at 525B  36 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="630.4" width="30.9" height="32.2" fill="#d0d7de"><title>(not filed)  04:00BC at 40BC  35 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="433.1" y="630.4" width="30.9" height="32.2" fill="#d0d7de"><title>(not filed)  04:0226 at 4226  35 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="464.6" y="630.4" width="30.9" height="32.2" fill="#d0d7de"><title>(not filed)  04:15C5 at 55C5  35 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="496.0" y="630.4" width="29.1" height="32.2" fill="#d0d7de"><title>(not filed)  04:0DCB at 4DCB  33 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="525.6" y="630.4" width="28.2" height="32.2" fill="#d0d7de"><title>(not filed)  04:06F0 at 46F0  32 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="663.1" width="28.2" height="32.3" fill="#d0d7de"><title>(not filed)  04:0F45 at 4F45  32 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="695.9" width="28.2" height="30.2" fill="#d0d7de"><title>(not filed)  04:146E at 546E  30 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="726.6" width="28.2" height="29.2" fill="#d0d7de"><title>(not filed)  04:148C at 548C  29 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="756.3" width="28.2" height="27.1" fill="#d0d7de"><title>(not filed)  04:093D at 493D  27 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="401.7" y="783.9" width="28.2" height="26.1" fill="#d0d7de"><title>(not filed)  04:0FC1 at 4FC1  26 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="663.1" width="25.5" height="27.7" fill="#d0d7de"><title>(not filed)  04:00A3 at 40A3  25 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="456.4" y="663.1" width="25.5" height="27.7" fill="#d0d7de"><title>(not filed)  04:0590 at 4590  25 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="482.5" y="663.1" width="25.5" height="27.7" fill="#d0d7de"><title>(not filed)  04:0F0B at 4F0B  25 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="508.5" y="663.1" width="22.4" height="27.7" fill="#d0d7de"><title>(not filed)  04:1008 at 5008  22 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="531.4" y="663.1" width="22.4" height="27.7" fill="#d0d7de"><title>(not filed)  04:176B at 576B  22 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="691.3" width="24.4" height="24.3" fill="#d0d7de"><title>(not filed)  04:07AD at 47AD  21 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="716.1" width="24.4" height="24.3" fill="#d0d7de"><title>(not filed)  04:0B56 at 4B56  21 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="740.9" width="24.4" height="24.3" fill="#d0d7de"><title>(not filed)  04:168A at 568A  21 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="765.7" width="24.4" height="21.9" fill="#d0d7de"><title>(not filed)  04:03C7 at 43C7  19 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="430.4" y="788.1" width="24.4" height="21.9" fill="#d0d7de"><title>(not filed)  04:1248 at 5248  19 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="691.3" width="25.3" height="20.0" fill="#d0d7de"><title>(not filed)  04:08CE at 48CE  18 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="481.1" y="691.3" width="23.9" height="20.0" fill="#d0d7de"><title>(not filed)  04:0092 at 4092  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="505.5" y="691.3" width="23.9" height="20.0" fill="#d0d7de"><title>(not filed)  04:09F8 at 49F8  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="529.9" y="691.3" width="23.9" height="20.0" fill="#d0d7de"><title>(not filed)  04:0EB9 at 4EB9  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="711.8" width="22.7" height="21.0" fill="#d0d7de"><title>(not filed)  04:0F24 at 4F24  17 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="733.3" width="22.7" height="19.8" fill="#d0d7de"><title>(not filed)  04:01C6 at 41C6  16 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="753.5" width="22.7" height="18.5" fill="#d0d7de"><title>(not filed)  04:0C8A at 4C8A  15 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="772.5" width="22.7" height="18.5" fill="#d0d7de"><title>(not filed)  04:122D at 522D  15 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="455.3" y="791.5" width="22.7" height="18.5" fill="#d0d7de"><title>(not filed)  04:153E at 553E  15 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="478.5" y="711.8" width="18.5" height="21.2" fill="#d0d7de"><title>(not filed)  04:01D6 at 41D6  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="497.5" y="711.8" width="18.5" height="21.2" fill="#d0d7de"><title>(not filed)  04:0C77 at 4C77  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="516.4" y="711.8" width="18.5" height="21.2" fill="#d0d7de"><title>(not filed)  04:12BB at 52BB  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="535.4" y="711.8" width="18.5" height="21.2" fill="#d0d7de"><title>(not filed)  04:12C9 at 52C9  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="478.5" y="733.4" width="18.8" height="20.8" fill="#d0d7de"><title>(not filed)  04:12D7 at 52D7  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="497.8" y="733.4" width="18.8" height="20.8" fill="#d0d7de"><title>(not filed)  04:12E5 at 52E5  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="517.1" y="733.4" width="18.8" height="20.8" fill="#d0d7de"><title>(not filed)  04:14B1 at 54B1  14 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="536.4" y="733.4" width="17.4" height="20.8" fill="#d0d7de"><title>(not filed)  04:05A9 at 45A9  13 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="478.5" y="754.7" width="19.5" height="18.6" fill="#d0d7de"><title>(not filed)  04:09B3 at 49B3  13 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="478.5" y="773.8" width="19.5" height="18.6" fill="#d0d7de"><title>(not filed)  04:14D0 at 54D0  13 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="478.5" y="792.9" width="19.5" height="17.1" fill="#d0d7de"><title>(not filed)  04:123C at 523C  12 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="498.5" y="754.7" width="16.4" height="18.7" fill="#d0d7de"><title>(not filed)  04:09A8 at 49A8  11 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="498.5" y="773.9" width="16.4" height="18.7" fill="#d0d7de"><title>(not filed)  04:0B6B at 4B6B  11 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="498.5" y="793.1" width="16.4" height="16.9" fill="#d0d7de"><title>(not filed)  04:01BC at 41BC  10 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="515.4" y="754.7" width="13.5" height="18.3" fill="#d0d7de"><title>(not filed)  04:14BF at 54BF  9 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="529.4" y="754.7" width="12.0" height="18.3" fill="#d0d7de"><title>(not filed)  04:0291 at 4291  8 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="541.9" y="754.7" width="12.0" height="18.3" fill="#d0d7de"><title>(not filed)  04:0355 at 4355  8 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="515.4" y="773.6" width="16.2" height="13.6" fill="#d0d7de"><title>(not filed)  04:0FAE at 4FAE  8 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="515.4" y="787.6" width="16.2" height="11.8" fill="#d0d7de"><title>(not filed)  04:154D at 554D  7 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="515.4" y="800.0" width="16.2" height="10.0" fill="#d0d7de"><title>(not filed)  04:0EA8 at 4EA8  6 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="532.1" y="773.6" width="10.6" height="15.3" fill="#d0d7de"><title>(not filed)  04:0EAE at 4EAE  6 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="543.2" y="773.6" width="10.6" height="15.3" fill="#d0d7de"><title>(not filed)  04:1227 at 5227  6 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="532.1" y="789.4" width="13.4" height="10.0" fill="#d0d7de"><title>(not filed)  04:0C85 at 4C85  5 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="532.1" y="800.0" width="13.4" height="10.0" fill="#d0d7de"><title>(not filed)  04:0EB4 at 4EB4  5 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="546.0" y="789.4" width="7.9" height="10.0" fill="#d0d7de"><title>(not filed)  04:00DF at 40DF  3 B  to do  [Bank 04 ($4000)]</title></rect>
-<rect x="546.0" y="800.0" width="7.9" height="10.0" fill="#d0d7de"><title>(not filed)  04:0FBE at 4FBE  3 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="164.4" y="498.7" width="54.6" height="77.3" fill="#d0d7de"><title>(not filed)  04:0000 at 4000  146 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="164.4" y="576.5" width="54.6" height="61.9" fill="#1f6feb"><title>player_meter_row  04:1615 at 5615  117 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="164.4" y="638.9" width="54.6" height="59.7" fill="#1f6feb"><title>player_draw_numbers  04:1151 at 5151  113 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="164.4" y="699.1" width="54.6" height="56.0" fill="#d0d7de"><title>(not filed)  04:035D at 435D  106 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="164.4" y="755.6" width="54.6" height="54.4" fill="#d0d7de"><title>(not filed)  04:0710 at 4710  103 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="498.7" width="51.8" height="54.6" fill="#1f6feb"><title>player_level_meter  04:10EF at 50EF  98 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="553.8" width="51.8" height="54.0" fill="#1f6feb"><title>player_pad_act  04:101E at 501E  97 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="608.3" width="51.8" height="51.7" fill="#d0d7de"><title>(not filed)  04:08E0 at 48E0  93 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="660.5" width="51.8" height="51.7" fill="#1f6feb"><title>player_draw_number  04:11CA at 51CA  93 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="712.8" width="51.8" height="50.1" fill="#d0d7de"><title>(not filed)  04:0AC9 at 4AC9  90 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="219.5" y="763.3" width="51.8" height="46.7" fill="#d0d7de"><title>(not filed)  04:0301 at 4301  84 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="498.7" width="49.5" height="48.3" fill="#d0d7de"><title>(not filed)  04:087B at 487B  83 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="321.8" y="498.7" width="48.9" height="48.3" fill="#1f6feb"><title>player_meter_edge_rows  04:16D4 at 56D4  82 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="371.2" y="498.7" width="48.3" height="48.3" fill="#d0d7de"><title>(not filed)  04:0C26 at 4C26  81 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="420.0" y="498.7" width="45.9" height="48.3" fill="#d0d7de"><title>(not filed)  loose code  77 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="466.4" y="498.7" width="44.1" height="48.3" fill="#1f6feb"><title>player_msf_add_to_sum  04:0E5E at 4E5E  74 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="511.0" y="498.7" width="42.9" height="48.3" fill="#1f6feb"><title>player_toc_entry  04:0249 at 4249  72 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="547.5" width="45.1" height="45.9" fill="#1f6feb"><title>player_program_elapsed_time  04:0E16 at 4E16  72 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="593.9" width="45.1" height="44.6" fill="#1f6feb"><title>player_widget_paint  04:12F3 at 52F3  70 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="639.0" width="45.1" height="43.3" fill="#1f6feb"><title>player_widget_load  04:10AB at 50AB  68 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="682.9" width="45.1" height="42.0" fill="#d0d7de"><title>(not filed)  04:01E4 at 41E4  66 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="725.4" width="45.1" height="42.0" fill="#d0d7de"><title>(not filed)  04:02BF at 42BF  66 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="271.8" y="768.0" width="45.1" height="42.0" fill="#1f6feb"><title>player_copy_to_vram  04:1554 at 5554  66 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="547.5" width="42.5" height="43.9" fill="#1f6feb"><title>player_read_toc  04:0ECA at 4ECA  65 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="360.4" y="547.5" width="41.9" height="43.9" fill="#d0d7de"><title>(not filed)  04:0BE6 at 4BE6  64 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="402.8" y="547.5" width="39.9" height="43.9" fill="#d0d7de"><title>(not filed)  04:0BA9 at 4BA9  61 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="443.1" y="547.5" width="37.9" height="43.9" fill="#1f6feb"><title>player_set_palette  04:14DD at 54DD  58 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="481.5" y="547.5" width="36.6" height="43.9" fill="#1f6feb"><title>player_msf_subtract  04:0D93 at 4D93  56 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="518.6" y="547.5" width="35.2" height="43.9" fill="#d0d7de"><title>(not filed)  04:0777 at 4777  54 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="591.9" width="39.7" height="37.5" fill="#1f6feb"><title>player_meter_cell  04:1737 at 5737  52 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="629.9" width="39.7" height="36.8" fill="#d0d7de"><title>(not filed)  04:0B23 at 4B23  51 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="667.2" width="39.7" height="36.8" fill="#d0d7de"><title>(not filed)  04:0B76 at 4B76  51 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="704.5" width="39.7" height="35.3" fill="#1f6feb"><title>player_meter_edge_tile  04:16A3 at 56A3  49 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="740.3" width="39.7" height="34.6" fill="#1f6feb"><title>player_row_write  04:1339 at 5339  48 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="317.4" y="775.4" width="39.7" height="34.6" fill="#1f6feb"><title>player_row_read  04:1369 at 5369  48 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="591.9" width="40.3" height="33.4" fill="#1f6feb"><title>player_pad_repeat  04:1596 at 5596  47 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="398.3" y="591.9" width="39.4" height="33.4" fill="#1f6feb"><title>player_mark_disc_tracks  04:0F65 at 4F65  46 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="438.2" y="591.9" width="38.5" height="33.4" fill="#1f6feb"><title>player_tick  04:0FDB at 4FDB  45 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="477.2" y="591.9" width="38.5" height="33.4" fill="#d0d7de"><title>(not filed)  04:15E8 at 55E8  45 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="516.2" y="591.9" width="37.6" height="33.4" fill="#1f6feb"><title>player_cursor_move  04:107F at 507F  44 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="625.7" width="36.1" height="33.2" fill="#1f6feb"><title>player_track_length  04:0DEC at 4DEC  42 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="659.5" width="36.1" height="30.8" fill="#d0d7de"><title>(not filed)  04:0981 at 4981  39 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="690.8" width="36.1" height="30.8" fill="#1f6feb"><title>player_fill_background  04:1517 at 5517  39 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="722.1" width="36.1" height="30.0" fill="#d0d7de"><title>(not filed)  04:0299 at 4299  38 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="752.7" width="36.1" height="28.4" fill="#1f6feb"><title>player_numbers_show  04:125B at 525B  36 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="357.5" y="781.6" width="36.1" height="28.4" fill="#1f6feb"><title>player_numbers_hide  04:1297 at 5297  36 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="625.7" width="32.7" height="30.5" fill="#d0d7de"><title>(not filed)  04:00BC at 40BC  35 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="427.3" y="625.7" width="32.7" height="30.5" fill="#1f6feb"><title>player_track_start_times  04:0226 at 4226  35 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="460.5" y="625.7" width="32.7" height="30.5" fill="#d0d7de"><title>(not filed)  04:15C5 at 55C5  35 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="493.7" y="625.7" width="29.8" height="30.5" fill="#d0d7de"><title>(not filed)  04:06F0 at 46F0  32 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="524.0" y="625.7" width="29.8" height="30.5" fill="#1f6feb"><title>player_mark_program  04:0F45 at 4F45  32 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="656.7" width="26.0" height="32.7" fill="#1f6feb"><title>player_clear_state  04:146E at 546E  30 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="689.9" width="26.0" height="31.6" fill="#1f6feb"><title>player_panel_sprites  04:148C at 548C  29 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="722.0" width="26.0" height="29.4" fill="#d0d7de"><title>(not filed)  04:093D at 493D  27 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="751.9" width="26.0" height="29.4" fill="#1f6feb"><title>player_track_sprite  04:0F93 at 4F93  27 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="394.1" y="781.7" width="26.0" height="28.3" fill="#1f6feb"><title>player_msf_length  04:0D66 at 4D66  26 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="656.7" width="27.3" height="27.0" fill="#1f6feb"><title>player_timer_irq  04:0FC1 at 4FC1  26 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="448.5" y="656.7" width="26.2" height="27.0" fill="#d0d7de"><title>(not filed)  04:00A3 at 40A3  25 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="475.2" y="656.7" width="26.2" height="27.0" fill="#1f6feb"><title>player_program_next  04:0590 at 4590  25 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="501.9" y="656.7" width="26.2" height="27.0" fill="#d0d7de"><title>(not filed)  04:0F0B at 4F0B  25 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="528.7" y="656.7" width="25.2" height="27.0" fill="#1f6feb"><title>player_program_sum_times  04:0DD4 at 4DD4  24 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="684.2" width="24.4" height="25.5" fill="#1f6feb"><title>player_vsync  04:1008 at 5008  22 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="710.2" width="24.4" height="25.5" fill="#1f6feb"><title>player_meter_address  04:176B at 576B  22 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="736.1" width="24.4" height="24.3" fill="#d0d7de"><title>(not filed)  04:07AD at 47AD  21 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="760.9" width="24.4" height="24.3" fill="#d0d7de"><title>(not filed)  04:0B56 at 4B56  21 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="420.6" y="785.7" width="24.4" height="24.3" fill="#1f6feb"><title>player_meter_step  04:168A at 568A  21 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="684.2" width="22.5" height="23.8" fill="#d0d7de"><title>(not filed)  04:03C7 at 43C7  19 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="468.5" y="684.2" width="22.5" height="23.8" fill="#1f6feb"><title>player_blink_program_flag  04:1248 at 5248  19 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="491.5" y="684.2" width="21.3" height="23.8" fill="#d0d7de"><title>(not filed)  04:08CE at 48CE  18 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="513.2" y="684.2" width="20.1" height="23.8" fill="#d0d7de"><title>(not filed)  04:0092 at 4092  17 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="533.8" y="684.2" width="20.1" height="23.8" fill="#d0d7de"><title>(not filed)  04:09F8 at 49F8  17 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="708.5" width="22.5" height="21.2" fill="#1f6feb"><title>player_program_clear_list  04:0EB9 at 4EB9  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="730.2" width="22.5" height="21.2" fill="#1f6feb"><title>player_clear_program_display  04:0F24 at 4F24  17 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="751.8" width="22.5" height="19.9" fill="#1f6feb"><title>player_check_track  04:01C6 at 41C6  16 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="772.2" width="22.5" height="18.6" fill="#d0d7de"><title>(not filed)  04:0C8A at 4C8A  15 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="445.5" y="791.4" width="22.5" height="18.6" fill="#1f6feb"><title>player_blink_step  04:122D at 522D  15 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.6" y="708.5" width="22.1" height="19.0" fill="#1f6feb"><title>player_wait_press  04:153E at 553E  15 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="491.1" y="708.5" width="20.6" height="19.0" fill="#1f6feb"><title>player_check_repeat_span  04:01D6 at 41D6  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="512.2" y="708.5" width="20.6" height="19.0" fill="#1f6feb"><title>player_position_to_track_start  04:0C77 at 4C77  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="533.3" y="708.5" width="20.6" height="19.0" fill="#1f6feb"><title>player_widget_paint_index  04:12BB at 52BB  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.6" y="728.0" width="19.4" height="20.1" fill="#1f6feb"><title>player_widget_light  04:12C9 at 52C9  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.6" y="748.6" width="19.4" height="20.1" fill="#1f6feb"><title>player_widget_plain  04:12D7 at 52D7  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.6" y="769.2" width="19.4" height="20.1" fill="#1f6feb"><title>player_widget_mark  04:12E5 at 52E5  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="468.6" y="789.9" width="19.4" height="20.1" fill="#1f6feb"><title>player_cursor_first  04:14B1 at 54B1  14 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="488.5" y="728.0" width="21.5" height="16.9" fill="#1f6feb"><title>player_program_previous  04:05A9 at 45A9  13 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="510.4" y="728.0" width="21.5" height="16.9" fill="#d0d7de"><title>(not filed)  04:09B3 at 49B3  13 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="532.4" y="728.0" width="21.5" height="16.9" fill="#1f6feb"><title>player_next_palette  04:14D0 at 54D0  13 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="488.5" y="745.4" width="20.2" height="16.5" fill="#1f6feb"><title>player_msf_program_remaining  04:0D80 at 4D80  12 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="488.5" y="762.4" width="20.2" height="16.5" fill="#1f6feb"><title>player_end_program_flag  04:123C at 523C  12 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="488.5" y="779.4" width="20.2" height="15.1" fill="#d0d7de"><title>(not filed)  04:09A8 at 49A8  11 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="488.5" y="794.9" width="20.2" height="15.1" fill="#d0d7de"><title>(not filed)  04:0B6B at 4B6B  11 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="509.2" y="745.4" width="15.6" height="17.7" fill="#1f6feb"><title>player_take_digit_track  04:01BC at 41BC  10 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="525.4" y="745.4" width="14.0" height="17.7" fill="#1f6feb"><title>player_program_total_time  04:0DCB at 4DCB  9 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="539.8" y="745.4" width="14.0" height="17.7" fill="#1f6feb"><title>player_cursor_put  04:14BF at 54BF  9 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.2" y="763.6" width="14.5" height="15.1" fill="#d0d7de"><title>(not filed)  04:0291 at 4291  8 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="524.3" y="763.6" width="14.5" height="15.1" fill="#d0d7de"><title>(not filed)  04:0355 at 4355  8 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="539.3" y="763.6" width="14.5" height="15.1" fill="#1f6feb"><title>player_track_sprite_off  04:0FAE at 4FAE  8 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.2" y="779.2" width="12.7" height="15.1" fill="#1f6feb"><title>player_msf_remaining_of_disc  04:0D8C at 4D8C  7 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="509.2" y="794.9" width="12.7" height="15.1" fill="#1f6feb"><title>player_wait_frames  04:154D at 554D  7 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="522.4" y="779.2" width="10.8" height="15.1" fill="#1f6feb"><title>player_bcd_increment  04:0EA8 at 4EA8  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="522.4" y="794.9" width="10.8" height="15.1" fill="#1f6feb"><title>player_bcd_decrement  04:0EAE at 4EAE  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="533.7" y="779.2" width="10.8" height="15.1" fill="#1f6feb"><title>player_blink_stop  04:1227 at 5227  6 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="545.0" y="779.2" width="8.9" height="15.1" fill="#1f6feb"><title>player_busy_or_paused  04:0C85 at 4C85  5 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="533.7" y="794.9" width="8.9" height="15.1" fill="#1f6feb"><title>player_program_reload  04:0EB4 at 4EB4  5 B  M2  [Bank 04 ($4000)]</title></rect>
+<rect x="543.1" y="794.9" width="10.8" height="7.3" fill="#d0d7de"><title>(not filed)  04:00DF at 40DF  3 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="543.1" y="802.7" width="10.8" height="7.3" fill="#1f6feb"><title>player_clear_seconds  04:0FBE at 4FBE  3 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="555.8" y="52.0" width="328.5" height="532.5" fill="#f6f8fa" stroke="#ffffff"/>
 <text x="558.8" y="63.0" font-size="10" fill="#24292f">Bank 02 ($C000)</text>
 <rect x="557.3" y="67.5" width="82.7" height="88.9" fill="#1f6feb"><title>psg_main_slide_channel  02:085A at C85A  249 B  M2  [Bank 02 ($C000)]</title></rect>
