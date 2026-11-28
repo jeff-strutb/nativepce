@@ -9,7 +9,16 @@ differing, card ccheck 0 failed. Bank 04 is at 44.2%, bank 17 at 0%.
 Bank 04 (with 05-08 at $6000-$DFFF) is the card's CD player screen. Bank 17 (with 18-1B) is the other program,
 reached from bank 04's button 8 at $55E8 (`tam`, `jsr $CB30`, `jmp $E133`); not yet read.
 
-## Conventions here
+## Rule for C, relayed by the merger session after the batch was filed
+
+No instruction-step code: typed C with parameters and return values, named fields, ordinary ifs and loops, and
+registers and flags only in the `abi_` wrapper where a caller uses them.
+
+The filed `player_*.c` files do not meet it: they pass a register file (`Regs`) through every routine and step
+it with per-instruction helpers. They need rewriting; do not copy their style. Block moves push Y, A and X onto the
+stack, so a rewrite has to settle how those values reach them without a register file.
+
+## Conventions of the filed batch
 
 - `include/player.h`: every routine takes and returns the register file (`Regs`: a, x, y, n, v, z, c), because the
   player passes registers all through and every block move pushes Y, A and X. Helpers there make each instruction's
