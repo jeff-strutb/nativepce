@@ -6,10 +6,10 @@
 ; WAITS: through boot_display's frame.
 ; Entry: A, X, Y (pushed by the block moves). Exit: as boot_display.
 card_boot_init:
-    stz z:$00
-    tii $2000,$2001,$00FF
-    stz a:$2200
-    tii $2200,$2201,$1DFF
+    stz z:<ZeroPage
+    tii ZeroPage,ZeroPage+1,$00FF
+    stz a:CardRamStart
+    tii CardRamStart,CardRamStart+1,$1DFF
     bsr init_card_vectors
     bsr reset_cd_unit
     cli
@@ -27,19 +27,19 @@ card_boot_init:
 ; Entry: nothing. Exit: as ex_sprdma.
 init_card_hardware:
     stz z:CardVdcReg
-    stz a:$0800
-    stz a:$0801
-    stz a:$0C00
-    stz a:$0C01
-    stz a:$1403
-    stz a:$1000
-    stz a:$1402
+    stz a:PsgSelect
+    stz a:PsgMainBalance
+    stz a:TimerCounter
+    stz a:TimerControl
+    stz a:IrqStatus
+    stz a:CardPadPort
+    stz a:IrqDisable
     stz z:CardIrqFlags
-    stz a:$221F
+    stz a:CardColorCommand
     lda #$10
     sta a:CardVdcMwr
-    stz z:$F3
-    stz z:$F4
+    stz z:CardVdcCrLo
+    stz z:CardVdcCrHi
     jsr ex_hmode
     jsr ex_irqoff
     cla
@@ -53,8 +53,8 @@ init_card_hardware:
     lda #$00
     sta a:CardSatAddress
     lda #$10
-    sta a:$2215
-    stz a:$2226
+    sta a:CardSatAddressHi
+    stz a:CardUnusedByte
     stz a:CardPadAsked
     jsr ex_joysns
     jsr ex_joysns

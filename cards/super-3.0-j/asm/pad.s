@@ -6,10 +6,9 @@
 ; pads in the mask are tested for run and select newly pressed together.
 ; WAITS: no.
 ; Entry: the mask of the pads asked for, at $2227. Exit: A the last value it loaded, Y 5, N 0, Z 1, C 1. X, V kept. Soft reset: the
-; reset mark set to $80 and a jump through CardSoftResetLo.
+; sound driver's state (CardPsgState) set to $80, stopped, and a jump through CardSoftResetLo.
 ; The pad port reads are by their address, with the stack's push and pull the original makes to wait on the port.
 ; The port and the pads' bytes are named in ram.inc (CardPadPort, CardPadNow, CardPadBefore, CardPadAsked).
-CardPadBits = $E504
 ex_joysns:
     lda #$01
     sta a:CardPadPort
@@ -50,7 +49,7 @@ ex_joysns_at0:
     cly
 ex_joysns_at1:
     lda a:CardPadAsked
-    and a:CardPadBits,y
+    and a:CardPadBitTable,y
     beq ex_joysns_at2
     lda a:CardPadPressed,y
     cmp #$04
@@ -59,7 +58,7 @@ ex_joysns_at1:
     cmp #$0C
     bne ex_joysns_at2
     lda #$80
-    sta z:CardResetMark
+    sta z:CardPsgState
     jmp (CardSoftResetLo)
 ex_joysns_at2:
     iny

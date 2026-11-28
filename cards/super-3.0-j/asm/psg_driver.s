@@ -4,14 +4,14 @@
 ; WAITS: no.
 ; Entry: A the number. Exit: $E8 the low byte and $E9 the high; A the high byte, C the last bit shifted out. N, Z from the last ROR; X, Y kept.
 psg_wave_offset:
-    stz z:$E8
+    stz z:CardPsgPtr
     lsr a
-    ror z:$E8
+    ror z:CardPsgPtr
     lsr a
-    ror z:$E8
+    ror z:CardPsgPtr
     lsr a
-    ror z:$E8
-    sta z:$E9
+    ror z:CardPsgPtr
+    sta z:CardPsgPtrHi
     rts
 
 ; @card 02:D623 psg_tempo_tick
@@ -23,24 +23,24 @@ psg_wave_offset:
 ; Entry: nothing. Exit: A, X and the flags as the last step left them: off, A 0, Z; below the limit, A the ticks, C 0; else X $FF,
 ; N, C 1.
 psg_tempo_tick:
-    lda a:$2613
+    lda a:CardPsgSubFadeStep
     beq psg_tempo_tick_at3
     clc
-    adc a:$2614
+    adc a:CardPsgSubFadePhase
     bpl psg_tempo_tick_at0
-    inc a:$2615
+    inc a:CardPsgSubFadeTicks
     and #$7F
 psg_tempo_tick_at0:
-    sta a:$2614
-    lda a:$2615
+    sta a:CardPsgSubFadePhase
+    lda a:CardPsgSubFadeTicks
     cmp #$1E
     bcc psg_tempo_tick_at3
     ldx #$05
 psg_tempo_tick_at1:
-    lda a:$2607,x
+    lda a:CardPsgSubState,x
     beq psg_tempo_tick_at2
     lda #$02
-    sta a:$2607,x
+    sta a:CardPsgSubState,x
 psg_tempo_tick_at2:
     dex
     bpl psg_tempo_tick_at1
@@ -60,92 +60,92 @@ psg_tempo_tick_at3:
 psg_write_channels:
     ldx #$05
 psg_write_channels_at0:
-    lda a:$2607,x
+    lda a:CardPsgSubState,x
     cmp #$01
     bpl psg_write_channels_at1
     jmp psg_write_channels_at18
 psg_write_channels_at1:
-    stx a:$0800
+    stx a:PsgSelect
     beq psg_write_channels_at4
-    stz a:$0804
-    stz a:$2607,x
-    lda a:$22DF
+    stz a:PsgControl
+    stz a:CardPsgSubState,x
+    lda a:CardPsgMode
     cmp #$01
     beq psg_write_channels_at2
-    lda a:$247C,x
+    lda a:CardPsgMainState,x
     beq psg_write_channels_at2
-    lda a:$2474,x
+    lda a:CardPsgMainWave,x
     and #$7F
-    sta a:$2474,x
+    sta a:CardPsgMainWave,x
 psg_write_channels_at2:
     jmp psg_write_channels_at18
 psg_write_channels_at4:
-    lda a:$25FF,x
+    lda a:CardPsgSubWave,x
     bmi psg_write_channels_at9
     ora #$80
-    sta a:$25FF,x
+    sta a:CardPsgSubWave,x
     and #$7F
     cmp #$2D
     bcs psg_write_channels_at5
     jsr psg_wave_offset
     lda #$A6
     clc
-    adc z:$E8
-    sta z:$E8
+    adc z:CardPsgPtr
+    sta z:CardPsgPtr
     lda #$D9
-    adc z:$E9
-    sta z:$E9
+    adc z:CardPsgPtrHi
+    sta z:CardPsgPtrHi
     bra psg_write_channels_at6
 psg_write_channels_at5:
     sec
     sbc #$2D
     jsr psg_wave_offset
-    lda a:$22D2
+    lda a:CardPsgWaveTable
     clc
-    adc z:$E8
-    sta z:$E8
-    lda a:$22D3
-    adc z:$E9
-    sta z:$E9
+    adc z:CardPsgPtr
+    sta z:CardPsgPtr
+    lda a:CardPsgWaveTableHi
+    adc z:CardPsgPtrHi
+    sta z:CardPsgPtrHi
 psg_write_channels_at6:
     lda #$40
-    sta a:$0804
-    stz a:$0804
+    sta a:PsgControl
+    stz a:PsgControl
     cly
 psg_write_channels_at7:
-    lda (<$E8),y
-    sta a:$0806
+    lda (<CardPsgPtr),y
+    sta a:PsgWave
     iny
     cpy #$20
     bcc psg_write_channels_at7
 psg_write_channels_at9:
     cpx #$04
     bcc psg_write_channels_at10
-    lda a:$2601,x
+    lda a:CardPsgSubNoise-4,x
     bmi psg_write_channels_at10
     ora #$80
-    sta a:$0807
+    sta a:PsgNoise
     bra psg_write_channels_at11
 psg_write_channels_at10:
-    stz a:$0807
-    lda a:$25E7,x
-    sta a:$0802
-    lda a:$25ED,x
-    sta a:$0803
+    stz a:PsgNoise
+    lda a:CardPsgSubFreqLo,x
+    sta a:PsgFreqLo
+    lda a:CardPsgSubFreqHi,x
+    sta a:PsgFreqHi
 psg_write_channels_at11:
-    lda a:$25F9,x
-    sta a:$0805
-    lda a:$25F3,x
+    lda a:CardPsgSubBalance,x
+    sta a:PsgBalance
+    lda a:CardPsgSubVolumeOut,x
     sec
-    sbc a:$2615
+    sbc a:CardPsgSubFadeTicks
     beq psg_write_channels_at12
     bpl psg_write_channels_at13
 psg_write_channels_at12:
-    stz a:$0804
+    stz a:PsgControl
     bra psg_write_channels_at18
 psg_write_channels_at13:
     ora #$80
-    sta a:$0804
+    sta a:PsgControl
 psg_write_channels_at18:
     dex
     bmi psg_write_channels_at19
@@ -161,139 +161,139 @@ psg_write_channels_at19:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, X and the flags as the last step left them.
 psg_slide_channel:
-    ldx a:$22E0
-    lda a:$255D,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgSubVolumeSlide,x
     beq psg_slide_channel_at5
     bmi psg_slide_channel_at2
     clc
-    adc a:$2563,x
-    sta z:$EA
+    adc a:CardPsgSubVolumeFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
     clc
-    adc a:$24AF,x
+    adc a:CardPsgSubVolume,x
     beq psg_slide_channel_at4
     bmi psg_slide_channel_at4
     cla
-    stz a:$255D,x
+    stz a:CardPsgSubVolumeSlide,x
     bra psg_slide_channel_at4
 psg_slide_channel_at2:
     eor #$FF
     inc a
     clc
-    adc a:$2563,x
-    sta z:$EA
+    adc a:CardPsgSubVolumeFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$24AF,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubVolume,x
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     beq psg_slide_channel_at4
     cmp #$E1
     bcs psg_slide_channel_at4
     lda #$E1
-    stz a:$255D,x
+    stz a:CardPsgSubVolumeSlide,x
 psg_slide_channel_at4:
-    sta a:$24AF,x
-    lda z:$EA
+    sta a:CardPsgSubVolume,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$2563,x
+    sta a:CardPsgSubVolumeFraction,x
 psg_slide_channel_at5:
-    lda a:$2569,x
+    lda a:CardPsgSubRightSlide,x
     beq psg_slide_channel_at12
     bmi psg_slide_channel_at7
     clc
-    adc a:$256F,x
-    sta z:$EA
+    adc a:CardPsgSubRightFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$0F
     clc
-    adc z:$EB
+    adc z:CardPsgWorkHi
     cmp #$10
     bcc psg_slide_channel_at9
     lda #$0F
-    stz a:$2569,x
+    stz a:CardPsgSubRightSlide,x
     bra psg_slide_channel_at9
 psg_slide_channel_at7:
     eor #$FF
     inc a
     clc
-    adc a:$256F,x
-    sta z:$EA
+    adc a:CardPsgSubRightFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$0F
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     bne psg_slide_channel_at9
     cla
-    stz a:$2569,x
+    stz a:CardPsgSubRightSlide,x
 psg_slide_channel_at9:
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$F0
-    ora z:$EB
-    sta a:$25F9,x
-    lda z:$EA
+    ora z:CardPsgWorkHi
+    sta a:CardPsgSubBalance,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$256F,x
+    sta a:CardPsgSubRightFraction,x
 psg_slide_channel_at12:
-    lda a:$2575,x
+    lda a:CardPsgSubLeftSlide,x
     beq psg_slide_channel_at19
     bmi psg_slide_channel_at14
     clc
-    adc a:$257B,x
-    sta z:$EA
+    adc a:CardPsgSubLeftFraction,x
+    sta z:CardPsgWork
     and #$80
     lsr a
     lsr a
     lsr a
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$F0
     clc
-    adc z:$EB
+    adc z:CardPsgWorkHi
     bcc psg_slide_channel_at17
     lda #$F0
-    stz a:$2575,x
+    stz a:CardPsgSubLeftSlide,x
     bra psg_slide_channel_at17
 psg_slide_channel_at14:
     eor #$FF
     inc a
     clc
-    adc a:$257B,x
-    sta z:$EA
+    adc a:CardPsgSubLeftFraction,x
+    sta z:CardPsgWork
     and #$80
     lsr a
     lsr a
     lsr a
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$F0
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     bne psg_slide_channel_at17
     cla
-    stz a:$2575,x
+    stz a:CardPsgSubLeftSlide,x
 psg_slide_channel_at17:
-    sta z:$EB
-    lda a:$25F9,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgSubBalance,x
     and #$0F
-    ora z:$EB
-    sta a:$25F9,x
-    lda z:$EA
+    ora z:CardPsgWorkHi
+    sta a:CardPsgSubBalance,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$257B,x
+    sta a:CardPsgSubLeftFraction,x
 psg_slide_channel_at19:
     rts
 
@@ -307,25 +307,25 @@ psg_slide_channel_at19:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, X, Y and the flags as the last step left them.
 psg_read_notes:
-    ldy a:$22E0
-    lda a:$25E1,y
+    ldy a:CardPsgChannel
+    lda a:CardPsgSubKind,y
     and #$F0
     cmp #$10
     beq psg_read_notes_at0
 psg_read_notes_at22:
     rts
 psg_read_notes_at0:
-    lda a:$260D,y
+    lda a:CardPsgSubNoteState,y
     beq psg_read_notes_at22
-    lda a:$259F,y
-    sta z:$E8
-    lda a:$25A5,y
-    sta z:$E9
+    lda a:CardPsgSubDrumLo,y
+    sta z:CardPsgPtr
+    lda a:CardPsgSubDrumHi,y
+    sta z:CardPsgPtrHi
 psg_read_notes_at1:
-    lda (<$E8)
-    inc z:$E8
+    lda (<CardPsgPtr)
+    inc z:CardPsgPtr
     bne psg_read_notes_at2
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_at2:
     tax
     cmp #$B0
@@ -344,82 +344,82 @@ psg_read_notes_at7:
     cpy #$04
     bcc psg_read_notes_at11
     and #$1F
-    sta a:$2601,y
+    sta a:CardPsgSubNoise-4,y
     bra psg_read_notes_at11
 psg_read_notes_at9:
     txa
     sec
     sbc #$B0
-    sta a:$25ED,y
-    lda (<$E8)
-    inc z:$E8
+    sta a:CardPsgSubFreqHi,y
+    lda (<CardPsgPtr)
+    inc z:CardPsgPtr
     bne psg_read_notes_at10
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_at10:
-    sta a:$25E7,y
+    sta a:CardPsgSubFreqLo,y
     cpy #$04
     bcc psg_read_notes_at11
     lda #$80
-    sta a:$2601,y
+    sta a:CardPsgSubNoise-4,y
 psg_read_notes_at11:
-    lda z:$E8
-    sta a:$259F,y
-    lda z:$E9
-    sta a:$25A5,y
+    lda z:CardPsgPtr
+    sta a:CardPsgSubDrumLo,y
+    lda z:CardPsgPtrHi
+    sta a:CardPsgSubDrumHi,y
     rts
 psg_read_notes_at12:
-    lda (<$E8)
+    lda (<CardPsgPtr)
     cmp #$10
     bcs psg_read_notes_at13
     asl a
     tax
-    lda a:$D8A1,x
-    sta a:$24D9,y
-    lda a:$D8A2,x
-    sta a:$24DF,y
+    lda a:PsgEnvelopeList,x
+    sta a:CardPsgSubEnvelopeLo,y
+    lda a:PsgEnvelopeList+1,x
+    sta a:CardPsgSubEnvelopeHi,y
     bra psg_read_notes_at20
 psg_read_notes_at13:
     sec
     sbc #$10
     asl a
     clc
-    adc a:$22D5
-    sta z:$EA
+    adc a:CardPsgEnvelopeTable
+    sta z:CardPsgWork
     cla
-    adc a:$22D6
-    sta z:$EB
-    lda (<$EA)
-    sta a:$24D9,y
-    inc z:$EA
+    adc a:CardPsgEnvelopeTableHi
+    sta z:CardPsgWorkHi
+    lda (<CardPsgWork)
+    sta a:CardPsgSubEnvelopeLo,y
+    inc z:CardPsgWork
     bne psg_read_notes_at14
-    inc z:$EB
+    inc z:CardPsgWorkHi
 psg_read_notes_at14:
-    lda (<$EA)
-    sta a:$24DF,y
+    lda (<CardPsgWork)
+    sta a:CardPsgSubEnvelopeHi,y
     bra psg_read_notes_at20
 psg_read_notes_at17:
-    lda (<$E8)
-    sta a:$25F9,y
+    lda (<CardPsgPtr)
+    sta a:CardPsgSubBalance,y
     bra psg_read_notes_at20
 psg_read_notes_at18:
-    lda (<$E8)
-    sta a:$25FF,y
+    lda (<CardPsgPtr)
+    sta a:CardPsgSubWave,y
     bra psg_read_notes_at20
 psg_read_notes_at19:
     cla
-    sta a:$260D,y
-    lda z:$E8
+    sta a:CardPsgSubNoteState,y
+    lda z:CardPsgPtr
     sec
     sbc #$01
-    sta a:$259F,y
-    lda z:$E9
+    sta a:CardPsgSubDrumLo,y
+    lda z:CardPsgPtrHi
     sbc #$00
-    sta a:$25A5,y
+    sta a:CardPsgSubDrumHi,y
     rts
 psg_read_notes_at20:
-    inc z:$E8
+    inc z:CardPsgPtr
     bne psg_read_notes_at21
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_at21:
     jmp psg_read_notes_at1
 
@@ -433,69 +433,69 @@ psg_read_notes_at21:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
 psg_pitch_effects:
-    ldx a:$22E0
-    lda a:$25E1,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgSubKind,x
     and #$F0
     beq psg_pitch_effects_at0
     rts
 psg_pitch_effects_at0:
-    lda a:$249D,x
-    sta a:$25E7,x
-    lda a:$24A3,x
-    sta a:$25ED,x
-    lda a:$2581,x
+    lda a:CardPsgSubNoteFreqLo,x
+    sta a:CardPsgSubFreqLo,x
+    lda a:CardPsgSubNoteFreqHi,x
+    sta a:CardPsgSubFreqHi,x
+    lda a:CardPsgSubSweepStep,x
     tay
     beq psg_pitch_effects_at4
-    lda a:$2593,x
+    lda a:CardPsgSubSweepTime,x
     beq psg_pitch_effects_at2
-    dec a:$2599,x
+    dec a:CardPsgSubSweepCount,x
     bne psg_pitch_effects_at2
-    inc a:$2599,x
-    lda a:$2587,x
-    sta z:$EA
-    lda a:$258D,x
-    sta z:$EB
+    inc a:CardPsgSubSweepCount,x
+    lda a:CardPsgSubSweepLo,x
+    sta z:CardPsgWork
+    lda a:CardPsgSubSweepHi,x
+    sta z:CardPsgWorkHi
     jsr psg_add_pitch
     bra psg_pitch_effects_at4
 psg_pitch_effects_at2:
-    sty z:$EA
+    sty z:CardPsgWork
     jsr psg_scale_amount
-    lda a:$2587,x
+    lda a:CardPsgSubSweepLo,x
     clc
-    adc z:$EA
-    sta a:$2587,x
-    sta z:$EA
-    lda a:$258D,x
-    adc z:$EB
-    sta a:$258D,x
-    sta z:$EB
+    adc z:CardPsgWork
+    sta a:CardPsgSubSweepLo,x
+    sta z:CardPsgWork
+    lda a:CardPsgSubSweepHi,x
+    adc z:CardPsgWorkHi
+    sta a:CardPsgSubSweepHi,x
+    sta z:CardPsgWorkHi
     jsr psg_add_pitch
 psg_pitch_effects_at4:
-    lda a:$2557,x
+    lda a:CardPsgSubDetune,x
     beq psg_pitch_effects_at5
-    sta z:$EA
+    sta z:CardPsgWork
     jsr psg_scale_amount
     jsr psg_add_pitch
 psg_pitch_effects_at5:
-    lda a:$254B,x
+    lda a:CardPsgSubPeDelay,x
     beq psg_pitch_effects_at11
-    dec a:$2551,x
+    dec a:CardPsgSubPeCount,x
     bne psg_pitch_effects_at11
-    inc a:$2551,x
-    lda a:$2539,x
-    sta z:$E8
-    lda a:$253F,x
-    sta z:$E9
-    ldy a:$2545,x
-    lda (<$E8),y
+    inc a:CardPsgSubPeCount,x
+    lda a:CardPsgSubPeLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgSubPeHi,x
+    sta z:CardPsgPtrHi
+    ldy a:CardPsgSubPeAt,x
+    lda (<CardPsgPtr),y
     cmp #$80
     bne psg_pitch_effects_at7
     cpy #$00
     beq psg_pitch_effects_at11
     dey
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
 psg_pitch_effects_at7:
-    sta z:$EA
+    sta z:CardPsgWork
     phy
     jsr psg_scale_amount
     jsr psg_add_pitch
@@ -505,32 +505,32 @@ psg_pitch_effects_at7:
     dey
 psg_pitch_effects_at8:
     tya
-    sta a:$2545,x
+    sta a:CardPsgSubPeAt,x
 psg_pitch_effects_at11:
-    lda a:$2527,x
+    lda a:CardPsgSubFmDelay,x
     beq psg_pitch_effects_at15
-    dec a:$252D,x
+    dec a:CardPsgSubFmCount,x
     bne psg_pitch_effects_at15
-    inc a:$252D,x
-    lda a:$2515,x
-    sta z:$E8
-    lda a:$251B,x
-    sta z:$E9
-    ldy a:$2521,x
+    inc a:CardPsgSubFmCount,x
+    lda a:CardPsgSubFmLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgSubFmHi,x
+    sta z:CardPsgPtrHi
+    ldy a:CardPsgSubFmAt,x
 psg_pitch_effects_at12:
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$80
     bne psg_pitch_effects_at14
     cpy #$00
     beq psg_pitch_effects_at15
-    stz a:$2521,x
+    stz a:CardPsgSubFmAt,x
     cly
     bra psg_pitch_effects_at12
 psg_pitch_effects_at14:
-    sta z:$EA
+    sta z:CardPsgWork
     jsr psg_scale_amount
     jsr psg_add_pitch
-    inc a:$2521,x
+    inc a:CardPsgSubFmAt,x
 psg_pitch_effects_at15:
     rts
 
@@ -541,34 +541,34 @@ psg_pitch_effects_at15:
 ; WAITS: no.
 ; Entry: X the channel, $EA the byte. Exit: $EA and $EB the amount; A, Y and the flags as the last step left them. X kept.
 psg_scale_amount:
-    stz z:$EB
-    lda z:$EA
+    stz z:CardPsgWorkHi
+    lda z:CardPsgWork
     bpl psg_scale_amount_at0
-    dec z:$EB
+    dec z:CardPsgWorkHi
 psg_scale_amount_at0:
-    lda a:$2533,x
+    lda a:CardPsgSubEffectOctave,x
     beq psg_scale_amount_at6
     sec
-    sbc a:$2497,x
+    sbc a:CardPsgSubOctave,x
     tay
     bmi psg_scale_amount_at3
 psg_scale_amount_at1:
     beq psg_scale_amount_at6
-    asl z:$EA
-    rol z:$EB
+    asl z:CardPsgWork
+    rol z:CardPsgWorkHi
     dey
     bra psg_scale_amount_at1
 psg_scale_amount_at3:
     beq psg_scale_amount_at4
-    lsr z:$EB
-    ror z:$EA
+    lsr z:CardPsgWorkHi
+    ror z:CardPsgWork
     iny
     bra psg_scale_amount_at3
 psg_scale_amount_at4:
-    lda z:$EB
+    lda z:CardPsgWorkHi
     beq psg_scale_amount_at6
     lda #$FF
-    sta z:$EB
+    sta z:CardPsgWorkHi
 psg_scale_amount_at6:
     rts
 
@@ -578,13 +578,13 @@ psg_scale_amount_at6:
 ; WAITS: no.
 ; Entry: X the channel, $EA and $EB the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
 psg_add_pitch:
-    lda a:$25E7,x
+    lda a:CardPsgSubFreqLo,x
     clc
-    adc z:$EA
-    sta a:$25E7,x
-    lda a:$25ED,x
-    adc z:$EB
-    sta a:$25ED,x
+    adc z:CardPsgWork
+    sta a:CardPsgSubFreqLo,x
+    lda a:CardPsgSubFreqHi,x
+    adc z:CardPsgWorkHi
+    sta a:CardPsgSubFreqHi,x
     rts
 
 ; @card 02:D422 psg_volume_envelope
@@ -597,88 +597,88 @@ psg_add_pitch:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
 psg_volume_envelope:
-    ldx a:$22E0
-    lda a:$260D,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgSubNoteState,x
     bne psg_volume_envelope_at0
     jmp psg_volume_envelope_at13
 psg_volume_envelope_at0:
     bmi psg_volume_envelope_at8
     cmp #$02
     beq psg_volume_envelope_at12
-    dec a:$24BB,x
+    dec a:CardPsgSubGateLeft,x
     bne psg_volume_envelope_at1
     ora #$80
-    sta a:$260D,x
+    sta a:CardPsgSubNoteState,x
 psg_volume_envelope_at1:
-    lda a:$250F,x
+    lda a:CardPsgSubSegmentLeft,x
     bne psg_volume_envelope_at2
     bra psg_volume_envelope_at18
 psg_volume_envelope_at2:
-    lda a:$24EB,x
+    lda a:CardPsgSubLevelLo,x
     clc
-    adc a:$24F7,x
-    sta a:$24EB,x
-    lda a:$24F1,x
-    adc a:$24FD,x
+    adc a:CardPsgSubRateLo,x
+    sta a:CardPsgSubLevelLo,x
+    lda a:CardPsgSubLevelHi,x
+    adc a:CardPsgSubRateHi,x
     bpl psg_volume_envelope_at4
     cla
-    sta a:$24EB,x
-    ldy a:$24FD,x
+    sta a:CardPsgSubLevelLo,x
+    ldy a:CardPsgSubRateHi,x
     bmi psg_volume_envelope_at4
     lda #$7C
 psg_volume_envelope_at4:
-    sta a:$24F1,x
-    lda a:$250F,x
+    sta a:CardPsgSubLevelHi,x
+    lda a:CardPsgSubSegmentLeft,x
     cmp #$FF
     beq psg_volume_envelope_at16
-    dec a:$250F,x
+    dec a:CardPsgSubSegmentLeft,x
     bra psg_volume_envelope_at16
 psg_volume_envelope_at8:
-    lda a:$24EB,x
+    lda a:CardPsgSubLevelLo,x
     clc
-    adc a:$2503,x
-    sta a:$24EB,x
-    lda a:$24F1,x
-    adc a:$2509,x
+    adc a:CardPsgSubReleaseLo,x
+    sta a:CardPsgSubLevelLo,x
+    lda a:CardPsgSubLevelHi,x
+    adc a:CardPsgSubReleaseHi,x
     bpl psg_volume_envelope_at10
     cla
-    sta a:$24EB,x
-    ldy a:$2509,x
+    sta a:CardPsgSubLevelLo,x
+    ldy a:CardPsgSubReleaseHi,x
     bmi psg_volume_envelope_at10
     lda #$7C
 psg_volume_envelope_at10:
-    sta a:$24F1,x
+    sta a:CardPsgSubLevelHi,x
     bra psg_volume_envelope_at16
 psg_volume_envelope_at12:
-    dec a:$260D,x
-    stz a:$24E5,x
+    dec a:CardPsgSubNoteState,x
+    stz a:CardPsgSubEnvelopeAt,x
     bra psg_volume_envelope_at18
 psg_volume_envelope_at13:
-    stz a:$25F3,x
+    stz a:CardPsgSubVolumeOut,x
     bra psg_volume_envelope_at17
 psg_volume_envelope_at15:
     tya
-    sta a:$24E5,x
+    sta a:CardPsgSubEnvelopeAt,x
 psg_volume_envelope_at16:
-    lda a:$24F1,x
+    lda a:CardPsgSubLevelHi,x
     lsr a
     lsr a
     clc
-    adc a:$24AF,x
+    adc a:CardPsgSubVolume,x
     bpl psg_volume_envelope_at17a
     cla
 psg_volume_envelope_at17a:
-    sta a:$25F3,x
+    sta a:CardPsgSubVolumeOut,x
 psg_volume_envelope_at17:
     rts
 psg_volume_envelope_at18:
-    ldy a:$24E5,x
-    lda a:$24D9,x
-    sta z:$E8
-    lda a:$24DF,x
-    sta z:$E9
+    ldy a:CardPsgSubEnvelopeAt,x
+    lda a:CardPsgSubEnvelopeLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgSubEnvelopeHi,x
+    sta z:CardPsgPtrHi
 psg_volume_envelope_at19:
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$FB
     bcc psg_volume_envelope_at21
     beq psg_volume_envelope_at24
@@ -690,13 +690,13 @@ psg_volume_envelope_at21:
     bne psg_volume_envelope_at22
     dec a
 psg_volume_envelope_at22:
-    sta a:$250F,x
+    sta a:CardPsgSubSegmentLeft,x
     iny
-    lda (<$E8),y
-    sta a:$24F7,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubRateLo,x
     iny
-    lda (<$E8),y
-    sta a:$24FD,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubRateHi,x
     iny
     bra psg_volume_envelope_at15
 psg_volume_envelope_at24:
@@ -706,22 +706,22 @@ psg_volume_envelope_at24:
     bra psg_volume_envelope_at19
 psg_volume_envelope_at25:
     iny
-    lda (<$E8),y
-    sta a:$24EB,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubLevelLo,x
     iny
-    lda (<$E8),y
-    sta a:$24F1,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubLevelHi,x
     iny
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$FB
     bcc psg_volume_envelope_at21
-    stz a:$250F,x
+    stz a:CardPsgSubSegmentLeft,x
     bra psg_volume_envelope_at15
 psg_volume_envelope_at28:
     lda #$FF
-    sta a:$250F,x
-    stz a:$24F7,x
-    stz a:$24FD,x
+    sta a:CardPsgSubSegmentLeft,x
+    stz a:CardPsgSubRateLo,x
+    stz a:CardPsgSubRateHi,x
     jmp psg_volume_envelope_at16
 
 ; @card 02:CD45 psg_start_song
@@ -733,84 +733,84 @@ psg_volume_envelope_at28:
 ; WAITS: no.
 ; Entry: nothing. Exit: A $40, X 6, Y the bytes of the header read, C 1, N and V from the done flags' old byte, Z from A and it.
 psg_start_song:
-    lda a:$22E1
+    lda a:CardPsgSong
     bpl psg_start_song_at0
 psg_start_song_at12:
     rts
 psg_start_song_at0:
     asl a
     tay
-    lda a:$22D0
-    sta z:$EA
-    lda a:$22D1
-    sta z:$EB
-    lda (<$EA),y
-    sta z:$E8
+    lda a:CardPsgSongList
+    sta z:CardPsgWork
+    lda a:CardPsgSongListHi
+    sta z:CardPsgWorkHi
+    lda (<CardPsgWork),y
+    sta z:CardPsgPtr
     iny
-    lda (<$EA),y
-    sta z:$E9
-    lda (<$E8)
+    lda (<CardPsgWork),y
+    sta z:CardPsgPtrHi
+    lda (<CardPsgPtr)
     bpl psg_start_song_at12
-    sta z:$EA
-    sta z:$EB
+    sta z:CardPsgWork
+    sta z:CardPsgWorkHi
     cly
     clx
 psg_start_song_at3:
-    lsr z:$EA
+    lsr z:CardPsgWork
     bcc psg_start_song_at10
     lda #$01
-    sta a:$2607,x
-    sta a:$24A9,x
-    stz a:$260D,x
-    stz a:$24B5,x
-    stz a:$24AF,x
-    stz a:$2527,x
-    stz a:$254B,x
-    stz a:$2533,x
-    stz a:$2557,x
-    stz a:$2581,x
-    stz a:$2593,x
-    stz a:$25E1,x
-    stz a:$24CD,x
-    stz a:$255D,x
-    stz a:$2569,x
-    stz a:$2575,x
-    stz a:$24D3,x
-    lda a:$D8A1
-    sta a:$24D9,x
-    lda a:$D8A2
-    sta a:$24DF,x
+    sta a:CardPsgSubState,x
+    sta a:CardPsgSubLengthLeft,x
+    stz a:CardPsgSubNoteState,x
+    stz a:CardPsgSubQuantize,x
+    stz a:CardPsgSubVolume,x
+    stz a:CardPsgSubFmDelay,x
+    stz a:CardPsgSubPeDelay,x
+    stz a:CardPsgSubEffectOctave,x
+    stz a:CardPsgSubDetune,x
+    stz a:CardPsgSubSweepStep,x
+    stz a:CardPsgSubSweepTime,x
+    stz a:CardPsgSubKind,x
+    stz a:CardPsgSubTranspose,x
+    stz a:CardPsgSubVolumeSlide,x
+    stz a:CardPsgSubRightSlide,x
+    stz a:CardPsgSubLeftSlide,x
+    stz a:CardPsgSubLengthUnit,x
+    lda a:PsgEnvelopeList
+    sta a:CardPsgSubEnvelopeLo,x
+    lda a:PsgEnvelopeList+1
+    sta a:CardPsgSubEnvelopeHi,x
     lda #$84
-    sta a:$2509,x
+    sta a:CardPsgSubReleaseHi,x
     lda #$04
-    sta a:$2497,x
+    sta a:CardPsgSubOctave,x
     iny
-    lda (<$E8),y
-    sta a:$248B,x
-    sta a:$24C1,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubTrackLo,x
+    sta a:CardPsgSubLoopLo,x
     iny
-    lda (<$E8),y
-    sta a:$2491,x
-    sta a:$24C7,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgSubTrackHi,x
+    sta a:CardPsgSubLoopHi,x
     lda #$80
     cpx #$04
     bcc psg_start_song_at8
-    sta a:$2601,x
+    sta a:CardPsgSubNoise-4,x
 psg_start_song_at8:
-    sta a:$25FF,x
-    bbr6 $EB,psg_start_song_at10
-    lda a:$22E2
-    sta a:$25FF,x
+    sta a:CardPsgSubWave,x
+    bbr6 CardPsgWorkHi,psg_start_song_at10
+    lda a:CardPsgSongWave
+    sta a:CardPsgSubWave,x
 psg_start_song_at10:
     inx
     cpx #$06
     bcc psg_start_song_at3
-    stz a:$2613
-    stz a:$2615
+    stz a:CardPsgSubFadeStep
+    stz a:CardPsgSubFadeTicks
     lda #$80
-    tsb a:$22E1
+    tsb a:CardPsgSong
     lda #$40
-    trb a:$22DE
+    trb a:CardPsgStatus
     rts
 
 ; @card 02:CC26 psg_tempo_tick_alt
@@ -822,24 +822,24 @@ psg_start_song_at10:
 ; Entry: nothing. Exit: A, X and the flags as the last step left them: off, A 0, Z; below the limit, A the ticks, C 0; else X $FF,
 ; N, C 1.
 psg_tempo_tick_alt:
-    lda a:$2488
+    lda a:CardPsgMainFadeStep
     beq psg_tempo_tick_alt_at3
     clc
-    adc a:$2489
+    adc a:CardPsgMainFadePhase
     bpl psg_tempo_tick_alt_at0
-    inc a:$248A
+    inc a:CardPsgMainFadeTicks
     and #$7F
 psg_tempo_tick_alt_at0:
-    sta a:$2489
-    lda a:$248A
+    sta a:CardPsgMainFadePhase
+    lda a:CardPsgMainFadeTicks
     cmp #$1E
     bcc psg_tempo_tick_alt_at3
     ldx #$05
 psg_tempo_tick_alt_at1:
-    lda a:$247C,x
+    lda a:CardPsgMainState,x
     beq psg_tempo_tick_alt_at2
     lda #$02
-    sta a:$247C,x
+    sta a:CardPsgMainState,x
 psg_tempo_tick_alt_at2:
     dex
     bpl psg_tempo_tick_alt_at1
@@ -852,14 +852,14 @@ psg_tempo_tick_alt_at3:
 ; WAITS: no.
 ; Entry: A the number. Exit: $E8 the low byte and $E9 the high; A the high byte, C the last bit shifted out. N, Z from the last ROR; X, Y kept.
 psg_wave_offset_alt:
-    stz z:$E8
+    stz z:CardPsgPtr
     lsr a
-    ror z:$E8
+    ror z:CardPsgPtr
     lsr a
-    ror z:$E8
+    ror z:CardPsgPtr
     lsr a
-    ror z:$E8
-    sta z:$E9
+    ror z:CardPsgPtr
+    sta z:CardPsgPtrHi
     rts
 
 ; @card 02:CC50 psg_write_channels_alt
@@ -875,90 +875,90 @@ psg_wave_offset_alt:
 psg_write_channels_alt:
     ldx #$05
 psg_write_channels_alt_at0:
-    lda a:$247C,x
+    lda a:CardPsgMainState,x
     cmp #$01
     bpl psg_write_channels_alt_at1
     jmp psg_write_channels_alt_at18
 psg_write_channels_alt_at1:
-    stx a:$0800
+    stx a:PsgSelect
     beq psg_write_channels_alt_at3
-    stz a:$0804
-    stz a:$247C,x
+    stz a:PsgControl
+    stz a:CardPsgMainState,x
     jmp psg_write_channels_alt_at18
 psg_write_channels_alt_at3:
-    lda a:$22DF
+    lda a:CardPsgMode
     beq psg_write_channels_alt_at4
-    lda a:$2607,x
+    lda a:CardPsgSubState,x
     cmp #$01
     bne psg_write_channels_alt_at4
     jmp psg_write_channels_alt_at18
 psg_write_channels_alt_at4:
-    lda a:$2474,x
+    lda a:CardPsgMainWave,x
     bmi psg_write_channels_alt_at9
     ora #$80
-    sta a:$2474,x
+    sta a:CardPsgMainWave,x
     and #$7F
     cmp #$2D
     bcs psg_write_channels_alt_at5
     jsr psg_wave_offset_alt
     lda #$A6
     clc
-    adc z:$E8
-    sta z:$E8
+    adc z:CardPsgPtr
+    sta z:CardPsgPtr
     lda #$D9
-    adc z:$E9
-    sta z:$E9
+    adc z:CardPsgPtrHi
+    sta z:CardPsgPtrHi
     bra psg_write_channels_alt_at6
 psg_write_channels_alt_at5:
     sec
     sbc #$2D
     jsr psg_wave_offset_alt
-    lda a:$22D2
+    lda a:CardPsgWaveTable
     clc
-    adc z:$E8
-    sta z:$E8
-    lda a:$22D3
-    adc z:$E9
-    sta z:$E9
+    adc z:CardPsgPtr
+    sta z:CardPsgPtr
+    lda a:CardPsgWaveTableHi
+    adc z:CardPsgPtrHi
+    sta z:CardPsgPtrHi
 psg_write_channels_alt_at6:
     lda #$40
-    sta a:$0804
-    stz a:$0804
+    sta a:PsgControl
+    stz a:PsgControl
     cly
 psg_write_channels_alt_at7:
-    lda (<$E8),y
-    sta a:$0806
+    lda (<CardPsgPtr),y
+    sta a:PsgWave
     iny
     cpy #$20
     bcc psg_write_channels_alt_at7
 psg_write_channels_alt_at9:
     cpx #$04
     bcc psg_write_channels_alt_at10
-    lda a:$2476,x
+    lda a:CardPsgMainNoise-4,x
     bmi psg_write_channels_alt_at10
     ora #$80
-    sta a:$0807
+    sta a:PsgNoise
     bra psg_write_channels_alt_at11
 psg_write_channels_alt_at10:
-    stz a:$0807
-    lda a:$245C,x
-    sta a:$0802
-    lda a:$2462,x
-    sta a:$0803
+    stz a:PsgNoise
+    lda a:CardPsgMainFreqLo,x
+    sta a:PsgFreqLo
+    lda a:CardPsgMainFreqHi,x
+    sta a:PsgFreqHi
 psg_write_channels_alt_at11:
-    lda a:$246E,x
-    sta a:$0805
-    lda a:$2468,x
+    lda a:CardPsgMainBalance,x
+    sta a:PsgBalance
+    lda a:CardPsgMainVolumeOut,x
     sec
-    sbc a:$248A
+    sbc a:CardPsgMainFadeTicks
     beq psg_write_channels_alt_at12
     bpl psg_write_channels_alt_at13
 psg_write_channels_alt_at12:
-    stz a:$0804
+    stz a:PsgControl
     bra psg_write_channels_alt_at18
 psg_write_channels_alt_at13:
     ora #$80
-    sta a:$0804
+    sta a:PsgControl
 psg_write_channels_alt_at18:
     dex
     bmi psg_write_channels_alt_at19
@@ -974,139 +974,139 @@ psg_write_channels_alt_at19:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, X and the flags as the last step left them.
 psg_slide_channel_alt:
-    ldx a:$22E0
-    lda a:$23C0,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgMainVolumeSlide,x
     beq psg_slide_channel_alt_at5
     bmi psg_slide_channel_alt_at2
     clc
-    adc a:$23C6,x
-    sta z:$EA
+    adc a:CardPsgMainVolumeFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
     clc
-    adc a:$2312,x
+    adc a:CardPsgMainVolume,x
     beq psg_slide_channel_alt_at4
     bmi psg_slide_channel_alt_at4
     cla
-    stz a:$23C0,x
+    stz a:CardPsgMainVolumeSlide,x
     bra psg_slide_channel_alt_at4
 psg_slide_channel_alt_at2:
     eor #$FF
     inc a
     clc
-    adc a:$23C6,x
-    sta z:$EA
+    adc a:CardPsgMainVolumeFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$2312,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainVolume,x
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     beq psg_slide_channel_alt_at4
     cmp #$E1
     bcs psg_slide_channel_alt_at4
     lda #$E1
-    stz a:$23C0,x
+    stz a:CardPsgMainVolumeSlide,x
 psg_slide_channel_alt_at4:
-    sta a:$2312,x
-    lda z:$EA
+    sta a:CardPsgMainVolume,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$23C6,x
+    sta a:CardPsgMainVolumeFraction,x
 psg_slide_channel_alt_at5:
-    lda a:$23CC,x
+    lda a:CardPsgMainRightSlide,x
     beq psg_slide_channel_alt_at12
     bmi psg_slide_channel_alt_at7
     clc
-    adc a:$23D2,x
-    sta z:$EA
+    adc a:CardPsgMainRightFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$0F
     clc
-    adc z:$EB
+    adc z:CardPsgWorkHi
     cmp #$10
     bcc psg_slide_channel_alt_at9
     lda #$0F
-    stz a:$23CC,x
+    stz a:CardPsgMainRightSlide,x
     bra psg_slide_channel_alt_at9
 psg_slide_channel_alt_at7:
     eor #$FF
     inc a
     clc
-    adc a:$23D2,x
-    sta z:$EA
+    adc a:CardPsgMainRightFraction,x
+    sta z:CardPsgWork
     rol a
     rol a
     and #$01
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$0F
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     bne psg_slide_channel_alt_at9
     cla
-    stz a:$23CC,x
+    stz a:CardPsgMainRightSlide,x
 psg_slide_channel_alt_at9:
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$F0
-    ora z:$EB
-    sta a:$246E,x
-    lda z:$EA
+    ora z:CardPsgWorkHi
+    sta a:CardPsgMainBalance,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$23D2,x
+    sta a:CardPsgMainRightFraction,x
 psg_slide_channel_alt_at12:
-    lda a:$23D8,x
+    lda a:CardPsgMainLeftSlide,x
     beq psg_slide_channel_alt_at19
     bmi psg_slide_channel_alt_at14
     clc
-    adc a:$23DE,x
-    sta z:$EA
+    adc a:CardPsgMainLeftFraction,x
+    sta z:CardPsgWork
     and #$80
     lsr a
     lsr a
     lsr a
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$F0
     clc
-    adc z:$EB
+    adc z:CardPsgWorkHi
     bcc psg_slide_channel_alt_at17
     lda #$F0
-    stz a:$23D8,x
+    stz a:CardPsgMainLeftSlide,x
     bra psg_slide_channel_alt_at17
 psg_slide_channel_alt_at14:
     eor #$FF
     inc a
     clc
-    adc a:$23DE,x
-    sta z:$EA
+    adc a:CardPsgMainLeftFraction,x
+    sta z:CardPsgWork
     and #$80
     lsr a
     lsr a
     lsr a
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$F0
     sec
-    sbc z:$EB
+    sbc z:CardPsgWorkHi
     bne psg_slide_channel_alt_at17
     cla
-    stz a:$23D8,x
+    stz a:CardPsgMainLeftSlide,x
 psg_slide_channel_alt_at17:
-    sta z:$EB
-    lda a:$246E,x
+    sta z:CardPsgWorkHi
+    lda a:CardPsgMainBalance,x
     and #$0F
-    ora z:$EB
-    sta a:$246E,x
-    lda z:$EA
+    ora z:CardPsgWorkHi
+    sta a:CardPsgMainBalance,x
+    lda z:CardPsgWork
     and #$7F
-    sta a:$23DE,x
+    sta a:CardPsgMainLeftFraction,x
 psg_slide_channel_alt_at19:
     rts
 
@@ -1120,25 +1120,25 @@ psg_slide_channel_alt_at19:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, X, Y and the flags as the last step left them.
 psg_read_notes_alt:
-    ldy a:$22E0
-    lda a:$2456,y
+    ldy a:CardPsgChannel
+    lda a:CardPsgMainKind,y
     and #$F0
     cmp #$10
     beq psg_read_notes_alt_at0
 psg_read_notes_alt_at22:
     rts
 psg_read_notes_alt_at0:
-    lda a:$2482,y
+    lda a:CardPsgMainNoteState,y
     beq psg_read_notes_alt_at22
-    lda a:$2402,y
-    sta z:$E8
-    lda a:$2408,y
-    sta z:$E9
+    lda a:CardPsgMainDrumLo,y
+    sta z:CardPsgPtr
+    lda a:CardPsgMainDrumHi,y
+    sta z:CardPsgPtrHi
 psg_read_notes_alt_at1:
-    lda (<$E8)
-    inc z:$E8
+    lda (<CardPsgPtr)
+    inc z:CardPsgPtr
     bne psg_read_notes_alt_at2
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_alt_at2:
     tax
     cmp #$B0
@@ -1157,82 +1157,82 @@ psg_read_notes_alt_at7:
     cpy #$04
     bcc psg_read_notes_alt_at11
     and #$1F
-    sta a:$2476,y
+    sta a:CardPsgMainNoise-4,y
     bra psg_read_notes_alt_at11
 psg_read_notes_alt_at9:
     txa
     sec
     sbc #$B0
-    sta a:$2462,y
-    lda (<$E8)
-    inc z:$E8
+    sta a:CardPsgMainFreqHi,y
+    lda (<CardPsgPtr)
+    inc z:CardPsgPtr
     bne psg_read_notes_alt_at10
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_alt_at10:
-    sta a:$245C,y
+    sta a:CardPsgMainFreqLo,y
     cpy #$04
     bcc psg_read_notes_alt_at11
     lda #$80
-    sta a:$2476,y
+    sta a:CardPsgMainNoise-4,y
 psg_read_notes_alt_at11:
-    lda z:$E8
-    sta a:$2402,y
-    lda z:$E9
-    sta a:$2408,y
+    lda z:CardPsgPtr
+    sta a:CardPsgMainDrumLo,y
+    lda z:CardPsgPtrHi
+    sta a:CardPsgMainDrumHi,y
     rts
 psg_read_notes_alt_at12:
-    lda (<$E8)
+    lda (<CardPsgPtr)
     cmp #$10
     bcs psg_read_notes_alt_at13
     asl a
     tax
-    lda a:$D8A1,x
-    sta a:$233C,y
-    lda a:$D8A2,x
-    sta a:$2342,y
+    lda a:PsgEnvelopeList,x
+    sta a:CardPsgMainEnvelopeLo,y
+    lda a:PsgEnvelopeList+1,x
+    sta a:CardPsgMainEnvelopeHi,y
     bra psg_read_notes_alt_at20
 psg_read_notes_alt_at13:
     sec
     sbc #$10
     asl a
     clc
-    adc a:$22D5
-    sta z:$EA
+    adc a:CardPsgEnvelopeTable
+    sta z:CardPsgWork
     cla
-    adc a:$22D6
-    sta z:$EB
-    lda (<$EA)
-    sta a:$233C,y
-    inc z:$EA
+    adc a:CardPsgEnvelopeTableHi
+    sta z:CardPsgWorkHi
+    lda (<CardPsgWork)
+    sta a:CardPsgMainEnvelopeLo,y
+    inc z:CardPsgWork
     bne psg_read_notes_alt_at14
-    inc z:$EB
+    inc z:CardPsgWorkHi
 psg_read_notes_alt_at14:
-    lda (<$EA)
-    sta a:$2342,y
+    lda (<CardPsgWork)
+    sta a:CardPsgMainEnvelopeHi,y
     bra psg_read_notes_alt_at20
 psg_read_notes_alt_at17:
-    lda (<$E8)
-    sta a:$246E,y
+    lda (<CardPsgPtr)
+    sta a:CardPsgMainBalance,y
     bra psg_read_notes_alt_at20
 psg_read_notes_alt_at18:
-    lda (<$E8)
-    sta a:$2474,y
+    lda (<CardPsgPtr)
+    sta a:CardPsgMainWave,y
     bra psg_read_notes_alt_at20
 psg_read_notes_alt_at19:
     cla
-    sta a:$2482,y
-    lda z:$E8
+    sta a:CardPsgMainNoteState,y
+    lda z:CardPsgPtr
     sec
     sbc #$01
-    sta a:$2402,y
-    lda z:$E9
+    sta a:CardPsgMainDrumLo,y
+    lda z:CardPsgPtrHi
     sbc #$00
-    sta a:$2408,y
+    sta a:CardPsgMainDrumHi,y
     rts
 psg_read_notes_alt_at20:
-    inc z:$E8
+    inc z:CardPsgPtr
     bne psg_read_notes_alt_at21
-    inc z:$E9
+    inc z:CardPsgPtrHi
 psg_read_notes_alt_at21:
     jmp psg_read_notes_alt_at1
 
@@ -1246,69 +1246,69 @@ psg_read_notes_alt_at21:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
 psg_pitch_effects_alt:
-    ldx a:$22E0
-    lda a:$2456,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgMainKind,x
     and #$F0
     beq psg_pitch_effects_alt_at0
     rts
 psg_pitch_effects_alt_at0:
-    lda a:$2300,x
-    sta a:$245C,x
-    lda a:$2306,x
-    sta a:$2462,x
-    lda a:$23E4,x
+    lda a:CardPsgMainNoteFreqLo,x
+    sta a:CardPsgMainFreqLo,x
+    lda a:CardPsgMainNoteFreqHi,x
+    sta a:CardPsgMainFreqHi,x
+    lda a:CardPsgMainSweepStep,x
     tay
     beq psg_pitch_effects_alt_at4
-    lda a:$23F6,x
+    lda a:CardPsgMainSweepTime,x
     beq psg_pitch_effects_alt_at2
-    dec a:$23FC,x
+    dec a:CardPsgMainSweepCount,x
     bne psg_pitch_effects_alt_at2
-    inc a:$23FC,x
-    lda a:$23EA,x
-    sta z:$EA
-    lda a:$23F0,x
-    sta z:$EB
+    inc a:CardPsgMainSweepCount,x
+    lda a:CardPsgMainSweepLo,x
+    sta z:CardPsgWork
+    lda a:CardPsgMainSweepHi,x
+    sta z:CardPsgWorkHi
     jsr psg_add_pitch_alt
     bra psg_pitch_effects_alt_at4
 psg_pitch_effects_alt_at2:
-    sty z:$EA
+    sty z:CardPsgWork
     jsr psg_scale_amount_alt
-    lda a:$23EA,x
+    lda a:CardPsgMainSweepLo,x
     clc
-    adc z:$EA
-    sta a:$23EA,x
-    sta z:$EA
-    lda a:$23F0,x
-    adc z:$EB
-    sta a:$23F0,x
-    sta z:$EB
+    adc z:CardPsgWork
+    sta a:CardPsgMainSweepLo,x
+    sta z:CardPsgWork
+    lda a:CardPsgMainSweepHi,x
+    adc z:CardPsgWorkHi
+    sta a:CardPsgMainSweepHi,x
+    sta z:CardPsgWorkHi
     jsr psg_add_pitch_alt
 psg_pitch_effects_alt_at4:
-    lda a:$23BA,x
+    lda a:CardPsgMainDetune,x
     beq psg_pitch_effects_alt_at5
-    sta z:$EA
+    sta z:CardPsgWork
     jsr psg_scale_amount_alt
     jsr psg_add_pitch_alt
 psg_pitch_effects_alt_at5:
-    lda a:$23AE,x
+    lda a:CardPsgMainPeDelay,x
     beq psg_pitch_effects_alt_at11
-    dec a:$23B4,x
+    dec a:CardPsgMainPeCount,x
     bne psg_pitch_effects_alt_at11
-    inc a:$23B4,x
-    lda a:$239C,x
-    sta z:$E8
-    lda a:$23A2,x
-    sta z:$E9
-    ldy a:$23A8,x
-    lda (<$E8),y
+    inc a:CardPsgMainPeCount,x
+    lda a:CardPsgMainPeLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgMainPeHi,x
+    sta z:CardPsgPtrHi
+    ldy a:CardPsgMainPeAt,x
+    lda (<CardPsgPtr),y
     cmp #$80
     bne psg_pitch_effects_alt_at7
     cpy #$00
     beq psg_pitch_effects_alt_at11
     dey
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
 psg_pitch_effects_alt_at7:
-    sta z:$EA
+    sta z:CardPsgWork
     phy
     jsr psg_scale_amount_alt
     jsr psg_add_pitch_alt
@@ -1318,32 +1318,32 @@ psg_pitch_effects_alt_at7:
     dey
 psg_pitch_effects_alt_at8:
     tya
-    sta a:$23A8,x
+    sta a:CardPsgMainPeAt,x
 psg_pitch_effects_alt_at11:
-    lda a:$238A,x
+    lda a:CardPsgMainFmDelay,x
     beq psg_pitch_effects_alt_at15
-    dec a:$2390,x
+    dec a:CardPsgMainFmCount,x
     bne psg_pitch_effects_alt_at15
-    inc a:$2390,x
-    lda a:$2378,x
-    sta z:$E8
-    lda a:$237E,x
-    sta z:$E9
-    ldy a:$2384,x
+    inc a:CardPsgMainFmCount,x
+    lda a:CardPsgMainFmLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgMainFmHi,x
+    sta z:CardPsgPtrHi
+    ldy a:CardPsgMainFmAt,x
 psg_pitch_effects_alt_at12:
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$80
     bne psg_pitch_effects_alt_at14
     cpy #$00
     beq psg_pitch_effects_alt_at15
-    stz a:$2384,x
+    stz a:CardPsgMainFmAt,x
     cly
     bra psg_pitch_effects_alt_at12
 psg_pitch_effects_alt_at14:
-    sta z:$EA
+    sta z:CardPsgWork
     jsr psg_scale_amount_alt
     jsr psg_add_pitch_alt
-    inc a:$2384,x
+    inc a:CardPsgMainFmAt,x
 psg_pitch_effects_alt_at15:
     rts
 
@@ -1354,34 +1354,34 @@ psg_pitch_effects_alt_at15:
 ; WAITS: no.
 ; Entry: X the channel, $EA the byte. Exit: $EA and $EB the amount; A, Y and the flags as the last step left them. X kept.
 psg_scale_amount_alt:
-    stz z:$EB
-    lda z:$EA
+    stz z:CardPsgWorkHi
+    lda z:CardPsgWork
     bpl psg_scale_amount_alt_at0
-    dec z:$EB
+    dec z:CardPsgWorkHi
 psg_scale_amount_alt_at0:
-    lda a:$2396,x
+    lda a:CardPsgMainEffectOctave,x
     beq psg_scale_amount_alt_at6
     sec
-    sbc a:$22FA,x
+    sbc a:CardPsgMainOctave,x
     tay
     bmi psg_scale_amount_alt_at3
 psg_scale_amount_alt_at1:
     beq psg_scale_amount_alt_at6
-    asl z:$EA
-    rol z:$EB
+    asl z:CardPsgWork
+    rol z:CardPsgWorkHi
     dey
     bra psg_scale_amount_alt_at1
 psg_scale_amount_alt_at3:
     beq psg_scale_amount_alt_at4
-    lsr z:$EB
-    ror z:$EA
+    lsr z:CardPsgWorkHi
+    ror z:CardPsgWork
     iny
     bra psg_scale_amount_alt_at3
 psg_scale_amount_alt_at4:
-    lda z:$EB
+    lda z:CardPsgWorkHi
     beq psg_scale_amount_alt_at6
     lda #$FF
-    sta z:$EB
+    sta z:CardPsgWorkHi
 psg_scale_amount_alt_at6:
     rts
 
@@ -1391,13 +1391,13 @@ psg_scale_amount_alt_at6:
 ; WAITS: no.
 ; Entry: X the channel, $EA and $EB the amount. Exit: A the high byte, C and V from its add, N and Z from it. X, Y kept.
 psg_add_pitch_alt:
-    lda a:$245C,x
+    lda a:CardPsgMainFreqLo,x
     clc
-    adc z:$EA
-    sta a:$245C,x
-    lda a:$2462,x
-    adc z:$EB
-    sta a:$2462,x
+    adc z:CardPsgWork
+    sta a:CardPsgMainFreqLo,x
+    lda a:CardPsgMainFreqHi,x
+    adc z:CardPsgWorkHi
+    sta a:CardPsgMainFreqHi,x
     rts
 
 ; @card 02:CA25 psg_volume_envelope_alt
@@ -1410,88 +1410,88 @@ psg_add_pitch_alt:
 ; WAITS: no.
 ; Entry: CardPlayChannel ($22E0) the channel. Exit: A, Y and the flags as the last step left them; X the channel.
 psg_volume_envelope_alt:
-    ldx a:$22E0
-    lda a:$2482,x
+    ldx a:CardPsgChannel
+    lda a:CardPsgMainNoteState,x
     bne psg_volume_envelope_alt_at0
     jmp psg_volume_envelope_alt_at13
 psg_volume_envelope_alt_at0:
     bmi psg_volume_envelope_alt_at8
     cmp #$02
     beq psg_volume_envelope_alt_at12
-    dec a:$231E,x
+    dec a:CardPsgMainGateLeft,x
     bne psg_volume_envelope_alt_at1
     ora #$80
-    sta a:$2482,x
+    sta a:CardPsgMainNoteState,x
 psg_volume_envelope_alt_at1:
-    lda a:$2372,x
+    lda a:CardPsgMainSegmentLeft,x
     bne psg_volume_envelope_alt_at2
     bra psg_volume_envelope_alt_at18
 psg_volume_envelope_alt_at2:
-    lda a:$234E,x
+    lda a:CardPsgMainLevelLo,x
     clc
-    adc a:$235A,x
-    sta a:$234E,x
-    lda a:$2354,x
-    adc a:$2360,x
+    adc a:CardPsgMainRateLo,x
+    sta a:CardPsgMainLevelLo,x
+    lda a:CardPsgMainLevelHi,x
+    adc a:CardPsgMainRateHi,x
     bpl psg_volume_envelope_alt_at4
     cla
-    sta a:$234E,x
-    ldy a:$2360,x
+    sta a:CardPsgMainLevelLo,x
+    ldy a:CardPsgMainRateHi,x
     bmi psg_volume_envelope_alt_at4
     lda #$7C
 psg_volume_envelope_alt_at4:
-    sta a:$2354,x
-    lda a:$2372,x
+    sta a:CardPsgMainLevelHi,x
+    lda a:CardPsgMainSegmentLeft,x
     cmp #$FF
     beq psg_volume_envelope_alt_at16
-    dec a:$2372,x
+    dec a:CardPsgMainSegmentLeft,x
     bra psg_volume_envelope_alt_at16
 psg_volume_envelope_alt_at8:
-    lda a:$234E,x
+    lda a:CardPsgMainLevelLo,x
     clc
-    adc a:$2366,x
-    sta a:$234E,x
-    lda a:$2354,x
-    adc a:$236C,x
+    adc a:CardPsgMainReleaseLo,x
+    sta a:CardPsgMainLevelLo,x
+    lda a:CardPsgMainLevelHi,x
+    adc a:CardPsgMainReleaseHi,x
     bpl psg_volume_envelope_alt_at10
     cla
-    sta a:$234E,x
-    ldy a:$236C,x
+    sta a:CardPsgMainLevelLo,x
+    ldy a:CardPsgMainReleaseHi,x
     bmi psg_volume_envelope_alt_at10
     lda #$7C
 psg_volume_envelope_alt_at10:
-    sta a:$2354,x
+    sta a:CardPsgMainLevelHi,x
     bra psg_volume_envelope_alt_at16
 psg_volume_envelope_alt_at12:
-    dec a:$2482,x
-    stz a:$2348,x
+    dec a:CardPsgMainNoteState,x
+    stz a:CardPsgMainEnvelopeAt,x
     bra psg_volume_envelope_alt_at18
 psg_volume_envelope_alt_at13:
-    stz a:$2468,x
+    stz a:CardPsgMainVolumeOut,x
     bra psg_volume_envelope_alt_at17
 psg_volume_envelope_alt_at15:
     tya
-    sta a:$2348,x
+    sta a:CardPsgMainEnvelopeAt,x
 psg_volume_envelope_alt_at16:
-    lda a:$2354,x
+    lda a:CardPsgMainLevelHi,x
     lsr a
     lsr a
     clc
-    adc a:$2312,x
+    adc a:CardPsgMainVolume,x
     bpl psg_volume_envelope_alt_at17a
     cla
 psg_volume_envelope_alt_at17a:
-    sta a:$2468,x
+    sta a:CardPsgMainVolumeOut,x
 psg_volume_envelope_alt_at17:
     rts
 psg_volume_envelope_alt_at18:
-    ldy a:$2348,x
-    lda a:$233C,x
-    sta z:$E8
-    lda a:$2342,x
-    sta z:$E9
+    ldy a:CardPsgMainEnvelopeAt,x
+    lda a:CardPsgMainEnvelopeLo,x
+    sta z:CardPsgPtr
+    lda a:CardPsgMainEnvelopeHi,x
+    sta z:CardPsgPtrHi
 psg_volume_envelope_alt_at19:
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$FB
     bcc psg_volume_envelope_alt_at21
     beq psg_volume_envelope_alt_at24
@@ -1503,13 +1503,13 @@ psg_volume_envelope_alt_at21:
     bne psg_volume_envelope_alt_at22
     dec a
 psg_volume_envelope_alt_at22:
-    sta a:$2372,x
+    sta a:CardPsgMainSegmentLeft,x
     iny
-    lda (<$E8),y
-    sta a:$235A,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainRateLo,x
     iny
-    lda (<$E8),y
-    sta a:$2360,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainRateHi,x
     iny
     bra psg_volume_envelope_alt_at15
 psg_volume_envelope_alt_at24:
@@ -1519,22 +1519,22 @@ psg_volume_envelope_alt_at24:
     bra psg_volume_envelope_alt_at19
 psg_volume_envelope_alt_at25:
     iny
-    lda (<$E8),y
-    sta a:$234E,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainLevelLo,x
     iny
-    lda (<$E8),y
-    sta a:$2354,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainLevelHi,x
     iny
-    lda (<$E8),y
+    lda (<CardPsgPtr),y
     cmp #$FB
     bcc psg_volume_envelope_alt_at21
-    stz a:$2372,x
+    stz a:CardPsgMainSegmentLeft,x
     bra psg_volume_envelope_alt_at15
 psg_volume_envelope_alt_at28:
     lda #$FF
-    sta a:$2372,x
-    stz a:$235A,x
-    stz a:$2360,x
+    sta a:CardPsgMainSegmentLeft,x
+    stz a:CardPsgMainRateLo,x
+    stz a:CardPsgMainRateHi,x
     jmp psg_volume_envelope_alt_at16
 
 ; @card 02:C330 psg_start_song_alt
@@ -1546,84 +1546,84 @@ psg_volume_envelope_alt_at28:
 ; WAITS: no.
 ; Entry: nothing. Exit: A $40, X 6, Y the bytes of the header read, C 1, N and V from the done flags' old byte, Z from A and it.
 psg_start_song_alt:
-    lda a:$22E1
+    lda a:CardPsgSong
     bpl psg_start_song_alt_at0
 psg_start_song_alt_at12:
     rts
 psg_start_song_alt_at0:
     asl a
     tay
-    lda a:$22D0
-    sta z:$EA
-    lda a:$22D1
-    sta z:$EB
-    lda (<$EA),y
-    sta z:$E8
+    lda a:CardPsgSongList
+    sta z:CardPsgWork
+    lda a:CardPsgSongListHi
+    sta z:CardPsgWorkHi
+    lda (<CardPsgWork),y
+    sta z:CardPsgPtr
     iny
-    lda (<$EA),y
-    sta z:$E9
-    lda (<$E8)
+    lda (<CardPsgWork),y
+    sta z:CardPsgPtrHi
+    lda (<CardPsgPtr)
     bmi psg_start_song_alt_at12
-    sta z:$EA
-    sta z:$EB
+    sta z:CardPsgWork
+    sta z:CardPsgWorkHi
     cly
     clx
 psg_start_song_alt_at3:
-    lsr z:$EA
+    lsr z:CardPsgWork
     bcc psg_start_song_alt_at10
     lda #$01
-    sta a:$247C,x
-    sta a:$230C,x
-    stz a:$2482,x
-    stz a:$2318,x
-    stz a:$2312,x
-    stz a:$238A,x
-    stz a:$23AE,x
-    stz a:$2396,x
-    stz a:$23BA,x
-    stz a:$23E4,x
-    stz a:$23F6,x
-    stz a:$2456,x
-    stz a:$2330,x
-    stz a:$23C0,x
-    stz a:$23CC,x
-    stz a:$23D8,x
-    stz a:$2336,x
-    lda a:$D8A1
-    sta a:$233C,x
-    lda a:$D8A2
-    sta a:$2342,x
+    sta a:CardPsgMainState,x
+    sta a:CardPsgMainLengthLeft,x
+    stz a:CardPsgMainNoteState,x
+    stz a:CardPsgMainQuantize,x
+    stz a:CardPsgMainVolume,x
+    stz a:CardPsgMainFmDelay,x
+    stz a:CardPsgMainPeDelay,x
+    stz a:CardPsgMainEffectOctave,x
+    stz a:CardPsgMainDetune,x
+    stz a:CardPsgMainSweepStep,x
+    stz a:CardPsgMainSweepTime,x
+    stz a:CardPsgMainKind,x
+    stz a:CardPsgMainTranspose,x
+    stz a:CardPsgMainVolumeSlide,x
+    stz a:CardPsgMainRightSlide,x
+    stz a:CardPsgMainLeftSlide,x
+    stz a:CardPsgMainLengthUnit,x
+    lda a:PsgEnvelopeList
+    sta a:CardPsgMainEnvelopeLo,x
+    lda a:PsgEnvelopeList+1
+    sta a:CardPsgMainEnvelopeHi,x
     lda #$84
-    sta a:$236C,x
+    sta a:CardPsgMainReleaseHi,x
     lda #$04
-    sta a:$22FA,x
+    sta a:CardPsgMainOctave,x
     iny
-    lda (<$E8),y
-    sta a:$22EE,x
-    sta a:$2324,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainTrackLo,x
+    sta a:CardPsgMainLoopLo,x
     iny
-    lda (<$E8),y
-    sta a:$22F4,x
-    sta a:$232A,x
+    lda (<CardPsgPtr),y
+    sta a:CardPsgMainTrackHi,x
+    sta a:CardPsgMainLoopHi,x
     lda #$80
     cpx #$04
     bcc psg_start_song_alt_at8
-    sta a:$2476,x
+    sta a:CardPsgMainNoise-4,x
 psg_start_song_alt_at8:
-    sta a:$2474,x
-    bbr6 $EB,psg_start_song_alt_at10
-    lda a:$22E2
-    sta a:$2474,x
+    sta a:CardPsgMainWave,x
+    bbr6 CardPsgWorkHi,psg_start_song_alt_at10
+    lda a:CardPsgSongWave
+    sta a:CardPsgMainWave,x
 psg_start_song_alt_at10:
     inx
     cpx #$06
     bcc psg_start_song_alt_at3
-    stz a:$2488
-    stz a:$248A
+    stz a:CardPsgMainFadeStep
+    stz a:CardPsgMainFadeTicks
     lda #$80
-    tsb a:$22E1
-    lda a:$22DE
+    tsb a:CardPsgSong
+    lda a:CardPsgStatus
     and #$70
-    ora a:$22DD
-    sta a:$22DE
+    ora a:CardPsgDivider
+    sta a:CardPsgStatus
     rts

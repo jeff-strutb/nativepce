@@ -12,7 +12,7 @@
 enum {
     PAD_PORT = 0x1000, PAD_NOW = 0x2228, PAD_BEFORE = 0x2232, PAD_ASKED = 0x2227, PAD_BIT_TABLE = 0xE504, PADS = 5,
     PAD_SELECT_LINE = 0x01, PAD_READ_BOTH = 0x03, PAD_LOW_NIBBLE = 0x0F, PAD_RUN_SELECT_NOW = 0x0C,
-    PAD_RUN_SELECT_NEW = 0x04, RESET_MARK = 0x80, SOFT_RESET_JUMP_AT = 0xE4FB
+    PAD_RUN_SELECT_NEW = 0x04, PSG_STOPPED = 0x80, SOFT_RESET_JUMP_AT = 0xE4FB
 };
 
 /* The jump through the soft reset's vector: original code that does not come back, with the registers the BIOS holds there. */
@@ -22,9 +22,9 @@ static void soft_reset_shim(uint8_t y)
     uint8_t high = rd8((uint16_t)(CardSoftResetLo + 1));
     uint16_t target = (uint16_t)(low | (high << 8));
 
-    cpu.a = RESET_MARK;
+    cpu.a = PSG_STOPPED;
     cpu.y = y;
-    abi_nz(RESET_MARK);
+    abi_nz(PSG_STOPPED);
     call_original_at(SOFT_RESET_JUMP_AT, target);
 }
 
@@ -37,7 +37,7 @@ static void soft_reset_shim(uint8_t y)
  * pads in the mask are tested for run and select newly pressed together.
  * WAITS: no.
  * Entry: the mask of the pads asked for, at $2227. Exit: A the last value it loaded, Y 5, N 0, Z 1, C 1. X, V kept. Soft reset: the
- * reset mark set to $80 and a jump through CardSoftResetLo.
+ * sound driver's state (CardPsgState) set to $80, stopped, and a jump through CardSoftResetLo.
  * The pad port reads are by their address, with the stack's push and pull the original makes to wait on the port.
  */
 CardExit ex_joysns(void)
@@ -85,7 +85,7 @@ CardExit ex_joysns(void)
         a = rd8((uint16_t)(PAD_NOW + y));
         if (a != PAD_RUN_SELECT_NOW)
             continue;
-        WR8(CZP->reset_mark, RESET_MARK);
+        WR8(CZP->psg_state, PSG_STOPPED);
         soft_reset_shim(y);
         break;
     }

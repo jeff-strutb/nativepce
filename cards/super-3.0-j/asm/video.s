@@ -193,7 +193,7 @@ ex_satclr:
     sta a:VdcAddress
     lda a:CardSatAddress
     sta a:VdcDataLo
-    lda a:CardSatAddress+1
+    lda a:CardSatAddressHi
     sta a:VdcDataHi
     lda #$02
     sta z:CardVdcReg
@@ -230,7 +230,7 @@ ex_sprput:
     clc
     adc a:CardSatAddress
     sta a:VdcDataLo
-    lda a:CardSatAddress+1
+    lda a:CardSatAddressHi
     adc #$00
     sta a:VdcDataHi
     lda #$02
@@ -434,7 +434,7 @@ ex_sprdma:
     sta a:VdcAddress
     lda a:CardSatAddress
     sta a:VdcDataLo
-    lda a:CardSatAddress+1
+    lda a:CardSatAddressHi
     sta a:VdcDataHi
     rts
 

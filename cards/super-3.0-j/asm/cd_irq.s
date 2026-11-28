@@ -34,13 +34,13 @@ card_irq2:
 cd_interrupt:
     lda a:CdIrqControl
     and a:CdIrqStatus
-    ora z:$F2
-    sta z:$F2
-    bbr2 $F2,cd_interrupt_at3
+    ora z:CardCdIrqOwed
+    sta z:CardCdIrqOwed
+    bbr2 CardCdIrqOwed,cd_interrupt_at3
     lda #$04
     trb a:CdIrqControl
     lda #$04
-    trb z:$F2
+    trb z:CardCdIrqOwed
     cli
     lda a:CardAdpcmSectorsLeft
     ora a:CardAdpcmSectorsLeft+1
@@ -76,24 +76,24 @@ cd_interrupt_at1:
     sta a:CardCdCommand+4
     lda #$01
     sta a:CardCdBusy
-    jsr $E905
+    jsr cd_send_command_start
     lda #$60
     tsb a:CdIrqControl
 cd_interrupt_at3:
-    bbr6 $F2,cd_interrupt_at4
+    bbr6 CardCdIrqOwed,cd_interrupt_at4
     lda #$40
     trb a:CdIrqControl
     lda #$40
-    trb z:$F2
+    trb z:CardCdIrqOwed
     cli
     lda #$02
     sta a:AdpcmDma
 cd_interrupt_at4:
-    bbr5 $F2,cd_interrupt_at9
+    bbr5 CardCdIrqOwed,cd_interrupt_at9
     lda #$20
     trb a:CdIrqControl
     lda #$20
-    trb z:$F2
+    trb z:CardCdIrqOwed
     cli
     lda a:CardCdBusy
     beq cd_interrupt_at5
@@ -136,21 +136,21 @@ cd_interrupt_at11:
     lda #$04
     tsb a:CdIrqControl
 cd_interrupt_at9:
-    bbr4 $F2,cd_interrupt_at12
+    bbr4 CardCdIrqOwed,cd_interrupt_at12
     lda #$10
     trb a:CdIrqControl
     lda #$10
-    trb z:$F2
+    trb z:CardCdIrqOwed
     cli
     jsr cd_subrd_read
     lda #$10
     tsb a:CdIrqControl
 cd_interrupt_at12:
-    bbr3 $F2,cd_interrupt_at15
+    bbr3 CardCdIrqOwed,cd_interrupt_at15
     lda #$0C
     trb a:CdIrqControl
     lda #$08
-    trb z:$F2
+    trb z:CardCdIrqOwed
     lda #$60
     trb a:AdpcmControl
     jsr ad_stop_clear
@@ -190,11 +190,14 @@ jump_user_irq1:
     jmp (CardIrqVectors+2)
 
 ; @card 00:E870 card_irq1
-; WHAT IT DOES: The IRQ1 interrupt: the VDC's. A program that has set its own handler (bit 1 of CardIrqFlags) has it. Otherwise: on a
-; raster interrupt the VDC's control register copy is written, the frame counted, the colours and the pads taken unless the program
-; asked not to (bit 5), the program's vertical sync handler called (bit 4); on a vertical blank the raster lists written unless the
-; program asked not to (bit 7), the horizontal sync handler called (bit 6).
-; HOW: A, X and Y pushed, the VDC's status kept at $F6 and tested, TII block moves of the raster lists, ex_colorcmd, ex_joysns,
+; WHAT IT DOES: The IRQ1 interrupt: the VDC's. A program that has set its own handler (bit 1 of CardIrqFlags) has it. Otherwise: at
+; the vertical blank (the VDC's status bit 5) the VDC's control register copy is written and the frame counted; unless the program
+; asked not to (bit 5) the scroll (CardScrollX, CardScrollY) is written, the colours set, the sound stepped when psg_on chose the
+; vertical sync (CardPsgState 1), and the pads read; the program's vertical sync handler called (bit 4). At a raster interrupt
+; (status bit 2) the raster scroll (CardRasterScrollX, CardRasterScrollY) is written unless the program asked not to (bit 7), and
+; the horizontal sync handler called (bit 6).
+; HOW: A, X and Y pushed, the VDC's status kept in CardVdcStatus and tested, TII block moves of the scroll words to the VDC's
+; data port, ex_colorcmd, run_bank2_tasks, ex_joysns,
 ; the register the VDC had selected put back, the registers pulled, RTI.
 ; WAITS: no.
 ; Entry: interrupt; A, X, Y the interrupted code's. Exit: RTI, every register as it was.
@@ -204,8 +207,8 @@ card_irq1:
     phx
     phy
     lda a:VdcAddress
-    sta z:$F6
-    bbr5 $F6,card_irq1_at2
+    sta z:CardVdcStatus
+    bbr5 CardVdcStatus,card_irq1_at2
     st0 #$05
     lda z:CardVdcCrLo
     sta a:VdcDataLo
@@ -214,29 +217,29 @@ card_irq1:
     inc a:CardFrameTick
     bbs5 CardIrqFlags,card_irq1_at1
     st0 #$07
-    tii $220C,$0002,$0002
+    tii CardScrollX,VdcDataLo,$0002
     st0 #$08
-    tii $2210,$0002,$0002
+    tii CardScrollY,VdcDataLo,$0002
     jsr ex_colorcmd
     inc a:CardRndSeed
-    lda z:CardResetMark
+    lda z:CardPsgState
     cmp #$01
     bne card_irq1_at0
-    jsr $E6CF
+    jsr run_bank2_tasks
 card_irq1_at0:
     jsr ex_joysns
 card_irq1_at1:
     bbr4 CardIrqFlags,card_irq1_at2
     bsr jump_user_vsync
 card_irq1_at2:
-    bbr2 $F6,card_irq1_at5
+    bbr2 CardVdcStatus,card_irq1_at5
     bbs7 CardIrqFlags,card_irq1_at4
     bsr cd_interrupt_at15
     bsr cd_interrupt_at15
     st0 #$07
-    tii $220E,$0002,$0002
+    tii CardRasterScrollX,VdcDataLo,$0002
     st0 #$08
-    tii $2212,$0002,$0002
+    tii CardRasterScrollY,VdcDataLo,$0002
 card_irq1_at4:
     bbr6 CardIrqFlags,card_irq1_at5
     bsr jump_user_hsync

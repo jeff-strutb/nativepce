@@ -14,39 +14,39 @@ run_bank2_tasks:
     pha
     tma #$40
     pha
-    lda a:$22EB
+    lda a:CardPsgBanks
     tam #$10
-    lda a:$22EC
+    lda a:CardPsgBanks+1
     tam #$20
     lda #$02
     tam #$40
-    lda a:$22DF
+    lda a:CardPsgMode
     beq run_bank2_tasks_at0
     jsr $CD12
     cmp #$00
     bne run_bank2_tasks_at0
-    lda a:$22DE
+    lda a:CardPsgStatus
     ora #$40
-    sta a:$22DE
+    sta a:CardPsgStatus
 run_bank2_tasks_at0:
-    lda a:$22DF
+    lda a:CardPsgMode
     cmp #$01
     beq run_bank2_tasks_at1
     jsr $C2EF
     cmp #$00
     bne run_bank2_tasks_at1
-    lda a:$22DE
+    lda a:CardPsgStatus
     ora #$80
-    sta a:$22DE
+    sta a:CardPsgStatus
 run_bank2_tasks_at1:
-    lda z:CardResetMark
+    lda z:CardPsgState
     and #$01
     bne run_bank2_tasks_at2
-    lda a:$22D4
+    lda a:CardPsgTempo
     bmi run_bank2_tasks_at2
-    sta a:$0C00
+    sta a:TimerCounter
     ora #$80
-    sta a:$22D4
+    sta a:CardPsgTempo
 run_bank2_tasks_at2:
     pla
     tam #$40
@@ -54,6 +54,6 @@ run_bank2_tasks_at2:
     tam #$20
     pla
     tam #$10
-    lda a:$22ED
-    sta a:$0800
+    lda a:CardPsgSelect
+    sta a:PsgSelect
     rts

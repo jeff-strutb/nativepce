@@ -1,19 +1,13 @@
 /*
  * The card's start of day, from bank 1: the RAM cleared, the vectors and the drive set, the hardware put in its first state.
  *
- * No records yet (row request to the typed access session): the PSG's two ports at $0800, the timer at $0C00, the
- * interrupt controller at $1402, the pad port at $1000, and the card's bytes at $221F, $2226 and zero page $F3 and $F4.
- * They are written by their addresses.
  */
 #include "card.h"
 #include "card_access.h"
 #include "syscard.h"
 
 enum {
-    ZERO_PAGE = 0x2000, ZERO_PAGE_LEFT = 0x00FF, CARD_RAM = 0x2200, CARD_RAM_LEFT = 0x1DFF,
-    PSG_SELECT = 0x0800, PSG_BALANCE = 0x0801, TIMER_COUNT = 0x0C00, TIMER_CONTROL = 0x0C01, IRQ_ACK = 0x1403,
-    PAD_PORT = 0x1000, IRQ_MASK = 0x1402, CARD_BYTE_221F = 0x221F, CARD_BYTE_2226 = 0x2226, CARD_BYTE_2214_NEXT = 0x2215,
-    ZP_F3 = 0xF3 + 0x2000, ZP_F4 = 0xF4 + 0x2000, MEMORY_WIDTH_START = 0x10, SAT_ADDRESS_LOW = 0x00, SAT_ADDRESS_HIGH = 0x10,
+    ZERO_PAGE_LEFT = 0x00FF, CARD_RAM_LEFT = 0x1DFF, MEMORY_WIDTH_START = 0x10, SAT_ADDRESS_LOW = 0x00, SAT_ADDRESS_HIGH = 0x10,
     SCREEN_COLUMNS = 0x20, SCREEN_ROWS = 0x1E, PADS_ASKED_ALL = 0x1F
 };
 
@@ -47,18 +41,18 @@ CardExit init_card_hardware(void)
     CardExit e = { 0 };
 
     WR8(CZP->vdc_reg, 0);
-    wr8(PSG_SELECT, 0);
-    wr8(PSG_BALANCE, 0);
-    wr8(TIMER_COUNT, 0);
-    wr8(TIMER_CONTROL, 0);
-    wr8(IRQ_ACK, 0);
-    wr8(PAD_PORT, 0);
-    wr8(IRQ_MASK, 0);
+    WR8(CPSGP->select, 0);
+    WR8(CPSGP->main_balance, 0);
+    WR8(CTIMER->counter, 0);
+    WR8(CTIMER->control, 0);
+    WR8(CIRQP->status, 0);
+    WR8(CPADP->port, 0);
+    WR8(CIRQP->disable, 0);
     WR8(CZP->irq_flags, 0);
-    wr8(CARD_BYTE_221F, 0);
+    WR8(CRAM->color_command, 0);
     WR8(CRAM->vdc_mwr, MEMORY_WIDTH_START);
-    wr8(ZP_F3, 0);
-    wr8(ZP_F4, 0);
+    WR8(CZP->vdc_cr.lo, 0);
+    WR8(CZP->vdc_cr.hi, 0);
     jsr_push(0xCB8C);
     e = card_exit_over(e, ex_hmode());
     jsr_pop();
@@ -74,9 +68,9 @@ CardExit init_card_hardware(void)
     jsr_push(0xCBA1);
     e = card_exit_over(e, ex_dmamod(0));
     jsr_pop();
-    WR8(CRAM->sat_address, SAT_ADDRESS_LOW);
-    wr8(CARD_BYTE_2214_NEXT, SAT_ADDRESS_HIGH);
-    wr8(CARD_BYTE_2226, 0);
+    WR8(CRAM->sat_address.lo, SAT_ADDRESS_LOW);
+    WR8(CRAM->sat_address.hi, SAT_ADDRESS_HIGH);
+    WR8(CRAM->unused_26, 0);
     WR8(CRAM->pad_asked, 0);
     jsr_push(0xCBB4);
     e = card_exit_over(e, ex_joysns());
@@ -113,10 +107,10 @@ CardExit card_boot_init(uint8_t a, uint8_t x, uint8_t y)
     CardExit e;
     CdSubcodeRead read;
 
-    wr8(ZERO_PAGE, 0);
-    block_move_tii(ZERO_PAGE, (uint16_t)(ZERO_PAGE + 1), ZERO_PAGE_LEFT, a, x, y);
-    wr8(CARD_RAM, 0);
-    block_move_tii(CARD_RAM, (uint16_t)(CARD_RAM + 1), CARD_RAM_LEFT, a, x, y);
+    wr8(CardZeroPage_BASE, 0);
+    block_move_tii(CardZeroPage_BASE, (uint16_t)(CardZeroPage_BASE + 1), ZERO_PAGE_LEFT, a, x, y);
+    wr8(CardRam_BASE, 0);
+    block_move_tii(CardRam_BASE, (uint16_t)(CardRam_BASE + 1), CARD_RAM_LEFT, a, x, y);
     jsr_push(0xCB24);
     (void)init_card_vectors(x, y);
     jsr_pop();

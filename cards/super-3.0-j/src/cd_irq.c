@@ -1,9 +1,7 @@
 /*
  * The card's interrupt handlers: the CD unit's (IRQ2) and the VDC's (IRQ1), and the jumps through the vectors a program sets.
  *
- * No records yet (row request to the typed access session): the interrupt controller's mask at $1402 is CCDU's own
- * irq_control; the zero page bytes $F2 (the interrupts owed to the CD unit) and $F6 (the VDC's status) and the card's
- * bytes $224C and $2250 are read by their addresses; the user vectors at $2200 to $220B are by address too.
+ * The user vectors at $2200 to $220B are read by their addresses: CardIrqVectors is one byte in the records.
  */
 #include "card.h"
 #include "card_access.h"
@@ -11,18 +9,17 @@
 #include "card_exit.h"
 
 enum {
-    ZP_CD_OWED = 0x20F2, ZP_VDC_STATUS = 0x20F6, VECTOR_IRQ2 = 0x2200, VECTOR_IRQ1 = 0x2202, VECTOR_VSYNC = 0x2208,
-    VECTOR_HSYNC = 0x220A, RASTER_LIST_A = 0x220C, RASTER_LIST_B = 0x2210, RASTER_LIST_C = 0x220E, RASTER_LIST_D = 0x2212,
-    VDC_DATA = 0x0002, CD_ACK = 0x80, CD_REQUEST = 0x40, CD_BUSY = 0x80, PHASE_BITS = 0xF8, PHASE_MESSAGE = 0xF8,
+    VECTOR_IRQ2 = 0x2200, VECTOR_IRQ1 = 0x2202, VECTOR_VSYNC = 0x2208,
+    VECTOR_HSYNC = 0x220A,
+    CD_ACK = 0x80, CD_REQUEST = 0x40, CD_BUSY = 0x80, PHASE_BITS = 0xF8, PHASE_MESSAGE = 0xF8,
     IRQ_SECTOR_DONE = 0x04, IRQ_DATA_READY = 0x20, IRQ_PCM = 0x10, IRQ_ADPCM = 0x08, IRQ_HALF_AND_END = 0x0C,
     IRQ_PLAY_BITS = 0x60, IRQ_DMA_STARTED = 0x40, IRQ_ADPCM_ENDED = 0x08,
     CD_COMMAND_READ = 0x08, SECTORS_AT_ONCE = 0x10, ADPCM_DMA_START = 0x02, STATUS_READ = 0x80,
     OWED_DONE = 0x04, OWED_DMA = 0x40, OWED_DATA = 0x20, OWED_SUBCODE = 0x10, OWED_ADPCM = 0x08,
-    ADPCM_BUSY = 0x08, BOOT_RESET_MARK_ONE = 0x01, VDC_RASTER = 0x20, VDC_REG_CR = 0x05, VDC_REG_RCR = 0x07, VDC_REG_BXR = 0x08,
+    ADPCM_BUSY = 0x08, PSG_BY_VSYNC = 0x01, VDC_RASTER = 0x20, VDC_REG_CR = 0x05, VDC_REG_BXR = 0x07, VDC_REG_BYR = 0x08,
     F5_USER_IRQ2 = 0x01, F5_USER_IRQ1 = 0x02, F5_NO_LISTS = 0x20, F5_VSYNC_USER = 0x10, F5_NO_RASTER_LISTS = 0x80,
-    F5_HSYNC_USER = 0x40, F6_RASTER = 0x20, F6_VBLANK = 0x04,
-    MPR4_BIT = 0x10, MPR5_BIT = 0x20, MPR6_BIT = 0x40, PLAYER_BANK_4 = 0x22EB, PLAYER_BANK_5 = 0x22EC, PLAYER_MODE = 0x22DF,
-    PLAYER_DONE = 0x22DE, PLAYER_TIMER = 0x22D4, PLAYER_PSG_SELECT = 0x22ED, TIMER_COUNT_PORT = 0x0C00, PSG_SELECT_PORT = 0x0800
+    F5_HSYNC_USER = 0x40, F6_VBLANK = 0x20, F6_RASTER = 0x04,
+    MPR4_BIT = 0x10, MPR5_BIT = 0x20, MPR6_BIT = 0x40,
 };
 
 /* JMP [vector]: the two bytes read, low first, and a jump into the original code they name, with the registers given. */
@@ -164,9 +161,9 @@ static CardExit exit_mask(uint8_t mask, uint8_t old, bool set)
 /* LDA #mask; TRB $F2: the bit the interrupt answered is no longer owed. */
 static void clear_owed(uint8_t bit)
 {
-    uint8_t value = rd8(ZP_CD_OWED);
+    uint8_t value = RD8(CZP->cd_irq_owed);
 
-    wr8(ZP_CD_OWED, (uint8_t)(value & ~bit));
+    WR8(CZP->cd_irq_owed, (uint8_t)(value & ~bit));
 }
 
 /* The answer to a sector of an ADPCM play read: the next ones asked for. What it leaves. */
@@ -341,23 +338,23 @@ CardExit cd_interrupt(uint8_t x, uint8_t y)
 
     value = RD8(CCDU->irq_control);
     value = (uint8_t)(value & RD8(CCDU->irq_status));
-    value = (uint8_t)(value | rd8(ZP_CD_OWED));
-    wr8(ZP_CD_OWED, value);
+    value = (uint8_t)(value | RD8(CZP->cd_irq_owed));
+    WR8(CZP->cd_irq_owed, value);
     e = exit_a(value);
-    if ((rd8(ZP_CD_OWED) & OWED_DONE) != 0)
+    if ((RD8(CZP->cd_irq_owed) & OWED_DONE) != 0)
         e = card_exit_over(e, irq_sector_done(x, y));
-    if ((rd8(ZP_CD_OWED) & OWED_DMA) != 0) {
+    if ((RD8(CZP->cd_irq_owed) & OWED_DMA) != 0) {
         (void)TRB8(CCDU->irq_control, OWED_DMA);
         clear_owed(OWED_DMA);
         cli();
         WR8(CCDU->adpcm_dma, ADPCM_DMA_START);
         e = card_exit_over(e, exit_a(ADPCM_DMA_START));
     }
-    if ((rd8(ZP_CD_OWED) & OWED_DATA) != 0)
+    if ((RD8(CZP->cd_irq_owed) & OWED_DATA) != 0)
         e = card_exit_over(e, irq_data());
-    if ((rd8(ZP_CD_OWED) & OWED_SUBCODE) != 0)
+    if ((RD8(CZP->cd_irq_owed) & OWED_SUBCODE) != 0)
         e = card_exit_over(e, irq_subcode());
-    if ((rd8(ZP_CD_OWED) & OWED_ADPCM) != 0)
+    if ((RD8(CZP->cd_irq_owed) & OWED_ADPCM) != 0)
         e = card_exit_over(e, irq_adpcm());
     return e;
 }
@@ -427,21 +424,21 @@ CardExit run_bank2_tasks(uint8_t x, uint8_t y)
     push8(value);
     value = tma(MPR6_BIT);
     push8(value);
-    value = rd8(PLAYER_BANK_4);
+    value = RD8(CRAM->psg_banks[0]);
     tam(MPR4_BIT, value);
-    value = rd8(PLAYER_BANK_5);
+    value = RD8(CRAM->psg_banks[1]);
     tam(MPR5_BIT, value);
     tam(MPR6_BIT, 2);
-    mode = rd8(PLAYER_MODE);
+    mode = RD8(CRAM->psg_mode);
     if (mode != 0) {
         a = mode;
         call_original_flags_shim(0xE6EE, 0xCD12, &a, &x, &y, &p, (uint8_t)(mode & 0x80 ? P_N : 0) | (mode == 0 ? P_Z : 0), P_N | P_Z);
         if (a == 0) {
-            value = rd8(PLAYER_DONE);
-            wr8(PLAYER_DONE, (uint8_t)(value | 0x40));
+            value = RD8(CRAM->psg_status);
+            WR8(CRAM->psg_status, (uint8_t)(value | 0x40));
         }
     }
-    mode = rd8(PLAYER_MODE);
+    mode = RD8(CRAM->psg_mode);
     if (mode != 1) {
         uint8_t compare = (uint8_t)(mode - 1);
         uint8_t flags = (uint8_t)((compare & 0x80 ? P_N : 0) | (compare == 0 ? P_Z : 0) | (mode >= 1 ? P_C : 0));
@@ -449,16 +446,16 @@ CardExit run_bank2_tasks(uint8_t x, uint8_t y)
         a = mode;
         call_original_flags_shim(0xE704, 0xC2EF, &a, &x, &y, &p, flags, P_N | P_Z | P_C);
         if (a == 0) {
-            value = rd8(PLAYER_DONE);
-            wr8(PLAYER_DONE, (uint8_t)(value | 0x80));
+            value = RD8(CRAM->psg_status);
+            WR8(CRAM->psg_status, (uint8_t)(value | 0x80));
         }
     }
-    value = RD8(CZP->reset_mark);
+    value = RD8(CZP->psg_state);
     if ((value & 1) == 0) {
-        value = rd8(PLAYER_TIMER);
+        value = RD8(CRAM->psg_tempo);
         if ((value & 0x80) == 0) {
-            wr8(TIMER_COUNT_PORT, value);
-            wr8(PLAYER_TIMER, (uint8_t)(value | 0x80));
+            WR8(CTIMER->counter, value);
+            WR8(CRAM->psg_tempo, (uint8_t)(value | 0x80));
         }
     }
     value = pull8();
@@ -467,8 +464,8 @@ CardExit run_bank2_tasks(uint8_t x, uint8_t y)
     tam(MPR5_BIT, value);
     value = pull8();
     tam(MPR4_BIT, value);
-    value = rd8(PLAYER_PSG_SELECT);
-    wr8(PSG_SELECT_PORT, value);
+    value = RD8(CRAM->psg_select);
+    WR8(CPSGP->select, value);
     e.a = e.nz = value;
     e.x = x;
     e.y = y;
@@ -485,11 +482,14 @@ void abi_run_bank2_tasks(void)
 
 /*
  * @card 00:E870 card_irq1
- * WHAT IT DOES: The IRQ1 interrupt: the VDC's. A program that has set its own handler (bit 1 of CardIrqFlags) has it. Otherwise: on a
- * raster interrupt the VDC's control register copy is written, the frame counted, the colours and the pads taken unless the program
- * asked not to (bit 5), the program's vertical sync handler called (bit 4); on a vertical blank the raster lists written unless the
- * program asked not to (bit 7), the horizontal sync handler called (bit 6).
- * HOW: A, X and Y pushed, the VDC's status kept at $F6 and tested, TII block moves of the raster lists, ex_colorcmd, ex_joysns,
+ * WHAT IT DOES: The IRQ1 interrupt: the VDC's. A program that has set its own handler (bit 1 of CardIrqFlags) has it. Otherwise: at
+ * the vertical blank (the VDC's status bit 5) the VDC's control register copy is written and the frame counted; unless the program
+ * asked not to (bit 5) the scroll (CardScrollX, CardScrollY) is written, the colours set, the sound stepped when psg_on chose the
+ * vertical sync (CardPsgState 1), and the pads read; the program's vertical sync handler called (bit 4). At a raster interrupt
+ * (status bit 2) the raster scroll (CardRasterScrollX, CardRasterScrollY) is written unless the program asked not to (bit 7), and
+ * the horizontal sync handler called (bit 6).
+ * HOW: A, X and Y pushed, the VDC's status kept in CardVdcStatus and tested, TII block moves of the scroll words to the VDC's
+ * data port, ex_colorcmd, run_bank2_tasks, ex_joysns,
  * the register the VDC had selected put back, the registers pulled, RTI.
  * WAITS: no.
  * Entry: interrupt; A, X, Y the interrupted code's. Exit: RTI, every register as it was.
@@ -507,9 +507,9 @@ void card_irq1(uint8_t a, uint8_t x, uint8_t y)
     push8(x);
     push8(y);
     a = RD8(CVDC->addr);
-    wr8(ZP_VDC_STATUS, a);
-    status = rd8(ZP_VDC_STATUS);
-    if ((status & F6_RASTER) != 0) {
+    WR8(CZP->vdc_status, a);
+    status = RD8(CZP->vdc_status);
+    if ((status & F6_VBLANK) != 0) {
         CardExit step;
 
         st0(VDC_REG_CR);
@@ -520,17 +520,17 @@ void card_irq1(uint8_t a, uint8_t x, uint8_t y)
         (void)INC8(CRAM->frame_tick);
         flags = RD8(CZP->irq_flags);
         if ((flags & F5_NO_LISTS) == 0) {
-            st0(VDC_REG_RCR);
-            block_move_tii(RASTER_LIST_A, VDC_DATA, 2, a, x, y);
             st0(VDC_REG_BXR);
-            block_move_tii(RASTER_LIST_B, VDC_DATA, 2, a, x, y);
+            block_move_tii(ADDR_OF(CRAM->scroll_x), ADDR_OF8(CVDC->data_lo), 2, a, x, y);
+            st0(VDC_REG_BYR);
+            block_move_tii(ADDR_OF(CRAM->scroll_y), ADDR_OF8(CVDC->data_lo), 2, a, x, y);
             jsr_push(0xE8A5);
             step = ex_colorcmd(x, y);
             jsr_pop();
             take(step, &a, &x, &y);
             (void)INC8(CRAM->rnd_seed);
-            a = RD8(CZP->reset_mark);
-            if (a == BOOT_RESET_MARK_ONE) {
+            a = RD8(CZP->psg_state);
+            if (a == PSG_BY_VSYNC) {
                 jsr_push(0xE8B1);
                 step = run_bank2_tasks(x, y);
                 jsr_pop();
@@ -548,18 +548,18 @@ void card_irq1(uint8_t a, uint8_t x, uint8_t y)
             jsr_pop();
         }
     }
-    status = rd8(ZP_VDC_STATUS);
-    if ((status & F6_VBLANK) != 0) {
+    status = RD8(CZP->vdc_status);
+    if ((status & F6_RASTER) != 0) {
         flags = RD8(CZP->irq_flags);
         if ((flags & F5_NO_RASTER_LISTS) == 0) {
             jsr_push(0xE8C1);
             jsr_pop();
             jsr_push(0xE8C3);
             jsr_pop();
-            st0(VDC_REG_RCR);
-            block_move_tii(RASTER_LIST_C, VDC_DATA, 2, a, x, y);
             st0(VDC_REG_BXR);
-            block_move_tii(RASTER_LIST_D, VDC_DATA, 2, a, x, y);
+            block_move_tii(ADDR_OF(CRAM->raster_scroll_x), ADDR_OF8(CVDC->data_lo), 2, a, x, y);
+            st0(VDC_REG_BYR);
+            block_move_tii(ADDR_OF(CRAM->raster_scroll_y), ADDR_OF8(CVDC->data_lo), 2, a, x, y);
         }
         flags = RD8(CZP->irq_flags);
         if ((flags & F5_HSYNC_USER) != 0) {

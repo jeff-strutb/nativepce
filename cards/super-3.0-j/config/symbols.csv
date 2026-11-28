@@ -95,6 +95,7 @@ FFF4,abs,CardVersionByte,the byte of the card ex_memopen returns
 2245,abs,CardScreenColumns,the columns of tiles ex_scrmod was given
 2246,abs,CardScreenRows,the rows of tiles ex_scrmod was given
 2214,abs,CardSatAddress,where the sprite table is in VRAM
+2215,abs,CardSatAddressHi,where the sprite table is in VRAM: high byte
 2216,abs,CardSatFlag,the sprites ex_sprput has put: 0 to 64; cleared by ex_satclr
 2217,abs,CardSprite,the sprite ex_sprput puts next: its four words in eight bytes
 FEC2,abs,CardVersionMajor,the card's version: 3
@@ -107,8 +108,8 @@ F4,zp,CardVdcCrHi,the copy of the VDC's control register's high byte
 F5,zp,CardIrqFlags,bit 1 set: ex_vsync returns without waiting
 2243,abs,CardVdcDcr,the copy of the VDC's DMA control register
 FFF5,abs,CardBootRamBank,the first of the five CD RAM banks the boot maps at $4000: $80
-E6,zp,CardZpE6,cleared at boot; its use is not yet traced
-E7,zp,CardResetMark,set to $80 at boot and before a soft reset
+E6,zp,CardSoundBusy,set while the timer interrupt runs the sound tasks ($E6B3): a timer interrupt that finds it set returns at once
+E7,zp,CardPsgState,"the sound driver's state: bit 7 set stopped (boot, soft reset, psg_off, psg_init); bit 0 psg_on's mode, 1 stepped by the vertical sync, 0 by the timer"
 8000,abs,Mpr4Window,what MPR4 maps at $8000; also the backup memory when it is open
 22B8,abs,CardFontSavedMprs,the two MPRs ex_getfnt replaced: MPR3-4 at $22B8 or MPR5-6 at $22BA
 22BD,abs,CardFontShift,the bits of a 12-dot glyph's row being shifted into place
@@ -135,3 +136,181 @@ E5D7,abs,ColorReadStub,the first three bytes of the stub that reads the palettes
 22A7,abs,CardAdpcmLengthHi,the high byte of the length ad_play last latched
 22A9,abs,CardAdpcmAddressHi,the high byte of the address ad_play last latched
 E504,abs,CardPadBitTable,the bit of each of the five pads: 01 02 04 08 10
+0800,abs,PsgSelect,the PSG's channel select: the channel ports 2 to 7 reach
+0801,abs,PsgMainBalance,"the PSG's main balance: left in the high nibble, right in the low, for every channel"
+0802,abs,PsgFreqLo,the selected channel's frequency: its low eight bits
+0803,abs,PsgFreqHi,the selected channel's frequency: its high four bits
+0804,abs,PsgControl,"the selected channel's control: bit 7 on, bit 6 direct data (both set: the waveform's index reset), the volume in bits 0-4"
+0805,abs,PsgBalance,"the selected channel's balance: left in the high nibble, right in the low"
+0806,abs,PsgWave,"the selected channel's waveform: 32 samples of five bits, written in turn"
+0807,abs,PsgNoise,"channels 4 and 5: bit 7 noise on, the noise's frequency in bits 0-4"
+0808,abs,PsgLfoFreq,the PSG's low frequency oscillator: its frequency
+0809,abs,PsgLfoControl,the PSG's low frequency oscillator: its control
+0C00,abs,TimerCounter,the timer's reload value
+0C01,abs,TimerControl,bit 0 runs the timer
+1402,abs,IrqDisable,"the interrupt controller's disable bits: bit 0 IRQ2, bit 1 IRQ1, bit 2 the timer"
+1403,abs,IrqStatus,the interrupt controller's status; a write acknowledges the timer
+2000,abs,ZeroPage,"the zero page, as an address: for a block move, or a zero page byte as ZeroPage plus its name"
+2200,abs,CardRamStart,the first byte of the card's RAM: the boot clears from here to $3FFF
+2B26,abs,BootProgramEntry,"where the boot sectors' program starts, read to $2800: check_boot_disc calls it"
+F2,zp,CardCdIrqOwed,"the CD unit's interrupts raised and not yet answered: bits 2 to 6, as CdIrqStatus gives them"
+F6,zp,CardVdcStatus,the VDC's status as card_irq1 read it (Hudson's vdc_sr)
+E8,zp,CardPsgPtr,"the sound driver's pointer: a track, a list or a waveform being read"
+E9,zp,CardPsgPtrHi,the sound driver's pointer: high byte
+EA,zp,CardPsgWork,"the sound driver's second pointer, and its signed amount for a frequency"
+EB,zp,CardPsgWorkHi,the sound driver's second pointer and amount: high byte
+220C,abs,CardScrollX,the background's X scroll written at the vertical blank (Hudson's bgx1)
+220D,abs,CardScrollXHi,the X scroll's high byte
+220E,abs,CardRasterScrollX,the X scroll written at the raster interrupt (Hudson's bgx2)
+220F,abs,CardRasterScrollXHi,the raster X scroll's high byte
+2210,abs,CardScrollY,the background's Y scroll written at the vertical blank (Hudson's bgy1)
+2211,abs,CardScrollYHi,the Y scroll's high byte
+2212,abs,CardRasterScrollY,the Y scroll written at the raster interrupt (Hudson's bgy2)
+2213,abs,CardRasterScrollYHi,the raster Y scroll's high byte
+2226,abs,CardUnusedByte,cleared by init_card_hardware; no code of the card reads or writes it otherwise
+2269,abs,CardDataTrack,the number of the data track check_boot_disc boots from
+22D0,abs,CardPsgSongList,psg_track: where the song headers' list is
+22D1,abs,CardPsgSongListHi,psg_track's list: high byte
+22D2,abs,CardPsgWaveTable,"psg_wave: the program's waveforms, 32 bytes each, numbered from $2D"
+22D3,abs,CardPsgWaveTableHi,psg_wave's table: high byte
+22D4,abs,CardPsgTempo,"psg_tempo: the timer's reload from the table at $D7A1; bit 7 set once run_bank2_tasks has written it"
+22D5,abs,CardPsgEnvelopeTable,"psg_env: the program's volume envelopes, numbered from $10"
+22D6,abs,CardPsgEnvelopeTableHi,psg_env's table: high byte
+22D7,abs,CardPsgFmTable,psg_fm: the frequency modulation lists
+22D8,abs,CardPsgFmTableHi,psg_fm's table: high byte
+22D9,abs,CardPsgPeTable,psg_pe: the pitch envelope lists
+22DA,abs,CardPsgPeTableHi,psg_pe's table: high byte
+22DB,abs,CardPsgPcTable,psg_pc: the percussion sounds
+22DC,abs,CardPsgPcTableHi,psg_pc's table: high byte
+22DD,abs,CardPsgDivider,"psg_dcnt: the main track steps once in this many ticks plus one"
+22DE,abs,CardPsgStatus,"bit 7 the main track idle, bit 6 the sub track idle; bits 0-3 the ticks since the main track's last step"
+22DF,abs,CardPsgMode,"psg_init's mode: 0 the main track only, 1 the sub track only, 2 both (the sub track's channels over the main's)"
+22E0,abs,CardPsgChannel,the channel a track's step is working on: 5 down to 0
+22E1,abs,CardPsgSong,"psg_play's song; bit 7 set once a track has started it"
+22E2,abs,CardPsgSongWave,"psg_play's _AH: the waveform a song's channels start with, where its header's bit 6 asks"
+22EB,abs,CardPsgBanks,psg_bank: the banks run_bank2_tasks maps at MPR4 and MPR5
+22ED,abs,CardPsgSelect,the PSG channel last selected: put back in PsgSelect after the sound tasks
+248B,abs,CardPsgSubTrackLo,"the channel's place in its track, low byte: where its next command is read (the sub track)"
+2491,abs,CardPsgSubTrackHi,"the channel's place in its track, high byte (the sub track)"
+2497,abs,CardPsgSubOctave,"the octave, 0 to 7: commands $D1-$D7 set it, $D8 and $D9 step it; a note's frequency is read from it (the sub track)"
+249D,abs,CardPsgSubNoteFreqLo,"the note's frequency from the table at $D71A, low byte: the frequency each frame's effects start from (the sub track)"
+24A3,abs,CardPsgSubNoteFreqHi,"the note's frequency, high byte (the sub track)"
+24A9,abs,CardPsgSubLengthLeft,frames left of the note: counted down each step; at 0 the next command is read (the sub track)
+24AF,abs,CardPsgSubVolume,"the channel's volume, 0 down to $E1 (-31): command $DC sets it, $DF adds to it, the volume slide moves it; added to the envelope's level (the sub track)"
+24B5,abs,CardPsgSubQuantize,"command $DE: how many eighths of a note are held before the release, as 8 less the count (the sub track)"
+24BB,abs,CardPsgSubGateLeft,"frames left before the note's release: set from the length and the quantize, counted down by the envelope (the sub track)"
+24C1,abs,CardPsgSubLoopLo,"the place command $E1 goes back to, low byte: the track's start, or where $E2 marked (the sub track)"
+24C7,abs,CardPsgSubLoopHi,"the place command $E1 goes back to, high byte (the sub track)"
+24CD,abs,CardPsgSubTranspose,"semitones added to each note, doubled: commands $F2, $F3 and $F4 (the sub track)"
+24D3,abs,CardPsgSubLengthUnit,command $D0's multiplier for each note's length (the sub track)
+24D9,abs,CardPsgSubEnvelopeLo,"the volume envelope's list, low byte: command $E6 picks it, built in or from the table psg_env gave (the sub track)"
+24DF,abs,CardPsgSubEnvelopeHi,"the volume envelope's list, high byte (the sub track)"
+24E5,abs,CardPsgSubEnvelopeAt,the offset in the envelope's list of its next segment (the sub track)
+24EB,abs,CardPsgSubLevelLo,"the envelope's level, fraction (the sub track)"
+24F1,abs,CardPsgSubLevelHi,"the envelope's level, 0 to $7C (the sub track)"
+24F7,abs,CardPsgSubRateLo,"the segment's rate, added to the level each frame: fraction (the sub track)"
+24FD,abs,CardPsgSubRateHi,"the segment's rate, whole part (the sub track)"
+2503,abs,CardPsgSubReleaseLo,"the release's rate, added to the level each frame once released: fraction (the sub track)"
+2509,abs,CardPsgSubReleaseHi,"the release's rate, whole part (the sub track)"
+250F,abs,CardPsgSubSegmentLeft,"frames left of the envelope's segment: 0 reads the next, $FF holds (the sub track)"
+2515,abs,CardPsgSubFmLo,"the frequency modulation list, low byte: command $E7 picks it from the table psg_fm gave (the sub track)"
+251B,abs,CardPsgSubFmHi,"the frequency modulation list, high byte (the sub track)"
+2521,abs,CardPsgSubFmAt,the offset of the modulation list's next byte; $80 in the list sends it back to 0 (the sub track)
+2527,abs,CardPsgSubFmDelay,command $E8: frames from a note's start before its modulation; 0 none (the sub track)
+252D,abs,CardPsgSubFmCount,the modulation's delay counted down (the sub track)
+2533,abs,CardPsgSubEffectOctave,command $E9: the octave the effects' amounts are written for; each amount is shifted by it less the octave; 0 none (the sub track)
+2539,abs,CardPsgSubPeLo,"the pitch envelope's list, low byte: command $EA picks it from the table psg_pe gave (the sub track)"
+253F,abs,CardPsgSubPeHi,"the pitch envelope's list, high byte (the sub track)"
+2545,abs,CardPsgSubPeAt,the offset of the pitch envelope's next byte; $80 in the list holds its last (the sub track)
+254B,abs,CardPsgSubPeDelay,command $EB: frames from a note's start before its pitch envelope; 0 none (the sub track)
+2551,abs,CardPsgSubPeCount,the pitch envelope's delay counted down (the sub track)
+2557,abs,CardPsgSubDetune,command $EC: an amount added to every frame's frequency (the sub track)
+255D,abs,CardPsgSubVolumeSlide,command $F5: the volume slide's signed step (the sub track)
+2563,abs,CardPsgSubVolumeFraction,"the volume slide's fraction, seven bits (the sub track)"
+2569,abs,CardPsgSubRightSlide,"command $F6: the right volume's slide, a signed step (the balance's low nibble) (the sub track)"
+256F,abs,CardPsgSubRightFraction,"the right volume slide's fraction, seven bits (the sub track)"
+2575,abs,CardPsgSubLeftSlide,"command $F7: the left volume's slide, a signed step (the balance's high nibble) (the sub track)"
+257B,abs,CardPsgSubLeftFraction,"the left volume slide's fraction, seven bits (the sub track)"
+2581,abs,CardPsgSubSweepStep,"command $ED: the pitch sweep's step, added to the sweep each frame; 0 none (the sub track)"
+2587,abs,CardPsgSubSweepLo,"the sweep so far, added to the frequency each frame: low byte (the sub track)"
+258D,abs,CardPsgSubSweepHi,"the sweep so far, high byte (the sub track)"
+2593,abs,CardPsgSubSweepTime,command $EE: frames the sweep moves before it holds; 0 for ever (the sub track)
+2599,abs,CardPsgSubSweepCount,the sweep's time counted down (the sub track)
+259F,abs,CardPsgSubDrumLo,"a percussion channel's sound, low byte: its stream from the table psg_pc gave (the sub track)"
+25A5,abs,CardPsgSubDrumHi,"a percussion channel's sound, high byte (the sub track)"
+25AB,abs,CardPsgSubStack,"call and loop stacks, 9 bytes a channel: commands $E3, $E4, $F0 and $F1 (the sub track)"
+25E1,abs,CardPsgSubKind,"high nibble the channel's kind (0 tones, 1 percussion: command $F8), low nibble the depth of its call stack (the sub track)"
+25E7,abs,CardPsgSubFreqLo,"the frequency written to the PSG, low byte: the note's with the frame's effects added (the sub track)"
+25ED,abs,CardPsgSubFreqHi,"the frequency written to the PSG, high byte (the sub track)"
+25F3,abs,CardPsgSubVolumeOut,the volume written to the PSG: the envelope's level over 4 plus the channel's volume (the sub track)
+25F9,abs,CardPsgSubBalance,"the balance written to the PSG: high nibble left, low nibble right (the sub track)"
+25FF,abs,CardPsgSubWave,"the waveform's number, built in below $2D; bit 7 set once it is in the PSG (the sub track)"
+2605,abs,CardPsgSubNoise,"channels 4 and 5 only, read as Noise-4 plus the channel: the noise frequency, bit 7 set when the channel plays tones (the sub track)"
+2607,abs,CardPsgSubState,"0 free, 1 playing, 2 to stop, $FF paused (the sub track)"
+260D,abs,CardPsgSubNoteState,0 silent; 2 a new note; 3 tied; 1 holding; bit 7 the release (the sub track)
+2613,abs,CardPsgSubFadeStep,psg_fdout's step: added to the phase each tick; 0 no fade (the sub track)
+2614,abs,CardPsgSubFadePhase,"the fade's phase, seven bits (the sub track)"
+2615,abs,CardPsgSubFadeTicks,"the fade so far, taken from every volume; at $1E every channel is stopped (the sub track)"
+22EE,abs,CardPsgMainTrackLo,"the channel's place in its track, low byte: where its next command is read (the main track)"
+22F4,abs,CardPsgMainTrackHi,"the channel's place in its track, high byte (the main track)"
+22FA,abs,CardPsgMainOctave,"the octave, 0 to 7: commands $D1-$D7 set it, $D8 and $D9 step it; a note's frequency is read from it (the main track)"
+2300,abs,CardPsgMainNoteFreqLo,"the note's frequency from the table at $D71A, low byte: the frequency each frame's effects start from (the main track)"
+2306,abs,CardPsgMainNoteFreqHi,"the note's frequency, high byte (the main track)"
+230C,abs,CardPsgMainLengthLeft,frames left of the note: counted down each step; at 0 the next command is read (the main track)
+2312,abs,CardPsgMainVolume,"the channel's volume, 0 down to $E1 (-31): command $DC sets it, $DF adds to it, the volume slide moves it; added to the envelope's level (the main track)"
+2318,abs,CardPsgMainQuantize,"command $DE: how many eighths of a note are held before the release, as 8 less the count (the main track)"
+231E,abs,CardPsgMainGateLeft,"frames left before the note's release: set from the length and the quantize, counted down by the envelope (the main track)"
+2324,abs,CardPsgMainLoopLo,"the place command $E1 goes back to, low byte: the track's start, or where $E2 marked (the main track)"
+232A,abs,CardPsgMainLoopHi,"the place command $E1 goes back to, high byte (the main track)"
+2330,abs,CardPsgMainTranspose,"semitones added to each note, doubled: commands $F2, $F3 and $F4 (the main track)"
+2336,abs,CardPsgMainLengthUnit,command $D0's multiplier for each note's length (the main track)
+233C,abs,CardPsgMainEnvelopeLo,"the volume envelope's list, low byte: command $E6 picks it, built in or from the table psg_env gave (the main track)"
+2342,abs,CardPsgMainEnvelopeHi,"the volume envelope's list, high byte (the main track)"
+2348,abs,CardPsgMainEnvelopeAt,the offset in the envelope's list of its next segment (the main track)
+234E,abs,CardPsgMainLevelLo,"the envelope's level, fraction (the main track)"
+2354,abs,CardPsgMainLevelHi,"the envelope's level, 0 to $7C (the main track)"
+235A,abs,CardPsgMainRateLo,"the segment's rate, added to the level each frame: fraction (the main track)"
+2360,abs,CardPsgMainRateHi,"the segment's rate, whole part (the main track)"
+2366,abs,CardPsgMainReleaseLo,"the release's rate, added to the level each frame once released: fraction (the main track)"
+236C,abs,CardPsgMainReleaseHi,"the release's rate, whole part (the main track)"
+2372,abs,CardPsgMainSegmentLeft,"frames left of the envelope's segment: 0 reads the next, $FF holds (the main track)"
+2378,abs,CardPsgMainFmLo,"the frequency modulation list, low byte: command $E7 picks it from the table psg_fm gave (the main track)"
+237E,abs,CardPsgMainFmHi,"the frequency modulation list, high byte (the main track)"
+2384,abs,CardPsgMainFmAt,the offset of the modulation list's next byte; $80 in the list sends it back to 0 (the main track)
+238A,abs,CardPsgMainFmDelay,command $E8: frames from a note's start before its modulation; 0 none (the main track)
+2390,abs,CardPsgMainFmCount,the modulation's delay counted down (the main track)
+2396,abs,CardPsgMainEffectOctave,command $E9: the octave the effects' amounts are written for; each amount is shifted by it less the octave; 0 none (the main track)
+239C,abs,CardPsgMainPeLo,"the pitch envelope's list, low byte: command $EA picks it from the table psg_pe gave (the main track)"
+23A2,abs,CardPsgMainPeHi,"the pitch envelope's list, high byte (the main track)"
+23A8,abs,CardPsgMainPeAt,the offset of the pitch envelope's next byte; $80 in the list holds its last (the main track)
+23AE,abs,CardPsgMainPeDelay,command $EB: frames from a note's start before its pitch envelope; 0 none (the main track)
+23B4,abs,CardPsgMainPeCount,the pitch envelope's delay counted down (the main track)
+23BA,abs,CardPsgMainDetune,command $EC: an amount added to every frame's frequency (the main track)
+23C0,abs,CardPsgMainVolumeSlide,command $F5: the volume slide's signed step (the main track)
+23C6,abs,CardPsgMainVolumeFraction,"the volume slide's fraction, seven bits (the main track)"
+23CC,abs,CardPsgMainRightSlide,"command $F6: the right volume's slide, a signed step (the balance's low nibble) (the main track)"
+23D2,abs,CardPsgMainRightFraction,"the right volume slide's fraction, seven bits (the main track)"
+23D8,abs,CardPsgMainLeftSlide,"command $F7: the left volume's slide, a signed step (the balance's high nibble) (the main track)"
+23DE,abs,CardPsgMainLeftFraction,"the left volume slide's fraction, seven bits (the main track)"
+23E4,abs,CardPsgMainSweepStep,"command $ED: the pitch sweep's step, added to the sweep each frame; 0 none (the main track)"
+23EA,abs,CardPsgMainSweepLo,"the sweep so far, added to the frequency each frame: low byte (the main track)"
+23F0,abs,CardPsgMainSweepHi,"the sweep so far, high byte (the main track)"
+23F6,abs,CardPsgMainSweepTime,command $EE: frames the sweep moves before it holds; 0 for ever (the main track)
+23FC,abs,CardPsgMainSweepCount,the sweep's time counted down (the main track)
+2402,abs,CardPsgMainDrumLo,"a percussion channel's sound, low byte: its stream from the table psg_pc gave (the main track)"
+2408,abs,CardPsgMainDrumHi,"a percussion channel's sound, high byte (the main track)"
+240E,abs,CardPsgMainStack,"call and loop stacks, 12 bytes a channel: commands $E3, $E4, $F0 and $F1 (the main track)"
+2456,abs,CardPsgMainKind,"high nibble the channel's kind (0 tones, 1 percussion: command $F8), low nibble the depth of its call stack (the main track)"
+245C,abs,CardPsgMainFreqLo,"the frequency written to the PSG, low byte: the note's with the frame's effects added (the main track)"
+2462,abs,CardPsgMainFreqHi,"the frequency written to the PSG, high byte (the main track)"
+2468,abs,CardPsgMainVolumeOut,the volume written to the PSG: the envelope's level over 4 plus the channel's volume (the main track)
+246E,abs,CardPsgMainBalance,"the balance written to the PSG: high nibble left, low nibble right (the main track)"
+2474,abs,CardPsgMainWave,"the waveform's number, built in below $2D; bit 7 set once it is in the PSG (the main track)"
+247A,abs,CardPsgMainNoise,"channels 4 and 5 only, read as Noise-4 plus the channel: the noise frequency, bit 7 set when the channel plays tones (the main track)"
+247C,abs,CardPsgMainState,"0 free, 1 playing, 2 to stop, $FF paused (the main track)"
+2482,abs,CardPsgMainNoteState,0 silent; 2 a new note; 3 tied; 1 holding; bit 7 the release (the main track)
+2488,abs,CardPsgMainFadeStep,psg_fdout's step: added to the phase each tick; 0 no fade (the main track)
+2489,abs,CardPsgMainFadePhase,"the fade's phase, seven bits (the main track)"
+248A,abs,CardPsgMainFadeTicks,"the fade so far, taken from every volume; at $1E every channel is stopped (the main track)"
+D8A1,abs,PsgEnvelopeList,"bank 2's built-in volume envelopes: 16 pointers, low byte first"
+D9A6,abs,PsgWaves,"bank 2's built-in waveforms: $2D of 32 samples"

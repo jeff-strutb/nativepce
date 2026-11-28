@@ -17,31 +17,38 @@ typedef struct { uint8_t hi, mid, lo; } U24BE;
 #define CardZeroPage_COUNT 1
 typedef struct {
     uint8_t _gap_0000[230]; /* no name yet: $2000-$20E5 */
-    uint8_t zp_e6; /* CardZpE6 */
-    uint8_t reset_mark; /* CardResetMark */
-    uint8_t _gap_00E8[4]; /* no name yet: $20E8-$20EB */
+    uint8_t sound_busy; /* CardSoundBusy */
+    uint8_t psg_state; /* CardPsgState */
+    U16LE psg_ptr; /* CardPsgPtr +1 */
+    U16LE psg_work; /* CardPsgWork +1 */
     U16LE pointer; /* CardPointerLo +1 */
     U16LE copy; /* CardCopyLo +1 */
     U16LE file; /* CardFileLo +1 */
-    uint8_t _gap_00F2[1]; /* no name yet: $20F2-$20F2 */
+    uint8_t cd_irq_owed; /* CardCdIrqOwed */
     U16LE vdc_cr; /* CardVdcCrLo +1 */
     uint8_t irq_flags; /* CardIrqFlags */
-    uint8_t _gap_00F6[1]; /* no name yet: $20F6-$20F6 */
+    uint8_t vdc_status; /* CardVdcStatus */
     uint8_t vdc_reg; /* CardVdcReg */
     union { uint8_t args[8]; struct { U16LE a; }; struct { uint8_t _pad_b[2]; U16LE b; }; struct { uint8_t _pad_c[4]; U16LE c; }; struct { uint8_t _pad_d[6]; U16LE d; }; }; /* CardAl */
 } CardZeroPage;
 _Static_assert(sizeof(CardZeroPage) == 0x100, "CardZeroPage size");
-_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, zp_e6) + 0 == CardZpE6, "CardZeroPage.zp_e6 is not at CardZpE6");
-_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, reset_mark) + 0 == CardResetMark, "CardZeroPage.reset_mark is not at CardResetMark");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, sound_busy) + 0 == CardSoundBusy, "CardZeroPage.sound_busy is not at CardSoundBusy");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_state) + 0 == CardPsgState, "CardZeroPage.psg_state is not at CardPsgState");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_ptr) + 0 == CardPsgPtr, "CardZeroPage.psg_ptr is not at CardPsgPtr");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_ptr) + 1 == CardPsgPtrHi, "CardZeroPage.psg_ptr is not at CardPsgPtrHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_work) + 0 == CardPsgWork, "CardZeroPage.psg_work is not at CardPsgWork");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, psg_work) + 1 == CardPsgWorkHi, "CardZeroPage.psg_work is not at CardPsgWorkHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pointer) + 0 == CardPointerLo, "CardZeroPage.pointer is not at CardPointerLo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, pointer) + 1 == CardPointerHi, "CardZeroPage.pointer is not at CardPointerHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, copy) + 0 == CardCopyLo, "CardZeroPage.copy is not at CardCopyLo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, copy) + 1 == CardCopyHi, "CardZeroPage.copy is not at CardCopyHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, file) + 0 == CardFileLo, "CardZeroPage.file is not at CardFileLo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, file) + 1 == CardFileHi, "CardZeroPage.file is not at CardFileHi");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, cd_irq_owed) + 0 == CardCdIrqOwed, "CardZeroPage.cd_irq_owed is not at CardCdIrqOwed");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vdc_cr) + 0 == CardVdcCrLo, "CardZeroPage.vdc_cr is not at CardVdcCrLo");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vdc_cr) + 1 == CardVdcCrHi, "CardZeroPage.vdc_cr is not at CardVdcCrHi");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, irq_flags) + 0 == CardIrqFlags, "CardZeroPage.irq_flags is not at CardIrqFlags");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vdc_status) + 0 == CardVdcStatus, "CardZeroPage.vdc_status is not at CardVdcStatus");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vdc_reg) + 0 == CardVdcReg, "CardZeroPage.vdc_reg is not at CardVdcReg");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, args) + 0 == CardAl, "CardZeroPage.args is not at CardAl");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, a) == CardAl, "CardZeroPage.a is not at CardAl");
@@ -55,9 +62,12 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, d) == CardDl, "CardZer
 #define CardRam_COUNT 1
 typedef struct {
     uint8_t irq_vectors; /* CardIrqVectors */
-    uint8_t _gap_0001[19]; /* no name yet: $2201-$2213 */
-    uint8_t sat_address; /* CardSatAddress */
-    uint8_t _gap_0015[1]; /* no name yet: $2215-$2215 */
+    uint8_t _gap_0001[11]; /* no name yet: $2201-$220B */
+    U16LE scroll_x; /* CardScrollX +1 */
+    U16LE raster_scroll_x; /* CardRasterScrollX +1 */
+    U16LE scroll_y; /* CardScrollY +1 */
+    U16LE raster_scroll_y; /* CardRasterScrollY +1 */
+    U16LE sat_address; /* CardSatAddress +1 */
     uint8_t sat_flag; /* CardSatFlag */
     uint8_t sprite; /* CardSprite */
     uint8_t _gap_0018[7]; /* no name yet: $2218-$221E */
@@ -65,7 +75,8 @@ typedef struct {
     uint8_t color_background; /* CardColorBackground */
     uint8_t _gap_0021[2]; /* no name yet: $2221-$2222 */
     uint8_t color_sprites; /* CardColorSprites */
-    uint8_t _gap_0024[3]; /* no name yet: $2224-$2226 */
+    uint8_t _gap_0024[2]; /* no name yet: $2224-$2225 */
+    uint8_t unused_26; /* CardUnusedByte */
     uint8_t pad_asked; /* CardPadAsked */
     uint8_t pad_now[5]; /* CardPadNow */
     uint8_t pad_pressed[5]; /* CardPadPressed */
@@ -85,7 +96,7 @@ typedef struct {
     uint8_t cd_result[10]; /* CardCdResult */
     uint8_t saved_args[8]; /* CardSavedArgs */
     uint8_t saved_mpr_bank; /* CardSavedMprBank */
-    uint8_t _gap_0069[1]; /* no name yet: $2269-$2269 */
+    uint8_t data_track; /* CardDataTrack */
     uint8_t disc_first_track[2]; /* CardDiscFirstTrack */
     uint8_t disc_length[3]; /* CardDiscLength */
     uint8_t disc_end[3]; /* CardDiscEnd */
@@ -126,16 +137,43 @@ typedef struct {
     uint8_t ad_trans_sent; /* CardAdTransSent */
     uint8_t ad_trans_step; /* CardAdTransStep */
     uint8_t ad_trans_address; /* CardAdTransAddress */
-    uint8_t _gap_00C4[60]; /* no name yet: $22C4-$22FF */
+    uint8_t _gap_00C4[12]; /* no name yet: $22C4-$22CF */
+    U16LE psg_song_list; /* CardPsgSongList +1 */
+    U16LE psg_wave_table; /* CardPsgWaveTable +1 */
+    uint8_t psg_tempo; /* CardPsgTempo */
+    U16LE psg_envelope_table; /* CardPsgEnvelopeTable +1 */
+    U16LE psg_fm_table; /* CardPsgFmTable +1 */
+    U16LE psg_pe_table; /* CardPsgPeTable +1 */
+    U16LE psg_pc_table; /* CardPsgPcTable +1 */
+    uint8_t psg_divider; /* CardPsgDivider */
+    uint8_t psg_status; /* CardPsgStatus */
+    uint8_t psg_mode; /* CardPsgMode */
+    uint8_t psg_channel; /* CardPsgChannel */
+    uint8_t psg_song; /* CardPsgSong */
+    uint8_t psg_song_wave; /* CardPsgSongWave */
+    uint8_t _gap_00E3[8]; /* no name yet: $22E3-$22EA */
+    uint8_t psg_banks[2]; /* CardPsgBanks */
+    uint8_t psg_select; /* CardPsgSelect */
+    uint8_t _gap_00EE[18]; /* no name yet: $22EE-$22FF */
 } CardRam;
 _Static_assert(sizeof(CardRam) == 0x100, "CardRam size");
 _Static_assert(CardRam_BASE + offsetof(CardRam, irq_vectors) + 0 == CardIrqVectors, "CardRam.irq_vectors is not at CardIrqVectors");
+_Static_assert(CardRam_BASE + offsetof(CardRam, scroll_x) + 0 == CardScrollX, "CardRam.scroll_x is not at CardScrollX");
+_Static_assert(CardRam_BASE + offsetof(CardRam, scroll_x) + 1 == CardScrollXHi, "CardRam.scroll_x is not at CardScrollXHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, raster_scroll_x) + 0 == CardRasterScrollX, "CardRam.raster_scroll_x is not at CardRasterScrollX");
+_Static_assert(CardRam_BASE + offsetof(CardRam, raster_scroll_x) + 1 == CardRasterScrollXHi, "CardRam.raster_scroll_x is not at CardRasterScrollXHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, scroll_y) + 0 == CardScrollY, "CardRam.scroll_y is not at CardScrollY");
+_Static_assert(CardRam_BASE + offsetof(CardRam, scroll_y) + 1 == CardScrollYHi, "CardRam.scroll_y is not at CardScrollYHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, raster_scroll_y) + 0 == CardRasterScrollY, "CardRam.raster_scroll_y is not at CardRasterScrollY");
+_Static_assert(CardRam_BASE + offsetof(CardRam, raster_scroll_y) + 1 == CardRasterScrollYHi, "CardRam.raster_scroll_y is not at CardRasterScrollYHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, sat_address) + 0 == CardSatAddress, "CardRam.sat_address is not at CardSatAddress");
+_Static_assert(CardRam_BASE + offsetof(CardRam, sat_address) + 1 == CardSatAddressHi, "CardRam.sat_address is not at CardSatAddressHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, sat_flag) + 0 == CardSatFlag, "CardRam.sat_flag is not at CardSatFlag");
 _Static_assert(CardRam_BASE + offsetof(CardRam, sprite) + 0 == CardSprite, "CardRam.sprite is not at CardSprite");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_command) + 0 == CardColorCommand, "CardRam.color_command is not at CardColorCommand");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_background) + 0 == CardColorBackground, "CardRam.color_background is not at CardColorBackground");
 _Static_assert(CardRam_BASE + offsetof(CardRam, color_sprites) + 0 == CardColorSprites, "CardRam.color_sprites is not at CardColorSprites");
+_Static_assert(CardRam_BASE + offsetof(CardRam, unused_26) + 0 == CardUnusedByte, "CardRam.unused_26 is not at CardUnusedByte");
 _Static_assert(CardRam_BASE + offsetof(CardRam, pad_asked) + 0 == CardPadAsked, "CardRam.pad_asked is not at CardPadAsked");
 _Static_assert(CardRam_BASE + offsetof(CardRam, pad_now) + 0 == CardPadNow, "CardRam.pad_now is not at CardPadNow");
 _Static_assert(CardRam_BASE + offsetof(CardRam, pad_pressed) + 0 == CardPadPressed, "CardRam.pad_pressed is not at CardPadPressed");
@@ -153,6 +191,7 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, cd_command) + 0 == CardCdCommand
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_result) + 0 == CardCdResult, "CardRam.cd_result is not at CardCdResult");
 _Static_assert(CardRam_BASE + offsetof(CardRam, saved_args) + 0 == CardSavedArgs, "CardRam.saved_args is not at CardSavedArgs");
 _Static_assert(CardRam_BASE + offsetof(CardRam, saved_mpr_bank) + 0 == CardSavedMprBank, "CardRam.saved_mpr_bank is not at CardSavedMprBank");
+_Static_assert(CardRam_BASE + offsetof(CardRam, data_track) + 0 == CardDataTrack, "CardRam.data_track is not at CardDataTrack");
 _Static_assert(CardRam_BASE + offsetof(CardRam, disc_first_track) + 0 == CardDiscFirstTrack, "CardRam.disc_first_track is not at CardDiscFirstTrack");
 _Static_assert(CardRam_BASE + offsetof(CardRam, disc_length) + 0 == CardDiscLength, "CardRam.disc_length is not at CardDiscLength");
 _Static_assert(CardRam_BASE + offsetof(CardRam, disc_end) + 0 == CardDiscEnd, "CardRam.disc_end is not at CardDiscEnd");
@@ -194,6 +233,27 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, font_shift) + 0 == CardFontShift
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_sent) + 0 == CardAdTransSent, "CardRam.ad_trans_sent is not at CardAdTransSent");
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_step) + 0 == CardAdTransStep, "CardRam.ad_trans_step is not at CardAdTransStep");
 _Static_assert(CardRam_BASE + offsetof(CardRam, ad_trans_address) + 0 == CardAdTransAddress, "CardRam.ad_trans_address is not at CardAdTransAddress");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_song_list) + 0 == CardPsgSongList, "CardRam.psg_song_list is not at CardPsgSongList");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_song_list) + 1 == CardPsgSongListHi, "CardRam.psg_song_list is not at CardPsgSongListHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_wave_table) + 0 == CardPsgWaveTable, "CardRam.psg_wave_table is not at CardPsgWaveTable");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_wave_table) + 1 == CardPsgWaveTableHi, "CardRam.psg_wave_table is not at CardPsgWaveTableHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_tempo) + 0 == CardPsgTempo, "CardRam.psg_tempo is not at CardPsgTempo");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_envelope_table) + 0 == CardPsgEnvelopeTable, "CardRam.psg_envelope_table is not at CardPsgEnvelopeTable");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_envelope_table) + 1 == CardPsgEnvelopeTableHi, "CardRam.psg_envelope_table is not at CardPsgEnvelopeTableHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_fm_table) + 0 == CardPsgFmTable, "CardRam.psg_fm_table is not at CardPsgFmTable");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_fm_table) + 1 == CardPsgFmTableHi, "CardRam.psg_fm_table is not at CardPsgFmTableHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_pe_table) + 0 == CardPsgPeTable, "CardRam.psg_pe_table is not at CardPsgPeTable");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_pe_table) + 1 == CardPsgPeTableHi, "CardRam.psg_pe_table is not at CardPsgPeTableHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_pc_table) + 0 == CardPsgPcTable, "CardRam.psg_pc_table is not at CardPsgPcTable");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_pc_table) + 1 == CardPsgPcTableHi, "CardRam.psg_pc_table is not at CardPsgPcTableHi");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_divider) + 0 == CardPsgDivider, "CardRam.psg_divider is not at CardPsgDivider");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_status) + 0 == CardPsgStatus, "CardRam.psg_status is not at CardPsgStatus");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_mode) + 0 == CardPsgMode, "CardRam.psg_mode is not at CardPsgMode");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_channel) + 0 == CardPsgChannel, "CardRam.psg_channel is not at CardPsgChannel");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_song) + 0 == CardPsgSong, "CardRam.psg_song is not at CardPsgSong");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_song_wave) + 0 == CardPsgSongWave, "CardRam.psg_song_wave is not at CardPsgSongWave");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_banks) + 0 == CardPsgBanks, "CardRam.psg_banks is not at CardPsgBanks");
+_Static_assert(CardRam_BASE + offsetof(CardRam, psg_select) + 0 == CardPsgSelect, "CardRam.psg_select is not at CardPsgSelect");
 #define CRAM ((CardRam *)CardRam_BASE)
 
 /* CardVdc: one struct at $0000, 1 element(s), 4 bytes */
@@ -332,5 +392,337 @@ typedef struct {
 _Static_assert(sizeof(CardFontRows) == 0x58, "CardFontRows size");
 _Static_assert(CardFontRows_BASE + offsetof(CardFontRows, starts) + 0 == FontRowStarts, "CardFontRows.starts is not at FontRowStarts");
 #define CFONTROWS ((CardFontRows *)CardFontRows_BASE)
+
+/* CardPsgPorts: one struct at $0800, 1 element(s), 10 bytes */
+#define CardPsgPorts_BASE 0x0800
+#define CardPsgPorts_COUNT 1
+typedef struct {
+    uint8_t select; /* PsgSelect */
+    uint8_t main_balance; /* PsgMainBalance */
+    uint8_t freq_lo; /* PsgFreqLo */
+    uint8_t freq_hi; /* PsgFreqHi */
+    uint8_t control; /* PsgControl */
+    uint8_t balance; /* PsgBalance */
+    uint8_t wave; /* PsgWave */
+    uint8_t noise; /* PsgNoise */
+    uint8_t lfo_freq; /* PsgLfoFreq */
+    uint8_t lfo_control; /* PsgLfoControl */
+} CardPsgPorts;
+_Static_assert(sizeof(CardPsgPorts) == 0xA, "CardPsgPorts size");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, select) + 0 == PsgSelect, "CardPsgPorts.select is not at PsgSelect");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, main_balance) + 0 == PsgMainBalance, "CardPsgPorts.main_balance is not at PsgMainBalance");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, freq_lo) + 0 == PsgFreqLo, "CardPsgPorts.freq_lo is not at PsgFreqLo");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, freq_hi) + 0 == PsgFreqHi, "CardPsgPorts.freq_hi is not at PsgFreqHi");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, control) + 0 == PsgControl, "CardPsgPorts.control is not at PsgControl");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, balance) + 0 == PsgBalance, "CardPsgPorts.balance is not at PsgBalance");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, wave) + 0 == PsgWave, "CardPsgPorts.wave is not at PsgWave");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, noise) + 0 == PsgNoise, "CardPsgPorts.noise is not at PsgNoise");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, lfo_freq) + 0 == PsgLfoFreq, "CardPsgPorts.lfo_freq is not at PsgLfoFreq");
+_Static_assert(CardPsgPorts_BASE + offsetof(CardPsgPorts, lfo_control) + 0 == PsgLfoControl, "CardPsgPorts.lfo_control is not at PsgLfoControl");
+#define CPSGP ((CardPsgPorts *)CardPsgPorts_BASE)
+
+/* CardTimer: one struct at $0C00, 1 element(s), 2 bytes */
+#define CardTimer_BASE 0x0C00
+#define CardTimer_COUNT 1
+typedef struct {
+    uint8_t counter; /* TimerCounter */
+    uint8_t control; /* TimerControl */
+} CardTimer;
+_Static_assert(sizeof(CardTimer) == 0x2, "CardTimer size");
+_Static_assert(CardTimer_BASE + offsetof(CardTimer, counter) + 0 == TimerCounter, "CardTimer.counter is not at TimerCounter");
+_Static_assert(CardTimer_BASE + offsetof(CardTimer, control) + 0 == TimerControl, "CardTimer.control is not at TimerControl");
+#define CTIMER ((CardTimer *)CardTimer_BASE)
+
+/* CardIrqPorts: one struct at $1402, 1 element(s), 2 bytes */
+#define CardIrqPorts_BASE 0x1402
+#define CardIrqPorts_COUNT 1
+typedef struct {
+    uint8_t disable; /* IrqDisable */
+    uint8_t status; /* IrqStatus */
+} CardIrqPorts;
+_Static_assert(sizeof(CardIrqPorts) == 0x2, "CardIrqPorts size");
+_Static_assert(CardIrqPorts_BASE + offsetof(CardIrqPorts, disable) + 0 == IrqDisable, "CardIrqPorts.disable is not at IrqDisable");
+_Static_assert(CardIrqPorts_BASE + offsetof(CardIrqPorts, status) + 0 == IrqStatus, "CardIrqPorts.status is not at IrqStatus");
+#define CIRQP ((CardIrqPorts *)CardIrqPorts_BASE)
+
+/* CardPsgSub: one struct at $248B, 1 element(s), 395 bytes */
+#define CardPsgSub_BASE 0x248B
+#define CardPsgSub_COUNT 1
+typedef struct {
+    uint8_t track_lo[6]; /* CardPsgSubTrackLo */
+    uint8_t track_hi[6]; /* CardPsgSubTrackHi */
+    uint8_t octave[6]; /* CardPsgSubOctave */
+    uint8_t note_freq_lo[6]; /* CardPsgSubNoteFreqLo */
+    uint8_t note_freq_hi[6]; /* CardPsgSubNoteFreqHi */
+    uint8_t length_left[6]; /* CardPsgSubLengthLeft */
+    uint8_t volume[6]; /* CardPsgSubVolume */
+    uint8_t quantize[6]; /* CardPsgSubQuantize */
+    uint8_t gate_left[6]; /* CardPsgSubGateLeft */
+    uint8_t loop_lo[6]; /* CardPsgSubLoopLo */
+    uint8_t loop_hi[6]; /* CardPsgSubLoopHi */
+    uint8_t transpose[6]; /* CardPsgSubTranspose */
+    uint8_t length_unit[6]; /* CardPsgSubLengthUnit */
+    uint8_t envelope_lo[6]; /* CardPsgSubEnvelopeLo */
+    uint8_t envelope_hi[6]; /* CardPsgSubEnvelopeHi */
+    uint8_t envelope_at[6]; /* CardPsgSubEnvelopeAt */
+    uint8_t level_lo[6]; /* CardPsgSubLevelLo */
+    uint8_t level_hi[6]; /* CardPsgSubLevelHi */
+    uint8_t rate_lo[6]; /* CardPsgSubRateLo */
+    uint8_t rate_hi[6]; /* CardPsgSubRateHi */
+    uint8_t release_lo[6]; /* CardPsgSubReleaseLo */
+    uint8_t release_hi[6]; /* CardPsgSubReleaseHi */
+    uint8_t segment_left[6]; /* CardPsgSubSegmentLeft */
+    uint8_t fm_lo[6]; /* CardPsgSubFmLo */
+    uint8_t fm_hi[6]; /* CardPsgSubFmHi */
+    uint8_t fm_at[6]; /* CardPsgSubFmAt */
+    uint8_t fm_delay[6]; /* CardPsgSubFmDelay */
+    uint8_t fm_count[6]; /* CardPsgSubFmCount */
+    uint8_t effect_octave[6]; /* CardPsgSubEffectOctave */
+    uint8_t pe_lo[6]; /* CardPsgSubPeLo */
+    uint8_t pe_hi[6]; /* CardPsgSubPeHi */
+    uint8_t pe_at[6]; /* CardPsgSubPeAt */
+    uint8_t pe_delay[6]; /* CardPsgSubPeDelay */
+    uint8_t pe_count[6]; /* CardPsgSubPeCount */
+    uint8_t detune[6]; /* CardPsgSubDetune */
+    uint8_t volume_slide[6]; /* CardPsgSubVolumeSlide */
+    uint8_t volume_fraction[6]; /* CardPsgSubVolumeFraction */
+    uint8_t right_slide[6]; /* CardPsgSubRightSlide */
+    uint8_t right_fraction[6]; /* CardPsgSubRightFraction */
+    uint8_t left_slide[6]; /* CardPsgSubLeftSlide */
+    uint8_t left_fraction[6]; /* CardPsgSubLeftFraction */
+    uint8_t sweep_step[6]; /* CardPsgSubSweepStep */
+    uint8_t sweep_lo[6]; /* CardPsgSubSweepLo */
+    uint8_t sweep_hi[6]; /* CardPsgSubSweepHi */
+    uint8_t sweep_time[6]; /* CardPsgSubSweepTime */
+    uint8_t sweep_count[6]; /* CardPsgSubSweepCount */
+    uint8_t drum_lo[6]; /* CardPsgSubDrumLo */
+    uint8_t drum_hi[6]; /* CardPsgSubDrumHi */
+    uint8_t stack[54]; /* CardPsgSubStack */
+    uint8_t kind[6]; /* CardPsgSubKind */
+    uint8_t freq_lo[6]; /* CardPsgSubFreqLo */
+    uint8_t freq_hi[6]; /* CardPsgSubFreqHi */
+    uint8_t volume_out[6]; /* CardPsgSubVolumeOut */
+    uint8_t balance[6]; /* CardPsgSubBalance */
+    uint8_t wave[6]; /* CardPsgSubWave */
+    uint8_t noise[2]; /* CardPsgSubNoise */
+    uint8_t state[6]; /* CardPsgSubState */
+    uint8_t note_state[6]; /* CardPsgSubNoteState */
+    uint8_t fade_step; /* CardPsgSubFadeStep */
+    uint8_t fade_phase; /* CardPsgSubFadePhase */
+    uint8_t fade_ticks; /* CardPsgSubFadeTicks */
+} CardPsgSub;
+_Static_assert(sizeof(CardPsgSub) == 0x18B, "CardPsgSub size");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, track_lo) + 0 == CardPsgSubTrackLo, "CardPsgSub.track_lo is not at CardPsgSubTrackLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, track_hi) + 0 == CardPsgSubTrackHi, "CardPsgSub.track_hi is not at CardPsgSubTrackHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, octave) + 0 == CardPsgSubOctave, "CardPsgSub.octave is not at CardPsgSubOctave");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, note_freq_lo) + 0 == CardPsgSubNoteFreqLo, "CardPsgSub.note_freq_lo is not at CardPsgSubNoteFreqLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, note_freq_hi) + 0 == CardPsgSubNoteFreqHi, "CardPsgSub.note_freq_hi is not at CardPsgSubNoteFreqHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, length_left) + 0 == CardPsgSubLengthLeft, "CardPsgSub.length_left is not at CardPsgSubLengthLeft");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, volume) + 0 == CardPsgSubVolume, "CardPsgSub.volume is not at CardPsgSubVolume");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, quantize) + 0 == CardPsgSubQuantize, "CardPsgSub.quantize is not at CardPsgSubQuantize");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, gate_left) + 0 == CardPsgSubGateLeft, "CardPsgSub.gate_left is not at CardPsgSubGateLeft");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, loop_lo) + 0 == CardPsgSubLoopLo, "CardPsgSub.loop_lo is not at CardPsgSubLoopLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, loop_hi) + 0 == CardPsgSubLoopHi, "CardPsgSub.loop_hi is not at CardPsgSubLoopHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, transpose) + 0 == CardPsgSubTranspose, "CardPsgSub.transpose is not at CardPsgSubTranspose");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, length_unit) + 0 == CardPsgSubLengthUnit, "CardPsgSub.length_unit is not at CardPsgSubLengthUnit");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, envelope_lo) + 0 == CardPsgSubEnvelopeLo, "CardPsgSub.envelope_lo is not at CardPsgSubEnvelopeLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, envelope_hi) + 0 == CardPsgSubEnvelopeHi, "CardPsgSub.envelope_hi is not at CardPsgSubEnvelopeHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, envelope_at) + 0 == CardPsgSubEnvelopeAt, "CardPsgSub.envelope_at is not at CardPsgSubEnvelopeAt");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, level_lo) + 0 == CardPsgSubLevelLo, "CardPsgSub.level_lo is not at CardPsgSubLevelLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, level_hi) + 0 == CardPsgSubLevelHi, "CardPsgSub.level_hi is not at CardPsgSubLevelHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, rate_lo) + 0 == CardPsgSubRateLo, "CardPsgSub.rate_lo is not at CardPsgSubRateLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, rate_hi) + 0 == CardPsgSubRateHi, "CardPsgSub.rate_hi is not at CardPsgSubRateHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, release_lo) + 0 == CardPsgSubReleaseLo, "CardPsgSub.release_lo is not at CardPsgSubReleaseLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, release_hi) + 0 == CardPsgSubReleaseHi, "CardPsgSub.release_hi is not at CardPsgSubReleaseHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, segment_left) + 0 == CardPsgSubSegmentLeft, "CardPsgSub.segment_left is not at CardPsgSubSegmentLeft");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fm_lo) + 0 == CardPsgSubFmLo, "CardPsgSub.fm_lo is not at CardPsgSubFmLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fm_hi) + 0 == CardPsgSubFmHi, "CardPsgSub.fm_hi is not at CardPsgSubFmHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fm_at) + 0 == CardPsgSubFmAt, "CardPsgSub.fm_at is not at CardPsgSubFmAt");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fm_delay) + 0 == CardPsgSubFmDelay, "CardPsgSub.fm_delay is not at CardPsgSubFmDelay");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fm_count) + 0 == CardPsgSubFmCount, "CardPsgSub.fm_count is not at CardPsgSubFmCount");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, effect_octave) + 0 == CardPsgSubEffectOctave, "CardPsgSub.effect_octave is not at CardPsgSubEffectOctave");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, pe_lo) + 0 == CardPsgSubPeLo, "CardPsgSub.pe_lo is not at CardPsgSubPeLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, pe_hi) + 0 == CardPsgSubPeHi, "CardPsgSub.pe_hi is not at CardPsgSubPeHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, pe_at) + 0 == CardPsgSubPeAt, "CardPsgSub.pe_at is not at CardPsgSubPeAt");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, pe_delay) + 0 == CardPsgSubPeDelay, "CardPsgSub.pe_delay is not at CardPsgSubPeDelay");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, pe_count) + 0 == CardPsgSubPeCount, "CardPsgSub.pe_count is not at CardPsgSubPeCount");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, detune) + 0 == CardPsgSubDetune, "CardPsgSub.detune is not at CardPsgSubDetune");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, volume_slide) + 0 == CardPsgSubVolumeSlide, "CardPsgSub.volume_slide is not at CardPsgSubVolumeSlide");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, volume_fraction) + 0 == CardPsgSubVolumeFraction, "CardPsgSub.volume_fraction is not at CardPsgSubVolumeFraction");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, right_slide) + 0 == CardPsgSubRightSlide, "CardPsgSub.right_slide is not at CardPsgSubRightSlide");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, right_fraction) + 0 == CardPsgSubRightFraction, "CardPsgSub.right_fraction is not at CardPsgSubRightFraction");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, left_slide) + 0 == CardPsgSubLeftSlide, "CardPsgSub.left_slide is not at CardPsgSubLeftSlide");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, left_fraction) + 0 == CardPsgSubLeftFraction, "CardPsgSub.left_fraction is not at CardPsgSubLeftFraction");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, sweep_step) + 0 == CardPsgSubSweepStep, "CardPsgSub.sweep_step is not at CardPsgSubSweepStep");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, sweep_lo) + 0 == CardPsgSubSweepLo, "CardPsgSub.sweep_lo is not at CardPsgSubSweepLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, sweep_hi) + 0 == CardPsgSubSweepHi, "CardPsgSub.sweep_hi is not at CardPsgSubSweepHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, sweep_time) + 0 == CardPsgSubSweepTime, "CardPsgSub.sweep_time is not at CardPsgSubSweepTime");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, sweep_count) + 0 == CardPsgSubSweepCount, "CardPsgSub.sweep_count is not at CardPsgSubSweepCount");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, drum_lo) + 0 == CardPsgSubDrumLo, "CardPsgSub.drum_lo is not at CardPsgSubDrumLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, drum_hi) + 0 == CardPsgSubDrumHi, "CardPsgSub.drum_hi is not at CardPsgSubDrumHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, stack) + 0 == CardPsgSubStack, "CardPsgSub.stack is not at CardPsgSubStack");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, kind) + 0 == CardPsgSubKind, "CardPsgSub.kind is not at CardPsgSubKind");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, freq_lo) + 0 == CardPsgSubFreqLo, "CardPsgSub.freq_lo is not at CardPsgSubFreqLo");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, freq_hi) + 0 == CardPsgSubFreqHi, "CardPsgSub.freq_hi is not at CardPsgSubFreqHi");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, volume_out) + 0 == CardPsgSubVolumeOut, "CardPsgSub.volume_out is not at CardPsgSubVolumeOut");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, balance) + 0 == CardPsgSubBalance, "CardPsgSub.balance is not at CardPsgSubBalance");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, wave) + 0 == CardPsgSubWave, "CardPsgSub.wave is not at CardPsgSubWave");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, noise) + 0 == CardPsgSubNoise, "CardPsgSub.noise is not at CardPsgSubNoise");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, state) + 0 == CardPsgSubState, "CardPsgSub.state is not at CardPsgSubState");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, note_state) + 0 == CardPsgSubNoteState, "CardPsgSub.note_state is not at CardPsgSubNoteState");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fade_step) + 0 == CardPsgSubFadeStep, "CardPsgSub.fade_step is not at CardPsgSubFadeStep");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fade_phase) + 0 == CardPsgSubFadePhase, "CardPsgSub.fade_phase is not at CardPsgSubFadePhase");
+_Static_assert(CardPsgSub_BASE + offsetof(CardPsgSub, fade_ticks) + 0 == CardPsgSubFadeTicks, "CardPsgSub.fade_ticks is not at CardPsgSubFadeTicks");
+#define CPSGSUB ((CardPsgSub *)CardPsgSub_BASE)
+
+/* CardPsgMain: one struct at $22EE, 1 element(s), 413 bytes */
+#define CardPsgMain_BASE 0x22EE
+#define CardPsgMain_COUNT 1
+typedef struct {
+    uint8_t track_lo[6]; /* CardPsgMainTrackLo */
+    uint8_t track_hi[6]; /* CardPsgMainTrackHi */
+    uint8_t octave[6]; /* CardPsgMainOctave */
+    uint8_t note_freq_lo[6]; /* CardPsgMainNoteFreqLo */
+    uint8_t note_freq_hi[6]; /* CardPsgMainNoteFreqHi */
+    uint8_t length_left[6]; /* CardPsgMainLengthLeft */
+    uint8_t volume[6]; /* CardPsgMainVolume */
+    uint8_t quantize[6]; /* CardPsgMainQuantize */
+    uint8_t gate_left[6]; /* CardPsgMainGateLeft */
+    uint8_t loop_lo[6]; /* CardPsgMainLoopLo */
+    uint8_t loop_hi[6]; /* CardPsgMainLoopHi */
+    uint8_t transpose[6]; /* CardPsgMainTranspose */
+    uint8_t length_unit[6]; /* CardPsgMainLengthUnit */
+    uint8_t envelope_lo[6]; /* CardPsgMainEnvelopeLo */
+    uint8_t envelope_hi[6]; /* CardPsgMainEnvelopeHi */
+    uint8_t envelope_at[6]; /* CardPsgMainEnvelopeAt */
+    uint8_t level_lo[6]; /* CardPsgMainLevelLo */
+    uint8_t level_hi[6]; /* CardPsgMainLevelHi */
+    uint8_t rate_lo[6]; /* CardPsgMainRateLo */
+    uint8_t rate_hi[6]; /* CardPsgMainRateHi */
+    uint8_t release_lo[6]; /* CardPsgMainReleaseLo */
+    uint8_t release_hi[6]; /* CardPsgMainReleaseHi */
+    uint8_t segment_left[6]; /* CardPsgMainSegmentLeft */
+    uint8_t fm_lo[6]; /* CardPsgMainFmLo */
+    uint8_t fm_hi[6]; /* CardPsgMainFmHi */
+    uint8_t fm_at[6]; /* CardPsgMainFmAt */
+    uint8_t fm_delay[6]; /* CardPsgMainFmDelay */
+    uint8_t fm_count[6]; /* CardPsgMainFmCount */
+    uint8_t effect_octave[6]; /* CardPsgMainEffectOctave */
+    uint8_t pe_lo[6]; /* CardPsgMainPeLo */
+    uint8_t pe_hi[6]; /* CardPsgMainPeHi */
+    uint8_t pe_at[6]; /* CardPsgMainPeAt */
+    uint8_t pe_delay[6]; /* CardPsgMainPeDelay */
+    uint8_t pe_count[6]; /* CardPsgMainPeCount */
+    uint8_t detune[6]; /* CardPsgMainDetune */
+    uint8_t volume_slide[6]; /* CardPsgMainVolumeSlide */
+    uint8_t volume_fraction[6]; /* CardPsgMainVolumeFraction */
+    uint8_t right_slide[6]; /* CardPsgMainRightSlide */
+    uint8_t right_fraction[6]; /* CardPsgMainRightFraction */
+    uint8_t left_slide[6]; /* CardPsgMainLeftSlide */
+    uint8_t left_fraction[6]; /* CardPsgMainLeftFraction */
+    uint8_t sweep_step[6]; /* CardPsgMainSweepStep */
+    uint8_t sweep_lo[6]; /* CardPsgMainSweepLo */
+    uint8_t sweep_hi[6]; /* CardPsgMainSweepHi */
+    uint8_t sweep_time[6]; /* CardPsgMainSweepTime */
+    uint8_t sweep_count[6]; /* CardPsgMainSweepCount */
+    uint8_t drum_lo[6]; /* CardPsgMainDrumLo */
+    uint8_t drum_hi[6]; /* CardPsgMainDrumHi */
+    uint8_t stack[72]; /* CardPsgMainStack */
+    uint8_t kind[6]; /* CardPsgMainKind */
+    uint8_t freq_lo[6]; /* CardPsgMainFreqLo */
+    uint8_t freq_hi[6]; /* CardPsgMainFreqHi */
+    uint8_t volume_out[6]; /* CardPsgMainVolumeOut */
+    uint8_t balance[6]; /* CardPsgMainBalance */
+    uint8_t wave[6]; /* CardPsgMainWave */
+    uint8_t noise[2]; /* CardPsgMainNoise */
+    uint8_t state[6]; /* CardPsgMainState */
+    uint8_t note_state[6]; /* CardPsgMainNoteState */
+    uint8_t fade_step; /* CardPsgMainFadeStep */
+    uint8_t fade_phase; /* CardPsgMainFadePhase */
+    uint8_t fade_ticks; /* CardPsgMainFadeTicks */
+} CardPsgMain;
+_Static_assert(sizeof(CardPsgMain) == 0x19D, "CardPsgMain size");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, track_lo) + 0 == CardPsgMainTrackLo, "CardPsgMain.track_lo is not at CardPsgMainTrackLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, track_hi) + 0 == CardPsgMainTrackHi, "CardPsgMain.track_hi is not at CardPsgMainTrackHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, octave) + 0 == CardPsgMainOctave, "CardPsgMain.octave is not at CardPsgMainOctave");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, note_freq_lo) + 0 == CardPsgMainNoteFreqLo, "CardPsgMain.note_freq_lo is not at CardPsgMainNoteFreqLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, note_freq_hi) + 0 == CardPsgMainNoteFreqHi, "CardPsgMain.note_freq_hi is not at CardPsgMainNoteFreqHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, length_left) + 0 == CardPsgMainLengthLeft, "CardPsgMain.length_left is not at CardPsgMainLengthLeft");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, volume) + 0 == CardPsgMainVolume, "CardPsgMain.volume is not at CardPsgMainVolume");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, quantize) + 0 == CardPsgMainQuantize, "CardPsgMain.quantize is not at CardPsgMainQuantize");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, gate_left) + 0 == CardPsgMainGateLeft, "CardPsgMain.gate_left is not at CardPsgMainGateLeft");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, loop_lo) + 0 == CardPsgMainLoopLo, "CardPsgMain.loop_lo is not at CardPsgMainLoopLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, loop_hi) + 0 == CardPsgMainLoopHi, "CardPsgMain.loop_hi is not at CardPsgMainLoopHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, transpose) + 0 == CardPsgMainTranspose, "CardPsgMain.transpose is not at CardPsgMainTranspose");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, length_unit) + 0 == CardPsgMainLengthUnit, "CardPsgMain.length_unit is not at CardPsgMainLengthUnit");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, envelope_lo) + 0 == CardPsgMainEnvelopeLo, "CardPsgMain.envelope_lo is not at CardPsgMainEnvelopeLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, envelope_hi) + 0 == CardPsgMainEnvelopeHi, "CardPsgMain.envelope_hi is not at CardPsgMainEnvelopeHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, envelope_at) + 0 == CardPsgMainEnvelopeAt, "CardPsgMain.envelope_at is not at CardPsgMainEnvelopeAt");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, level_lo) + 0 == CardPsgMainLevelLo, "CardPsgMain.level_lo is not at CardPsgMainLevelLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, level_hi) + 0 == CardPsgMainLevelHi, "CardPsgMain.level_hi is not at CardPsgMainLevelHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, rate_lo) + 0 == CardPsgMainRateLo, "CardPsgMain.rate_lo is not at CardPsgMainRateLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, rate_hi) + 0 == CardPsgMainRateHi, "CardPsgMain.rate_hi is not at CardPsgMainRateHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, release_lo) + 0 == CardPsgMainReleaseLo, "CardPsgMain.release_lo is not at CardPsgMainReleaseLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, release_hi) + 0 == CardPsgMainReleaseHi, "CardPsgMain.release_hi is not at CardPsgMainReleaseHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, segment_left) + 0 == CardPsgMainSegmentLeft, "CardPsgMain.segment_left is not at CardPsgMainSegmentLeft");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fm_lo) + 0 == CardPsgMainFmLo, "CardPsgMain.fm_lo is not at CardPsgMainFmLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fm_hi) + 0 == CardPsgMainFmHi, "CardPsgMain.fm_hi is not at CardPsgMainFmHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fm_at) + 0 == CardPsgMainFmAt, "CardPsgMain.fm_at is not at CardPsgMainFmAt");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fm_delay) + 0 == CardPsgMainFmDelay, "CardPsgMain.fm_delay is not at CardPsgMainFmDelay");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fm_count) + 0 == CardPsgMainFmCount, "CardPsgMain.fm_count is not at CardPsgMainFmCount");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, effect_octave) + 0 == CardPsgMainEffectOctave, "CardPsgMain.effect_octave is not at CardPsgMainEffectOctave");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, pe_lo) + 0 == CardPsgMainPeLo, "CardPsgMain.pe_lo is not at CardPsgMainPeLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, pe_hi) + 0 == CardPsgMainPeHi, "CardPsgMain.pe_hi is not at CardPsgMainPeHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, pe_at) + 0 == CardPsgMainPeAt, "CardPsgMain.pe_at is not at CardPsgMainPeAt");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, pe_delay) + 0 == CardPsgMainPeDelay, "CardPsgMain.pe_delay is not at CardPsgMainPeDelay");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, pe_count) + 0 == CardPsgMainPeCount, "CardPsgMain.pe_count is not at CardPsgMainPeCount");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, detune) + 0 == CardPsgMainDetune, "CardPsgMain.detune is not at CardPsgMainDetune");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, volume_slide) + 0 == CardPsgMainVolumeSlide, "CardPsgMain.volume_slide is not at CardPsgMainVolumeSlide");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, volume_fraction) + 0 == CardPsgMainVolumeFraction, "CardPsgMain.volume_fraction is not at CardPsgMainVolumeFraction");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, right_slide) + 0 == CardPsgMainRightSlide, "CardPsgMain.right_slide is not at CardPsgMainRightSlide");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, right_fraction) + 0 == CardPsgMainRightFraction, "CardPsgMain.right_fraction is not at CardPsgMainRightFraction");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, left_slide) + 0 == CardPsgMainLeftSlide, "CardPsgMain.left_slide is not at CardPsgMainLeftSlide");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, left_fraction) + 0 == CardPsgMainLeftFraction, "CardPsgMain.left_fraction is not at CardPsgMainLeftFraction");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, sweep_step) + 0 == CardPsgMainSweepStep, "CardPsgMain.sweep_step is not at CardPsgMainSweepStep");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, sweep_lo) + 0 == CardPsgMainSweepLo, "CardPsgMain.sweep_lo is not at CardPsgMainSweepLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, sweep_hi) + 0 == CardPsgMainSweepHi, "CardPsgMain.sweep_hi is not at CardPsgMainSweepHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, sweep_time) + 0 == CardPsgMainSweepTime, "CardPsgMain.sweep_time is not at CardPsgMainSweepTime");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, sweep_count) + 0 == CardPsgMainSweepCount, "CardPsgMain.sweep_count is not at CardPsgMainSweepCount");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, drum_lo) + 0 == CardPsgMainDrumLo, "CardPsgMain.drum_lo is not at CardPsgMainDrumLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, drum_hi) + 0 == CardPsgMainDrumHi, "CardPsgMain.drum_hi is not at CardPsgMainDrumHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, stack) + 0 == CardPsgMainStack, "CardPsgMain.stack is not at CardPsgMainStack");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, kind) + 0 == CardPsgMainKind, "CardPsgMain.kind is not at CardPsgMainKind");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, freq_lo) + 0 == CardPsgMainFreqLo, "CardPsgMain.freq_lo is not at CardPsgMainFreqLo");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, freq_hi) + 0 == CardPsgMainFreqHi, "CardPsgMain.freq_hi is not at CardPsgMainFreqHi");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, volume_out) + 0 == CardPsgMainVolumeOut, "CardPsgMain.volume_out is not at CardPsgMainVolumeOut");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, balance) + 0 == CardPsgMainBalance, "CardPsgMain.balance is not at CardPsgMainBalance");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, wave) + 0 == CardPsgMainWave, "CardPsgMain.wave is not at CardPsgMainWave");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, noise) + 0 == CardPsgMainNoise, "CardPsgMain.noise is not at CardPsgMainNoise");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, state) + 0 == CardPsgMainState, "CardPsgMain.state is not at CardPsgMainState");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, note_state) + 0 == CardPsgMainNoteState, "CardPsgMain.note_state is not at CardPsgMainNoteState");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fade_step) + 0 == CardPsgMainFadeStep, "CardPsgMain.fade_step is not at CardPsgMainFadeStep");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fade_phase) + 0 == CardPsgMainFadePhase, "CardPsgMain.fade_phase is not at CardPsgMainFadePhase");
+_Static_assert(CardPsgMain_BASE + offsetof(CardPsgMain, fade_ticks) + 0 == CardPsgMainFadeTicks, "CardPsgMain.fade_ticks is not at CardPsgMainFadeTicks");
+#define CPSGMAIN ((CardPsgMain *)CardPsgMain_BASE)
+
+/* CardPsgEnvelopes: one struct at $D8A1, 1 element(s), 32 bytes */
+#define CardPsgEnvelopes_BASE 0xD8A1
+#define CardPsgEnvelopes_COUNT 1
+typedef struct {
+    uint8_t list[32]; /* PsgEnvelopeList */
+} CardPsgEnvelopes;
+_Static_assert(sizeof(CardPsgEnvelopes) == 0x20, "CardPsgEnvelopes size");
+_Static_assert(CardPsgEnvelopes_BASE + offsetof(CardPsgEnvelopes, list) + 0 == PsgEnvelopeList, "CardPsgEnvelopes.list is not at PsgEnvelopeList");
+#define CPSGENV ((CardPsgEnvelopes *)CardPsgEnvelopes_BASE)
+
+/* CardPsgWaves: one struct at $D9A6, 1 element(s), 1440 bytes */
+#define CardPsgWaves_BASE 0xD9A6
+#define CardPsgWaves_COUNT 1
+typedef struct {
+    uint8_t waves[1440]; /* PsgWaves */
+} CardPsgWaves;
+_Static_assert(sizeof(CardPsgWaves) == 0x5A0, "CardPsgWaves size");
+_Static_assert(CardPsgWaves_BASE + offsetof(CardPsgWaves, waves) + 0 == PsgWaves, "CardPsgWaves.waves is not at PsgWaves");
+#define CPSGWAVES ((CardPsgWaves *)CardPsgWaves_BASE)
 
 #endif

@@ -155,14 +155,14 @@ void abi_map_boot_ram(void)
 
 enum {
     SOFT_RESET_ENTRY = 0xE000, DEFAULT_IRQ_HANDLER = 0xE8E2, IRQ_VECTOR_COUNT = 6,
-    RESET_MARK = 0x80
+    PSG_STOPPED = 0x80
 };
 
 /*
  * @card 01:CB30 init_card_vectors
  * WHAT IT DOES: Sets the card's vectors at boot: the soft reset to $E000, and all six interrupt
  * handlers to the card's default at $E8E2.
- * HOW: Writes the reset vector and CardResetMark, then the first handler, and a block move
+ * HOW: Writes the reset vector and CardPsgState (stopped), then the first handler, and a block move
  * repeats its two bytes over the other five.
  * WAITS: no.
  * Entry: nothing; X, Y (pushed by the block move; A is the default handler's high byte then). Exit: A $E8,
@@ -174,8 +174,8 @@ CardExit init_card_vectors(uint8_t x, uint8_t y)
 
     WR8(CRAM->soft_reset.lo, (uint8_t)SOFT_RESET_ENTRY);
     WR8(CRAM->soft_reset.hi, (uint8_t)(SOFT_RESET_ENTRY >> 8));
-    WR8(CZP->reset_mark, RESET_MARK);
-    WR8(CZP->zp_e6, 0);
+    WR8(CZP->psg_state, PSG_STOPPED);
+    WR8(CZP->sound_busy, 0);
     WR8_IDX(ADDR_OF8(CRAM->irq_vectors), 0, (uint8_t)DEFAULT_IRQ_HANDLER);
     WR8_IDX(ADDR_OF8(CRAM->irq_vectors), 1, (uint8_t)(DEFAULT_IRQ_HANDLER >> 8));
     push8(y);

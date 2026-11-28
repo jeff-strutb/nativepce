@@ -34,10 +34,10 @@ check_boot_disc_at1:
     clc
     rts
 check_boot_disc_at2:
-    sta a:$2269
+    sta a:CardDataTrack
     jsr msf_to_lba
-    tii $20F8,CardCdBases,$0003
-    tii $20F8,CardCdBases+3,$0003
+    tii ZeroPage+CardAl,CardCdBases,$0003
+    tii ZeroPage+CardAl,CardCdBases+3,$0003
     stz z:CardCl
     stz z:CardCh
     stz z:CardDl
@@ -108,7 +108,7 @@ check_boot_disc_at11:
     lda z:CardCl
     ora z:CardCh
     bne check_boot_disc_at7
-    jsr $2B26
+    jsr BootProgramEntry
 check_boot_disc_at10:
     sec
     rts

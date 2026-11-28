@@ -1,8 +1,7 @@
 /*
  * The card's check of the disc at start: the first data track found, its first two sectors read to $2800 and compared with
  * the card's own copy of the title, and the program in them run.
- *
- * No record yet (row request to the typed access session): the byte at $2269 that keeps the data track's number.
+
  */
 #include "card.h"
 #include "card_access.h"
@@ -10,9 +9,9 @@
 
 enum {
     DISC_INFO_TRACK = 0x22, DISC_INFO_BUFFER_LOW = 0x56, DISC_INFO_BUFFER_HIGH = 0x22, DISC_INFO_WHAT = 2,
-    TRACK_DATA_BIT = 0x04, DATA_TRACK_AT = 0x2269, SAVED_SECTOR_FROM = 0x20F8, READ_BUFFER_LOW = 0x00, READ_BUFFER_HIGH = 0x28,
+    TRACK_DATA_BIT = 0x04, READ_BUFFER_LOW = 0x00, READ_BUFFER_HIGH = 0x28,
     READ_MODE_SECTORS = 1, READ_SECTORS = 2, TITLE_MPR = 0x40, TITLE_BANK = 0x1F, TITLE_AT_LOW = 0xE1, TITLE_AT_HIGH = 0xDA,
-    TITLE_BYTES_LOW = 0xD5, TITLE_BYTES_HIGH = 0x04, ZERO_BYTES = 0x4A, BOOT_PROGRAM = 0x2B26, BOOT_PROGRAM_RET = 0xE209
+    TITLE_BYTES_LOW = 0xD5, TITLE_BYTES_HIGH = 0x04, ZERO_BYTES = 0x4A, BOOT_PROGRAM = BootProgramEntry, BOOT_PROGRAM_RET = 0xE209
 };
 
 /* ADC #1 with the decimal flag set, as the track number counts on. */
@@ -137,15 +136,15 @@ CardExit check_boot_disc(uint8_t entry_a, uint8_t entry_x, uint8_t entry_y)
         }
         a = next_track(a);
     }
-    wr8(DATA_TRACK_AT, a);
+    WR8(CRAM->data_track, a);
     jsr_push(0xE17C);
     step = msf_to_lba(x);
     jsr_pop();
     e = card_exit_over(e, step);
     if (step.set_a)
         a = step.a;
-    block_move_tii(SAVED_SECTOR_FROM, (uint16_t)(CardCdBases), 3, a, x, y);
-    block_move_tii(SAVED_SECTOR_FROM, (uint16_t)(CardCdBases + 3), 3, a, x, y);
+    block_move_tii(ADDR_OF(CZP->args), ADDR_OF(CRAM->cd_bases), 3, a, x, y);
+    block_move_tii(ADDR_OF(CZP->args), ADDR_OF(CRAM->cd_bases[3]), 3, a, x, y);
     WR8(CZP->c.lo, 0);
     WR8(CZP->c.hi, 0);
     WR8(CZP->d.lo, 0);

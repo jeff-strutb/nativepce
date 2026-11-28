@@ -276,9 +276,9 @@ CardExit ex_satclr(void)
     uint8_t value;
 
     select_vdc_register(VDC_REG_MAWR);
-    value = RD8(CRAM->sat_address);
+    value = RD8(CRAM->sat_address.lo);
     WR8(CVDC->data_lo, value);
-    value = rd8((uint16_t)(CardSatAddress + 1));
+    value = RD8(CRAM->sat_address.hi);
     WR8(CVDC->data_hi, value);
     select_vdc_register(VDC_REG_VWR);
     for (unsigned i = 0; i < 256; i++) {
@@ -326,10 +326,10 @@ CardExit ex_sprput(uint8_t y)
     push8(y);
     select_vdc_register(VDC_REG_MAWR);
     count = RD8(CRAM->sat_flag);
-    value = RD8(CRAM->sat_address);
+    value = RD8(CRAM->sat_address.lo);
     low = add8((uint8_t)(count << SAT_ENTRY_SHIFT), value, false);
     WR8(CVDC->data_lo, low.value);
-    value = rd8((uint16_t)(CardSatAddress + 1));
+    value = RD8(CRAM->sat_address.hi);
     high = add8(value, 0, low.carry);
     WR8(CVDC->data_hi, high.value);
     select_vdc_register(VDC_REG_VWR);
@@ -700,9 +700,9 @@ CardExit ex_sprdma(void)
     uint8_t value;
 
     select_vdc_register(VDC_REG_SATB);
-    value = RD8(CRAM->sat_address);
+    value = RD8(CRAM->sat_address.lo);
     WR8(CVDC->data_lo, value);
-    value = rd8((uint16_t)(CardSatAddress + 1));
+    value = RD8(CRAM->sat_address.hi);
     WR8(CVDC->data_hi, value);
     return exit_a(value);
 }
