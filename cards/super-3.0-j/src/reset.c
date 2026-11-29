@@ -2,16 +2,17 @@
  * The card's reset, and cd_exec, which goes to it when its read fails.
  *
  * The reset ends in a program: the backup memory manager (bank 3), which comes back to the reset when it is left; the CD
- * player (bank 4, player_main); the program in bank $17, which has no C yet; or the disc's boot program, run by
+ * player (bank 4, player_main); the CD+G player in bank $17 (cdg_start); or the disc's boot program, run by
  * check_boot_disc.
  */
 #include "card.h"
 #include "card_access.h"
 #include "syscard.h"
+#include "player17.h"
 
 enum {
     IO_MPR_BIT = 0x01, RAM_MPR_BIT = 0x02, IO_BANK = 0xFF, RAM_BANK = 0xF8, BOOT_BANK = 1, MANAGER_BANK = 3,
-    PLAYER_BANKS = 0x04, PROGRAM17_BANKS = 0x17, PROGRAM_ENTRY = 0x4000, BOOT_A = 1, STACK_TOP = 0xFF
+    PLAYER_BANKS = 0x04, PROGRAM17_BANKS = 0x17, BOOT_A = 1, STACK_TOP = 0xFF
 };
 
 /* SEI, CLD and TXS from $FF: the CPU's state as the card starts. */
@@ -119,9 +120,9 @@ void abi_card_start_player(void)
 
 /*
  * @card 00:E133 card_start_program17
- * WHAT IT DOES: Starts the program in banks $17-$1B, which the CD player goes to.
- * HOW: map_five_banks $17 and a JMP to $4000, which has no C yet.
- * WAITS: no.
+ * WHAT IT DOES: Starts the program in banks $17-$1B, the CD+G player, which the CD player goes to.
+ * HOW: map_five_banks $17 and a JMP to cdg_start ($4000).
+ * WAITS: as cdg_start.
  * Entry: nothing. Exit: does not return.
  */
 void card_start_program17(void)
@@ -129,7 +130,7 @@ void card_start_program17(void)
     jsr_push(0xE137);
     (void)map_five_banks(PROGRAM17_BANKS);
     jsr_pop();
-    call_original_at(0xE137, PROGRAM_ENTRY);
+    cdg_start();
 }
 
 void abi_card_start_program17(void)

@@ -4,13 +4,13 @@
 <text x="16" y="48" font-size="12" fill="#57606a">29,321 B of distinct code found, every copy counted once. Dark: M2. Light: M1 only. Grey: to do.</text>
 <text x="182" y="82" font-size="12" text-anchor="end" fill="#24292f" font-weight="600">Whole card</text>
 <rect x="190" y="70" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="70" width="479.9" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="70" width="479.9" height="16" rx="3" fill="#1f6feb"/>
+<rect x="190" y="70" width="480.0" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="70" width="480.0" height="16" rx="3" fill="#1f6feb"/>
 <text x="678" y="82" font-size="11" fill="#57606a">100% of 28.6 KB</text>
 <text x="182" y="110" font-size="12" text-anchor="end" fill="#24292f">Bank 00 ($E000)</text>
 <rect x="190" y="98" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="98" width="479.6" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="98" width="479.6" height="16" rx="3" fill="#1f6feb"/>
+<rect x="190" y="98" width="480.0" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="98" width="480.0" height="16" rx="3" fill="#1f6feb"/>
 <text x="678" y="110" font-size="11" fill="#57606a">100% of 7.5 KB</text>
 <text x="182" y="132" font-size="12" text-anchor="end" fill="#24292f">Bank 01 ($C000)</text>
 <rect x="190" y="120" width="480" height="16" rx="3" fill="#e6e9ed"/>

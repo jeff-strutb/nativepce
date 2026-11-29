@@ -51,14 +51,14 @@ card_start_player:
     jmp CardProgramEntry
 
 ; @card 00:E133 card_start_program17
-; WHAT IT DOES: Starts the program in banks $17-$1B, which the CD player goes to.
-; HOW: map_five_banks $17 and a JMP to $4000, which has no C yet.
-; WAITS: no.
+; WHAT IT DOES: Starts the program in banks $17-$1B, the CD+G player, which the CD player goes to.
+; HOW: map_five_banks $17 and a JMP to cdg_start ($4000).
+; WAITS: as cdg_start.
 ; Entry: nothing. Exit: does not return.
 card_start_program17:
     lda #$17
     bsr map_five_banks
-    jmp CardProgramEntry
+    jmp cdg_start
 
 ; @card 00:EBEC cd_exec
 ; WHAT IT DOES: Reads as cd_read and runs what it read at _BX; a read that fails resets the card.

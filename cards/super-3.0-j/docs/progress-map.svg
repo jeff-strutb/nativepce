@@ -131,7 +131,7 @@
 <rect x="436.8" y="397.6" width="14.9" height="14.9" fill="#1f6feb"><title>cd_ack_pulse  00:0A27 at EA27  8 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="436.8" y="413.0" width="14.9" height="13.0" fill="#1f6feb"><title>ex_sprput  00:063C at E63C  7 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="436.8" y="426.5" width="14.9" height="13.0" fill="#1f6feb"><title>card_start_player  00:012C at E12C  7 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="436.8" y="440.0" width="14.9" height="13.0" fill="#e3b341"><title>card_start_program17  00:0133 at E133  7 B  filed  [Bank 00 ($E000)]</title></rect>
+<rect x="436.8" y="440.0" width="14.9" height="13.0" fill="#1f6feb"><title>card_start_program17  00:0133 at E133  7 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="436.8" y="453.6" width="14.9" height="13.0" fill="#1f6feb"><title>ex_getver  00:102D at F02D  7 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="436.8" y="467.1" width="14.9" height="13.0" fill="#1f6feb"><title>ad_set_address  00:1729 at F729  7 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="452.2" y="362.8" width="14.2" height="13.6" fill="#1f6feb"><title>ma_mul8s  00:1DBF at FDBF  7 B  M2  [Bank 00 ($E000)]</title></rect>
