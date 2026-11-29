@@ -163,7 +163,7 @@ void cdg_menu_toggle_on_press(void);
 void cdg_menu_toggle(void);
 void cdg_menu_show(void);
 void cdg_menu_sprites_out(void);
-void cdg_menu_lights(void);
+uint8_t cdg_menu_lights(void);
 void cdg_light(uint8_t icon, uint8_t palette);
 void cdg_light_at_once(uint8_t icon);
 void cdg_light_off(uint8_t icon);

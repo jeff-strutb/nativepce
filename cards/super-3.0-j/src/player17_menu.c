@@ -427,13 +427,14 @@ void abi_cdg_item_channel_down(void)
  * WHAT IT DOES: The menu's time: on a new press, the time shown goes from none to the track's to the disc's and back.
  * HOW: No new press of the first pad: a JMP to cdg_numbers_if_shown. CardCdgTimeChoice past 3 (bit 2): back to 0
  * and a JMP to cdg_menu_lights. Else plus 3 with bit 0 set (0, 3, 7), into CardCdgTimeChoice and
- * CardCdgTimeShown; the menu's lights, cdg_numbers_reset when it was 0, and a JMP to cdg_numbers_if_shown.
+ * CardCdgTimeShown; the menu's lights; then TXA: cdg_numbers_reset when the X the lights leave (CardCdgRepeat,
+ * not the choice kept before them) is 0; and a JMP to cdg_numbers_if_shown.
  * WAITS: no.
  * Entry: nothing. Exit: as the path's last call.
  */
 void cdg_item_time(void)
 {
-    uint8_t was;
+    uint8_t x;
     uint8_t choice;
 
     if (RD8(CRAM->pad_pressed[0]) == 0) {
@@ -445,12 +446,11 @@ void cdg_item_time(void)
         cdg_menu_lights();
         return;
     }
-    was = RD8(CGZP->time_choice);
-    choice = (uint8_t)((was + TIME_STEP) | BIT0);
+    choice = (uint8_t)((RD8(CGZP->time_choice) + TIME_STEP) | BIT0);
     WR8(CGZP->time_choice, choice);
     WR8(CGZP->time_shown, choice);
-    CALL(0x580B, cdg_menu_lights());
-    if (was == 0) {
+    CALL(0x580B, x = cdg_menu_lights());
+    if (x == 0) {
         CALL(0x5811, cdg_numbers_reset());
     }
     cdg_numbers_if_shown();
@@ -1206,9 +1206,10 @@ void abi_cdg_menu_sprites_out(void)
  * HOW: Icon 0 with palette playing EOR paused, icon 2 with paused, icon 8 with the time chosen (0, 1 for the
  * track's, 2 for the disc's), icon 9 with repeat, each by cdg_light; a JMP to cdg_cursor_put.
  * WAITS: no.
- * Entry: nothing. Exit: as cdg_cursor_put.
+ * Entry: nothing. Exit: X CardCdgRepeat, loaded for its icon (cdg_item_time tests it); the rest as
+ * cdg_cursor_put.
  */
-void cdg_menu_lights(void)
+uint8_t cdg_menu_lights(void)
 {
     uint8_t palette = RD8(CGZP->playing);
     uint8_t choice;
@@ -1225,11 +1226,12 @@ void cdg_menu_lights(void)
     palette = RD8(CGZP->repeat);
     CALL(0x5C1F, cdg_light(ICON_REPEAT, palette));
     cdg_cursor_put();
+    return palette;                                     /* X, kept by the cursor's put and the DMA */
 }
 
 void abi_cdg_menu_lights(void)
 {
-    cdg_menu_lights();
+    cpu.x = cdg_menu_lights();
 }
 
 /*
