@@ -135,6 +135,7 @@ CardExit ex_satclr(void);
 
 
 CardExit ex_sprput(uint8_t y);
+CardExit sat_put_sprite(uint8_t y);
 
 /* A byte from ex_rnd, and the bit its last shift carried out. */
 typedef struct {
@@ -697,6 +698,7 @@ void card_reset(uint8_t y);
 void card_start_program17(void);
 /* The CD player's start, at $4000 in bank 04 (player_main.c). */
 void player_main(void);
+void card_start_player(void);
 void cd_exec(uint8_t x, uint8_t y);
 void bm_manager(uint8_t x);
 void vec_cd_boot(uint8_t y);

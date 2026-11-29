@@ -301,20 +301,16 @@ void abi_ex_satclr(void)
 /*
  * @card 00:E63C ex_sprput
  * WHAT IT DOES: Adds the sprite in CardSprite to the sprite attribute table, if it holds fewer than 64.
- * HOW: Writes its eight bytes at CardSatAddress plus four times the count, and counts it.
+ * HOW: At 64 nothing is done; else sat_put_sprite, which it runs into.
  * WAITS: no.
- * Entry: CardSprite, Y (pushed). Exit, full: A the count, N and Z from its compare with 64, C set. Put: A the
- * last byte, N and Z from Y, C set. X, V kept.
+ * Entry: CardSprite, Y (pushed). Exit, full: A the count, N and Z from its compare with 64, C set. Put: as
+ * sat_put_sprite. X, V kept.
  * Not run by any script.
  */
 CardExit ex_sprput(uint8_t y)
 {
     CardExit e = { 0 };
     uint8_t count = RD8(CRAM->sat_flag);
-    uint8_t value;
-    Sum low;
-    Sum high;
-    unsigned i;
 
     e.a = count;
     e.nz = (uint8_t)(count - SAT_SPRITES);
@@ -323,6 +319,33 @@ CardExit ex_sprput(uint8_t y)
     if (count >= SAT_SPRITES) {
         return e;
     }
+    return sat_put_sprite(y);
+}
+
+void abi_ex_sprput(void)
+{
+    card_exit_apply(ex_sprput(cpu.y));
+}
+
+/*
+ * @card 00:E643 sat_put_sprite
+ * WHAT IT DOES: Writes the sprite in CardSprite to the sprite attribute table's entry CardSatFlag, and counts it.
+ * HOW: Y pushed; the write address CardSatAddress plus four words for each sprite put (chosen through CardVdcReg),
+ * then the sprite's four words, CardSatFlag one on, Y pulled. ex_sprput runs into it below 64; the CD+G player
+ * (bank $17) calls it with the entry set itself.
+ * WAITS: no.
+ * Entry: CardSprite, CardSatFlag, Y (pushed and pulled back). Exit: A the sprite's last byte, N and Z from Y, C set.
+ * X, Y kept.
+ */
+CardExit sat_put_sprite(uint8_t y)
+{
+    CardExit e = { 0 };
+    uint8_t count;
+    uint8_t value;
+    Sum low;
+    Sum high;
+    unsigned i;
+
     push8(y);
     select_vdc_register(VDC_REG_MAWR);
     count = RD8(CRAM->sat_flag);
@@ -344,12 +367,13 @@ CardExit ex_sprput(uint8_t y)
     e.a = value;
     e.nz = y;
     e.c = true;
+    e.set_a = e.set_nz = e.set_c = true;
     return e;
 }
 
-void abi_ex_sprput(void)
+void abi_sat_put_sprite(void)
 {
-    card_exit_apply(ex_sprput(cpu.y));
+    card_exit_apply(sat_put_sprite(cpu.y));
 }
 
 /* The VDC control register's low or high byte put out through the port, after the bits changed. */

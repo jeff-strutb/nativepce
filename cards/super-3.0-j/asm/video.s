@@ -208,18 +208,26 @@ ex_satclr_at0:
     rts
 
 ; @card 00:E63C ex_sprput
-; WHAT IT DOES: Puts the sprite in CardSprite into the next of the sprite table's 64 entries in
-; VRAM, and counts it.
-; HOW: CardSatFlag counts the sprites put since ex_satclr; at 64 nothing is done. The write
-; address is CardSatAddress plus four words for each sprite put, then the sprite's four words
-; go out.
-; Entry: CardSprite, CardSatFlag, CardSatAddress. Exit: C 1; X, Y kept. Put: A the sprite's
-; last byte, N and Z from Y, V from adding the low byte's carry to the table's high byte. Full:
-; A the count, N and Z from it less $40, V kept.
+; WHAT IT DOES: Adds the sprite in CardSprite to the sprite attribute table, if it holds fewer than 64.
+; HOW: At 64 nothing is done; else sat_put_sprite, which it runs into.
+; WAITS: no.
+; Entry: CardSprite, Y (pushed). Exit, full: A the count, N and Z from its compare with 64, C set. Put: as
+; sat_put_sprite. X, V kept.
+; Not run by any script.
 ex_sprput:
     lda a:CardSatFlag
     cmp #$40
-    bcs ex_sprput_at1
+    bcs sat_put_sprite_at1
+
+; @card 00:E643 sat_put_sprite
+; WHAT IT DOES: Writes the sprite in CardSprite to the sprite attribute table's entry CardSatFlag, and counts it.
+; HOW: Y pushed; the write address CardSatAddress plus four words for each sprite put (chosen through CardVdcReg),
+; then the sprite's four words, CardSatFlag one on, Y pulled. ex_sprput runs into it below 64; the CD+G player
+; (bank $17) calls it with the entry set itself.
+; WAITS: no.
+; Entry: CardSprite, CardSatFlag, Y (pushed and pulled back). Exit: A the sprite's last byte, N and Z from Y, C set.
+; X, Y kept.
+sat_put_sprite:
     phy
     lda #$00
     sta z:CardVdcReg
@@ -237,7 +245,7 @@ ex_sprput:
     sta z:CardVdcReg
     sta a:VdcAddress
     cly
-ex_sprput_at0:
+sat_put_sprite_at0:
     lda a:CardSprite,y
     sta a:VdcDataLo
     iny
@@ -245,10 +253,10 @@ ex_sprput_at0:
     sta a:VdcDataHi
     iny
     cpy #$08
-    bne ex_sprput_at0
+    bne sat_put_sprite_at0
     inc a:CardSatFlag
     ply
-ex_sprput_at1:
+sat_put_sprite_at1:
     rts
 
 

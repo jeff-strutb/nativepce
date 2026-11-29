@@ -28,7 +28,7 @@ static void start_cpu_shim(void)
  * the disc's boot program, or with no data track the CD player; a load that fails says so and shows the screen again.
  * HOW: SEI, CSH, CLD, the stack from $FF, I/O at MPR0 and work RAM at MPR1, the CD RAM at MPR2-6, bank 1 at MPR6 and
  * card_boot_init. start_screen's A picks: 1 bank 3 and the manager (which comes back through $E000); 0 cd_contnts,
- * check_boot_disc; C 0 from it banks 4-8 and a JMP to $4000, player_main.
+ * check_boot_disc; C 0 from it card_start_player, which it runs into.
  * WAITS: yes, on the user and the drive.
  * Entry: Y (only pushed, by card_boot_init's block moves, below the stack pointer: not carried when the manager comes
  * back). Exit: does not return.
@@ -77,10 +77,7 @@ void card_reset(uint8_t y)
             jsr_pop();
             if (!boot.c) {
                 /* no data track: the CD player */
-                jsr_push(0xE130);
-                (void)map_five_banks(PLAYER_BANKS);
-                jsr_pop();
-                player_main();  /* the JMP to $4000 */
+                card_start_player();
                 return;
             }
             tam(MPR6, BOOT_BANK);
@@ -97,6 +94,27 @@ void card_reset(uint8_t y)
 void abi_card_reset(void)
 {
     card_reset(cpu.y);
+}
+
+/*
+ * @card 00:E12C card_start_player
+ * WHAT IT DOES: Starts the CD player in banks 4-8.
+ * HOW: map_five_banks 4 and a JMP to $4000, player_main.
+ * WAITS: as player_main.
+ * Entry: nothing (card_reset runs into it when the disc has no data track; the CD+G player in bank $17 jumps here
+ * to go back to the CD player). Exit: does not return.
+ */
+void card_start_player(void)
+{
+    jsr_push(0xE130);
+    (void)map_five_banks(PLAYER_BANKS);
+    jsr_pop();
+    player_main();  /* the JMP to $4000 */
+}
+
+void abi_card_start_player(void)
+{
+    card_start_player();
 }
 
 /*
