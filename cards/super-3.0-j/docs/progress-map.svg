@@ -278,7 +278,7 @@
 <rect x="262.1" y="540.0" width="40.8" height="46.3" fill="#1f6feb"><title>player_drive_result  04:02BF at 42BF  66 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="262.1" y="586.9" width="40.8" height="46.3" fill="#1f6feb"><title>player_copy_to_vram  04:1554 at 5554  66 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="262.1" y="633.7" width="40.8" height="45.6" fill="#1f6feb"><title>player_read_toc  04:0ECA at 4ECA  65 B  M2  [Bank 04 ($4000)]</title></rect>
-<rect x="262.1" y="679.9" width="40.8" height="44.9" fill="#d0d7de"><title>(not filed)  04:0BE6 at 4BE6  64 B  to do  [Bank 04 ($4000)]</title></rect>
+<rect x="262.1" y="679.9" width="40.8" height="44.9" fill="#1f6feb"><title>player_shuffle_draw  04:0BE6 at 4BE6  64 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="262.1" y="725.3" width="40.8" height="42.8" fill="#1f6feb"><title>player_command_digit  04:0BA9 at 4BA9  61 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="262.1" y="768.6" width="40.8" height="41.4" fill="#1f6feb"><title>player_stop  04:0365 at 4365  59 B  M2  [Bank 04 ($4000)]</title></rect>
 <rect x="303.4" y="540.0" width="43.7" height="38.0" fill="#1f6feb"><title>player_set_palette  04:14DD at 54DD  58 B  M2  [Bank 04 ($4000)]</title></rect>

@@ -110,6 +110,7 @@ member,CardZeroPage,paused_seconds,u8,1D,CardPlayerPausedSeconds,
 member,CardZeroPage,digit,u8,23,CardPlayerDigit,
 member,CardZeroPage,second_digit,u8,59,CardPlayerSecondDigit,
 member,CardZeroPage,shuffle_drawing,u8,0F,CardPlayerShuffleDrawing,
+member,CardZeroPage,shuffle_while_paused,u8,0E,CardPlayerShuffleWhilePaused,
 member,CardZeroPage,intro_seconds,u8,18,CardPlayerIntroSeconds,
 member,CardZeroPage,seek_seconds,u8,19,CardPlayerSeekSeconds,
 member,CardZeroPage,time_mode_off,u8,1F,CardPlayerTimeModeOff,
@@ -482,6 +483,8 @@ member,CardPlayerRam,pad_wait,u8[5],204,CardPlayerPadWait,
 member,CardPlayerRam,pressed,u8,209,CardPlayerPressed,
 
 # The CD player's tables in the card's banks.
+record,CardPlayerCommandsTable,aos,40E2,1,24,CARDPLAYERCOMMANDS
+member,CardPlayerCommandsTable,at,u8[36],00,CardPlayerCommands,
 record,CardPlayerMarkSpriteTable,aos,4FB6,1,8,CARDPLAYERMARK
 member,CardPlayerMarkSpriteTable,at,u8[8],00,CardPlayerMarkSprite,
 record,CardPlayerColonSpriteTable,aos,51C2,1,8,CARDPLAYERCOLON

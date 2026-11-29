@@ -30,7 +30,7 @@ typedef struct {
     uint8_t program_mode; /* CardPlayerProgramMode */
     uint8_t vram_busy; /* CardPlayerVramBusy */
     uint8_t program_shown; /* CardPlayerProgramShown */
-    uint8_t _gap_000E[1]; /* no name yet: $200E-$200E */
+    uint8_t shuffle_while_paused; /* CardPlayerShuffleWhilePaused */
     uint8_t shuffle_drawing; /* CardPlayerShuffleDrawing */
     uint8_t digit_pattern; /* CardPlayerDigitPattern */
     uint8_t track; /* CardPlayerTrack */
@@ -155,6 +155,7 @@ _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, auto_pause) + 0 == Car
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_mode) + 0 == CardPlayerProgramMode, "CardZeroPage.program_mode is not at CardPlayerProgramMode");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, vram_busy) + 0 == CardPlayerVramBusy, "CardZeroPage.vram_busy is not at CardPlayerVramBusy");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, program_shown) + 0 == CardPlayerProgramShown, "CardZeroPage.program_shown is not at CardPlayerProgramShown");
+_Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shuffle_while_paused) + 0 == CardPlayerShuffleWhilePaused, "CardZeroPage.shuffle_while_paused is not at CardPlayerShuffleWhilePaused");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, shuffle_drawing) + 0 == CardPlayerShuffleDrawing, "CardZeroPage.shuffle_drawing is not at CardPlayerShuffleDrawing");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, digit_pattern) + 0 == CardPlayerDigitPattern, "CardZeroPage.digit_pattern is not at CardPlayerDigitPattern");
 _Static_assert(CardZeroPage_BASE + offsetof(CardZeroPage, track) + 0 == CardPlayerTrack, "CardZeroPage.track is not at CardPlayerTrack");
@@ -1115,6 +1116,16 @@ _Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pad_keys) + 0 == Car
 _Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pad_wait) + 0 == CardPlayerPadWait, "CardPlayerRam.pad_wait is not at CardPlayerPadWait");
 _Static_assert(CardPlayerRam_BASE + offsetof(CardPlayerRam, pressed) + 0 == CardPlayerPressed, "CardPlayerRam.pressed is not at CardPlayerPressed");
 #define CPLAYER ((CardPlayerRam *)CardPlayerRam_BASE)
+
+/* CardPlayerCommandsTable: one struct at $40E2, 1 element(s), 36 bytes */
+#define CardPlayerCommandsTable_BASE 0x40E2
+#define CardPlayerCommandsTable_COUNT 1
+typedef struct {
+    uint8_t at[36]; /* CardPlayerCommands */
+} CardPlayerCommandsTable;
+_Static_assert(sizeof(CardPlayerCommandsTable) == 0x24, "CardPlayerCommandsTable size");
+_Static_assert(CardPlayerCommandsTable_BASE + offsetof(CardPlayerCommandsTable, at) + 0 == CardPlayerCommands, "CardPlayerCommandsTable.at is not at CardPlayerCommands");
+#define CARDPLAYERCOMMANDS ((CardPlayerCommandsTable *)CardPlayerCommandsTable_BASE)
 
 /* CardPlayerMarkSpriteTable: one struct at $4FB6, 1 element(s), 8 bytes */
 #define CardPlayerMarkSpriteTable_BASE 0x4FB6

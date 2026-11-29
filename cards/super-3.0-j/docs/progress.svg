@@ -29,9 +29,9 @@
 <text x="678" y="176" font-size="11" fill="#57606a">100% of 5.3 KB</text>
 <text x="182" y="198" font-size="12" text-anchor="end" fill="#24292f">Bank 04 ($4000)</text>
 <rect x="190" y="186" width="480" height="16" rx="3" fill="#e6e9ed"/>
-<rect x="190" y="186" width="346.7" height="16" rx="3" fill="#8cb4f5"/>
-<rect x="190" y="186" width="346.7" height="16" rx="3" fill="#1f6feb"/>
-<text x="678" y="198" font-size="11" fill="#57606a">72% of 5.8 KB</text>
+<rect x="190" y="186" width="351.9" height="16" rx="3" fill="#8cb4f5"/>
+<rect x="190" y="186" width="351.9" height="16" rx="3" fill="#1f6feb"/>
+<text x="678" y="198" font-size="11" fill="#57606a">73% of 5.8 KB</text>
 <text x="182" y="220" font-size="12" text-anchor="end" fill="#24292f">Bank 17 ($4000)</text>
 <rect x="190" y="208" width="480" height="16" rx="3" fill="#e6e9ed"/>
 <text x="678" y="220" font-size="11" fill="#57606a">0% of 3.8 KB</text>

@@ -47,6 +47,12 @@ typedef struct {
     bool typed;
 } ScanDigits;
 
+/* The shuffle's draw: the registers, and whether every track had been drawn already. */
+typedef struct {
+    Held held;
+    bool all_drawn;
+} ShuffleDraw;
+
 /* What loading a widget leaves in X and Y: its first byte, and the offset past its style. */
 typedef struct {
     uint8_t x, y;
@@ -353,5 +359,8 @@ Held player_numbers_hide(void);
 uint8_t player_pad_repeat(void);
 Held player_wait_press(Held held);
 Held player_wait_frames(Held held);
+
+/* player_shuffle.c */
+ShuffleDraw player_shuffle_draw(Held held);
 
 #endif

@@ -427,6 +427,7 @@
 #define CardPlayerPadKeys 0x3FBB /* the pads' buttons with repeat */
 #define CardPlayerPadWait 0x3FC0 /* interrupts left before a held button repeats */
 #define CardPlayerPressed 0x3FC5 /* set when the player's confirm button is pressed */
+#define CardPlayerCommands 0x40E2 /* by the command 0 to $11, the word of the routine that runs it */
 #define CardPlayerMarkSprite 0x4FB6 /* the sprite that marks a track */
 #define CardPlayerColonSprite 0x51C2 /* the clock's colon sprite */
 #define CardPlayerNumberPadSprites 0x527F /* the sprites of the number buttons */
@@ -513,6 +514,7 @@
 #define CardPlayerSpanFrom 0x2067 /* where the span being repeated starts on the disc: minutes, seconds, frames */
 #define CardPlayerSpanTo 0x206A /* where the span being repeated ends on the disc: minutes, seconds, frames */
 #define CardPlayerShuffleDrawing 0x200F /* bit 0 set while a shuffle's next track is being drawn */
+#define CardPlayerShuffleWhilePaused 0x200E /* bit 0 set: the shuffle's drawing goes on while paused, running the buttons other than back, forward, rewind and fast forward; clear: it runs until two seconds have gone */
 #define CardPlayerPausedSeconds 0x201D /* the count of seconds kept while paused */
 #define CardPlayerDigit 0x2023 /* the value of the digit button just pressed */
 #define CardPlayerSecondDigit 0x2059 /* bit 0 set once the first of the intro scan's two digits is typed */

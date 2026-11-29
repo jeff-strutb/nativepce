@@ -424,6 +424,7 @@ E0B7,abs,CardVecExBcdbin,the jump table's entry for ex_bcdbin
 3FBB,abs,CardPlayerPadKeys,the pads' buttons with repeat
 3FC0,abs,CardPlayerPadWait,interrupts left before a held button repeats
 3FC5,abs,CardPlayerPressed,set when the player's confirm button is pressed
+40E2,abs,CardPlayerCommands,"by the command 0 to $11, the word of the routine that runs it"
 4FB6,abs,CardPlayerMarkSprite,the sprite that marks a track
 51C2,abs,CardPlayerColonSprite,the clock's colon sprite
 527F,abs,CardPlayerNumberPadSprites,the sprites of the number buttons
@@ -510,6 +511,7 @@ D95A,abs,CardMgrResultTexts,the text a format's result shows
 67,zp,CardPlayerSpanFrom,"where the span being repeated starts on the disc: minutes, seconds, frames"
 6A,zp,CardPlayerSpanTo,"where the span being repeated ends on the disc: minutes, seconds, frames"
 0F,zp,CardPlayerShuffleDrawing,bit 0 set while a shuffle's next track is being drawn
+0E,zp,CardPlayerShuffleWhilePaused,"bit 0 set: the shuffle's drawing goes on while paused, running the buttons other than back, forward, rewind and fast forward; clear: it runs until two seconds have gone"
 1D,zp,CardPlayerPausedSeconds,the count of seconds kept while paused
 23,zp,CardPlayerDigit,the value of the digit button just pressed
 59,zp,CardPlayerSecondDigit,bit 0 set once the first of the intro scan's two digits is typed
