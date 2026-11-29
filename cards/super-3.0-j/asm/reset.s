@@ -3,7 +3,7 @@
 ; the disc's boot program, or with no data track the CD player; a load that fails says so and shows the screen again.
 ; HOW: SEI, CSH, CLD, the stack from $FF, I/O at MPR0 and work RAM at MPR1, the CD RAM at MPR2-6, bank 1 at MPR6 and
 ; card_boot_init. start_screen's A picks: 1 bank 3 and the manager (which comes back through $E000); 0 cd_contnts,
-; check_boot_disc; C 0 from it banks 4-8 and a JMP to $4000, which has no C yet.
+; check_boot_disc; C 0 from it banks 4-8 and a JMP to $4000, player_main.
 ; WAITS: yes, on the user and the drive.
 ; Entry: Y (only pushed, by card_boot_init's block moves, below the stack pointer: not carried when the manager comes
 ; back). Exit: does not return.

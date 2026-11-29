@@ -2,7 +2,8 @@
  * The card's reset, and cd_exec, which goes to it when its read fails.
  *
  * The reset ends in a program: the backup memory manager (bank 3), which comes back to the reset when it is left; the CD
- * player (bank 4) or the program in bank $17, which have no C yet; or the disc's boot program, run by check_boot_disc.
+ * player (bank 4, player_main); the program in bank $17, which has no C yet; or the disc's boot program, run by
+ * check_boot_disc.
  */
 #include "card.h"
 #include "card_access.h"
@@ -27,7 +28,7 @@ static void start_cpu_shim(void)
  * the disc's boot program, or with no data track the CD player; a load that fails says so and shows the screen again.
  * HOW: SEI, CSH, CLD, the stack from $FF, I/O at MPR0 and work RAM at MPR1, the CD RAM at MPR2-6, bank 1 at MPR6 and
  * card_boot_init. start_screen's A picks: 1 bank 3 and the manager (which comes back through $E000); 0 cd_contnts,
- * check_boot_disc; C 0 from it banks 4-8 and a JMP to $4000, which has no C yet.
+ * check_boot_disc; C 0 from it banks 4-8 and a JMP to $4000, player_main.
  * WAITS: yes, on the user and the drive.
  * Entry: Y (only pushed, by card_boot_init's block moves, below the stack pointer: not carried when the manager comes
  * back). Exit: does not return.
@@ -79,7 +80,7 @@ void card_reset(uint8_t y)
                 jsr_push(0xE130);
                 (void)map_five_banks(PLAYER_BANKS);
                 jsr_pop();
-                call_original_at(0xE130, PROGRAM_ENTRY);
+                player_main();  /* the JMP to $4000 */
                 return;
             }
             tam(MPR6, BOOT_BANK);

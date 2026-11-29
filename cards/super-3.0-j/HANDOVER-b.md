@@ -41,8 +41,9 @@ code the map misses because it takes $00 (CardPlayerCommand) as constant.
 
 ## Left
 
-- reset.c: card_reset's JMP to $4000 now calls player_main (its own commit). card_start_program17's JMP to $4000
-  of bank 17 keeps call_original_at until bank 17's $4000 has C.
+- reset.c: card_reset's JMP to $4000 calls player_main (done). card_start_program17's JMP to $4000 of bank 17
+  keeps call_original_at(0xE137, $4000) until bank 17's $4000 has C (bank 17's writer).
+- Nothing else is left in bank 04.
 
 ## Commands
 

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="812" viewBox="0 0 1200 812" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="1200" height="812" fill="#ffffff"/>
-<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 86.4%  M2 86.4%, every routine, sized by its code bytes</text>
+<text x="8" y="22" font-size="16" font-weight="600" fill="#24292f">System Card 3.0: M1 86.6%  M2 86.6%, every routine, sized by its code bytes</text>
 <rect x="8" y="32" width="12" height="12" fill="#1f6feb"/>
 <text x="24" y="42" font-size="12" fill="#57606a">M2 (counts in M1 too)</text>
 <rect x="185" y="32" width="12" height="12" fill="#8cb4f5"/>
@@ -50,7 +50,7 @@
 <rect x="263.4" y="184.3" width="43.8" height="45.1" fill="#1f6feb"><title>bm_move  00:1CD3 at FCD3  68 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="307.7" y="184.3" width="42.5" height="45.1" fill="#1f6feb"><title>ex_sprput  00:063C at E63C  66 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="350.6" y="184.3" width="41.8" height="45.1" fill="#1f6feb"><title>set_screen_rows  00:0341 at E341  65 B  M2  [Bank 00 ($E000)]</title></rect>
-<rect x="393.0" y="184.3" width="41.2" height="45.1" fill="#e3b341"><title>card_reset  00:00F3 at E0F3  64 B  filed  [Bank 00 ($E000)]</title></rect>
+<rect x="393.0" y="184.3" width="41.2" height="45.1" fill="#1f6feb"><title>card_reset  00:00F3 at E0F3  64 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="434.7" y="184.3" width="39.9" height="45.1" fill="#1f6feb"><title>cd_read_data_in  00:0A3B at EA3B  62 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="475.0" y="184.3" width="39.9" height="45.1" fill="#1f6feb"><title>cd_request_sense  00:1053 at F053  62 B  M2  [Bank 00 ($E000)]</title></rect>
 <rect x="515.4" y="184.3" width="39.2" height="45.1" fill="#1f6feb"><title>ex_setdma  00:045D at E45D  61 B  M2  [Bank 00 ($E000)]</title></rect>
