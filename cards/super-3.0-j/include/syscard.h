@@ -695,6 +695,8 @@ CardExit vec_grp_bios(void);
 /* The reset, cd_exec and the manager's loop (reset.c, bm_manager.c), and their jump table entries. */
 void card_reset(uint8_t y);
 void card_start_program17(void);
+/* The CD player's start, at $4000 in bank 04 (player_main.c). */
+void player_main(void);
 void cd_exec(uint8_t x, uint8_t y);
 void bm_manager(uint8_t x);
 void vec_cd_boot(uint8_t y);

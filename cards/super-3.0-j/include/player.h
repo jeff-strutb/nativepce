@@ -270,7 +270,13 @@ Held player_read_subq(Held held);
 Held player_reset_drive(void);
 
 /* player_command.c */
+Held player_command_play(Held held);
+Held player_play_if_stopped(Held held);
 Held player_play_current(Held held);
+Held player_play_track(Held held);
+Held player_start_playing(Held held);
+Held player_leave_for_disc(Held held);
+void player_leave_for_program17(Held held);
 Held player_command_stop(void);
 Held player_stop(Held held);
 Held player_stop_at_disc_start(Held held);
@@ -362,5 +368,23 @@ Held player_wait_frames(Held held);
 
 /* player_shuffle.c */
 ShuffleDraw player_shuffle_draw(Held held);
+Held player_shuffle_show(Held held);
+
+/* player_main.c */
+void player_main_resume(Held held);
+Held player_check_play_end(Held held);
+Held player_check_intro_end(Held held);
+Held player_run_command(Held held);
+
+/* player_skip.c */
+Held player_command_pause(Held held);
+Held player_command_forward(Held held);
+Held player_skip_forward(Held held);
+Held player_skip_to(Held held);
+Held player_command_back(Held held);
+Held player_command_fast_forward(Held held);
+Held player_seek_saved(Held held);
+Held player_command_rewind(Held held);
+Held player_fade_step(Held held);
 
 #endif

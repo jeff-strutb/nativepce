@@ -1,40 +1,118 @@
+; @card 04:4106 player_command_play
+; WHAT IT DOES: The play button.
+; HOW: The button lit, the pause button painted plain and the end of program flag put right. Not paused: in a
+; shuffle, stopped, a track is drawn (player_shuffle_draw) and made current; with a span repeated and stopped,
+; player_restart_span. A program play (bit 1 of CardPlayerProgramMode) goes on; a program made but not started
+; (bit 0) is started from its current place, not paused. Else, with digits typed: in a span,
+; digits outside it start the play as it is; digits of a track on the disc make it current, its square marked,
+; and it is played. Otherwise player_play_if_stopped.
+; WAITS: through the drive and the frames the play takes.
+; Entry: X, Y. Exit: as the path taken leaves them.
+player_command_play:
+    lda #$00
+    jsr player_widget_light
+    lda #$01
+    jsr player_widget_plain
+    jsr player_end_program_flag
+    bbs0 CardPlayerPaused,player_command_play_at1
+    lda z:CardPlayerShuffle
+    beq player_command_play_at0
+    bbs0 CardPlayerPlaying,player_play_if_stopped
+    jsr player_shuffle_draw
+    sta z:CardPlayerTrack
+    bra player_play_if_stopped
+player_command_play_at0:
+    bbr1 CardPlayerSpan,player_command_play_at1
+    bbs0 CardPlayerPlaying,player_play_if_stopped
+    jmp player_restart_span
+player_command_play_at1:
+    bbs1 CardPlayerProgramMode,player_play_if_stopped
+    bbr0 CardPlayerProgramMode,player_command_play_at2
+    inc z:CardPlayerProgramMode
+    stz z:CardPlayerPaused
+    bra player_play_current
+player_command_play_at2:
+    lda z:CardPlayerDigitTime
+    beq player_play_if_stopped
+    ora z:CardPlayerPlaying
+    beq player_play_if_stopped
+    bbr1 CardPlayerSpan,player_command_play_at3
+    lda z:CardPlayerDigits
+    jsr player_check_repeat_span
+    bcs player_start_playing
+player_command_play_at3:
+    bsr player_take_digit_track
+    bcs player_play_if_stopped
+    jsr player_show_track_marks
+    bra player_play_track
+
+; @card 04:4154 player_play_if_stopped
+; WHAT IT DOES: Starts the play, unless one is on; in a shuffle not paused the next track is drawn on the screen
+; first.
+; HOW: Playing: nothing. A shuffle, not paused: bit 0 of CardPlayerShuffleWhilePaused cleared, so the drawing
+; runs two seconds, and player_shuffle_show. Then player_play_current.
+; WAITS: through the drawing, the drive and the frames the play takes.
+; Entry: X, Y. Exit: as player_play_current's; playing, as entered.
+player_play_if_stopped:
+    bbs0 CardPlayerPlaying,player_start_playing_at1
+    lda z:CardPlayerShuffle
+    beq player_play_current
+    bbs0 CardPlayerPaused,player_play_current
+    stz z:CardPlayerShuffleWhilePaused
+    jsr player_shuffle_show
+
 ; @card 04:4163 player_play_current
 ; WHAT IT DOES: Starts the play of the current track, or of the program's current place, or takes up a pause.
-; HOW: The squares redrawn and the pause button painted plain. Not paused: in a program the track is the
-; place's (nothing for $FF); no time is shown, the drive is sent to the track, and with auto pause on the
-; screen blinks the track until four seconds have gone. Then the play is started, marked in CardPlayerPlaying,
-; and after 20 frames the clock brought up to date and the play button lit.
+; HOW: The squares redrawn and the pause button painted plain; paused, player_start_playing, else
+; player_play_track.
 ; WAITS: for frames, the drive, and with auto pause four seconds.
 ; Entry: X, Y. Exit: as player_widget_light's; or, on an empty place, A $FF and Y the place.
 player_play_current:
     jsr player_show_track_marks
     lda #$01
     jsr player_widget_plain
-    bbs0 CardPlayerPaused,player_play_current_at2
-    bbr1 CardPlayerProgramMode,player_play_current_at0
+    bbs0 CardPlayerPaused,player_start_playing
+
+; @card 04:416E player_play_track
+; WHAT IT DOES: Sends the drive to the current track, or to the program's current place, and starts the play.
+; HOW: In a program the track is the place's (nothing for $FF), its square redrawn; no time is shown, the drive
+; is sent to the track, and with auto pause on the screen blinks the track until four seconds have gone. Then
+; player_start_playing.
+; WAITS: for frames, the drive, and with auto pause four seconds.
+; Entry: X, Y. Exit: as player_widget_light's; or, on an empty place, A $FF and Y the place.
+player_play_track:
+    bbr1 CardPlayerProgramMode,player_play_track_at0
     ldy z:CardPlayerProgramAt
     lda a:CardPlayerProgram,y
     cmp #$FF
-    beq player_play_current_at4
+    beq player_start_playing_at1
     sta z:CardPlayerTrack
     jsr player_show_track_marks
-player_play_current_at0:
+player_play_track_at0:
     jsr player_show_no_time
     jsr player_clear_seconds
     stz z:CardPlayerBlink
     smb0 z:CardPlayerBlinkFields
     jsr player_seek_track
-    bbr0 CardPlayerAutoPause,player_play_current_at2
-player_play_current_at1:
+    bbr0 CardPlayerAutoPause,player_start_playing
+player_play_track_at1:
     lda z:CardPlayerSeconds
     cmp #$04
-    bmi player_play_current_at1
-player_play_current_at2:
+    bmi player_play_track_at1
+
+; @card 04:4195 player_start_playing
+; WHAT IT DOES: Starts the play and lights the play button.
+; HOW: The digits forgotten; paused, the seconds of the pause put back. player_start_play, then paused, the
+; drive's status and the blinking cleared, the seconds started again and the play marked in CardPlayerPlaying;
+; after 20 frames the index label and the clock brought up to date and the play button lit.
+; WAITS: for the drive and 20 frames.
+; Entry: X, Y. Exit: as player_widget_light's.
+player_start_playing:
     stz z:CardPlayerDigitTime
-    bbr0 CardPlayerPaused,player_play_current_at3
+    bbr0 CardPlayerPaused,player_start_playing_at0
     lda z:CardPlayerPausedSeconds
     sta z:CardPlayerSeconds
-player_play_current_at3:
+player_start_playing_at0:
     bsr player_start_play
     stz z:CardPlayerPaused
     stz z:CardPlayerSubqStatus
@@ -47,7 +125,7 @@ player_play_current_at3:
     jsr player_update_time
     lda #$00
     jsr player_widget_light
-player_play_current_at4:
+player_start_playing_at1:
     rts
 
 ; @card 04:435D player_command_stop
@@ -387,6 +465,120 @@ player_command_auto_pause:
 player_command_auto_pause_at0:
     rts
 
+; @card 04:4A09 player_leave_for_disc
+; WHAT IT DOES: Button 7: waits for a disc and boots it, or with no data track on it starts the player again.
+; HOW: The program list hidden, every widget but the place ($21) and the digits ($12-$1B) painted plain, the track
+; sprite put out, the button lit. The pad's presses, the blink and the play cleared, and the next 20 bytes of zero
+; page with them; no time shown, no track, the pad off. Then: cd_reset, and the disc lamp blinked until I is
+; pressed. cd_stat 1 is tried, the button blinking, 15 frames apart, X counted up before each try; when X has
+; come round to 0 without an answer of 0 it goes back to cd_reset. Then cd_contnts, and cd_dinfo 2 for every track from the first to the last: a data track
+; (bit 2 of its fourth byte) goes to the reset through $E000. None: both lamps painted plain, the player's state
+; cleared with its palette kept, the stack emptied and player_main_resume.
+; WAITS: on the pad and the drive; does not return.
+; Entry: X, Y; X is the counter of cd_stat's tries, pushed and pulled round each. Exit: does not return.
+player_leave_for_disc:
+    stz z:CardPlayerProgramShown
+    cla
+player_leave_for_disc_at0:
+    cmp #$21
+    beq player_leave_for_disc_at2
+    cmp #$12
+    bcc player_leave_for_disc_at1
+    cmp #$1C
+    bcc player_leave_for_disc_at2
+player_leave_for_disc_at1:
+    jsr player_widget_plain
+player_leave_for_disc_at2:
+    inc a
+    cmp #$3E
+    bne player_leave_for_disc_at0
+    jsr player_track_sprite_off
+    lda #$07
+    jsr player_widget_light
+    stz a:CardPadPressed
+    stz z:CardPlayerBlink
+    stz z:CardPlayerPlaying
+    tii ZeroPage+CardPlayerPlaying,ZeroPage+CardPlayerPaused,$0014
+    jsr player_show_time
+    stz z:CardPlayerShownTrack
+    smb0 z:CardPlayerPadOff
+player_leave_for_disc_at3:
+    jsr cd_reset
+player_leave_for_disc_at4:
+    lda #$24
+    bbr0 CardPlayerBlink,player_leave_for_disc_at5
+    jsr player_widget_plain
+    bra player_leave_for_disc_at6
+player_leave_for_disc_at5:
+    jsr player_widget_light
+player_leave_for_disc_at6:
+    lda a:CardPadPressed
+    cmp #$01
+    bne player_leave_for_disc_at4
+    lda #$07
+    jsr player_widget_mark
+    lda #$24
+    jsr player_widget_mark
+    clx
+player_leave_for_disc_at7:
+    inx
+    phx
+    lda #$07
+    bbr0 CardPlayerBlink,player_leave_for_disc_at8
+    jsr player_widget_plain
+    bra player_leave_for_disc_at9
+player_leave_for_disc_at8:
+    jsr player_widget_light
+player_leave_for_disc_at9:
+    lda #$01
+    jsr cd_stat
+    plx
+    cmp #$00
+    beq player_leave_for_disc_at10
+    cpx #$00
+    beq player_leave_for_disc_at3
+    ldy #$0F
+    jsr player_wait_frames
+    bra player_leave_for_disc_at7
+player_leave_for_disc_at10:
+    jsr cd_contnts
+    lda a:CardDiscFirstTrack
+player_leave_for_disc_at11:
+    pha
+    sta z:CardAh
+    lda #$02
+    sta z:CardAl
+    lda #$49
+    sta z:CardBl
+    lda #$20
+    sta z:CardBh
+    jsr cd_dinfo
+    pla
+    tst #$04,z:CardPlayerSubqIndex
+    bne player_leave_for_disc_at13
+    cmp a:CardDiscFirstTrack+1
+    bcs player_leave_for_disc_at12
+    sed
+    clc
+    adc #$01
+    cld
+    bra player_leave_for_disc_at11
+player_leave_for_disc_at12:
+    lda #$24
+    jsr player_widget_plain
+    lda #$07
+    jsr player_widget_plain
+    lda z:CardPlayerPalette
+    pha
+    jsr player_clear_state
+    pla
+    sta z:CardPlayerPalette
+    ldx #$FF
+    txs
+    jmp player_main_resume
+player_leave_for_disc_at13:
+    jmp vec_cd_boot
+
 ; @card 04:4AC9 player_command_program_add
 ; WHAT IT DOES: The button that adds to the program: the shown track, or with none shown a stop.
 ; HOW: Refused in a shuffle, in a running program, and at 99 entries. A span is turned off first (and repeat
@@ -552,3 +744,34 @@ player_command_digit_at2:
     lda #$FF
     sta z:CardPlayerCommand
     rts
+
+; @card 04:55E8 player_leave_for_program17
+; WHAT IT DOES: Button 8: leaves the player for the program in banks $17-$1B.
+; HOW: The program list hidden, the widgets 0 to $11 painted plain and the button lit; cd_search to the first
+; track without playing, its answer to player_drive_result. Interrupts off, bank 1 at $C000 for
+; init_card_vectors, the stack emptied and card_start_program17 through $E133.
+; WAITS: through cd_search; does not return.
+; Entry: X, Y. Exit: does not return.
+player_leave_for_program17:
+    stz z:CardPlayerProgramShown
+    cla
+player_leave_for_program17_at0:
+    jsr player_widget_plain
+    inc a
+    cmp #$12
+    bne player_leave_for_program17_at0
+    lda #$08
+    jsr player_widget_light
+    lda #$80
+    sta z:CardBh
+    lda a:CardDiscFirstTrack
+    sta z:CardAl
+    jsr cd_search
+    jsr player_drive_result
+    sei
+    lda #$01
+    tam #$40
+    jsr init_card_vectors
+    ldx #$FF
+    txs
+    jmp card_start_program17

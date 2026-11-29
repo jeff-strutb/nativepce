@@ -24,8 +24,170 @@ static void wait_four_seconds(void)
     }
 }
 
-/* From $4195: the digits forgotten, the seconds of a pause put back, and the play started. */
-static Held start_playing(Held held)
+/*
+ * @card 04:4106 player_command_play
+ * WHAT IT DOES: The play button.
+ * HOW: The button lit, the pause button painted plain and the end of program flag put right. Not paused: in a
+ * shuffle, stopped, a track is drawn (player_shuffle_draw) and made current; with a span repeated and stopped,
+ * player_restart_span. A program play (bit 1 of CardPlayerProgramMode) goes on; a program made but not started
+ * (bit 0) is started from its current place, not paused. Else, with digits typed: in a span,
+ * digits outside it start the play as it is; digits of a track on the disc make it current, its square marked,
+ * and it is played. Otherwise player_play_if_stopped.
+ * WAITS: through the drive and the frames the play takes.
+ * Entry: X, Y. Exit: as the path taken leaves them.
+ */
+Held player_command_play(Held held)
+{
+    CALL(0x410B, held = player_widget_light(WIDGET_PLAY));
+    CALL(0x4110, held = player_widget_plain(WIDGET_PAUSE));
+    CALL(0x4113, held = player_end_program_flag(held));
+    if ((RD8(CZP->paused) & 0x01) == 0) {
+        held.a = RD8(CZP->shuffle);
+        if (held.a != 0) {
+            if ((RD8(CZP->playing) & 0x01) == 0) {
+                ShuffleDraw draw;
+
+                CALL(0x4120, draw = player_shuffle_draw(held));
+                held = draw.held;
+                WR8(CZP->track, held.a);
+            }
+            return player_play_if_stopped(held);
+        }
+        if ((RD8(CZP->span) & 0x02) != 0) {
+            if ((RD8(CZP->playing) & 0x01) != 0) {
+                return player_play_if_stopped(held);
+            }
+            return player_restart_span(held);
+        }
+    }
+    if ((RD8(CZP->program_mode) & 0x02) != 0) {
+        return player_play_if_stopped(held);
+    }
+    if ((RD8(CZP->program_mode) & 0x01) != 0) {
+        (void)INC8(CZP->program_mode);
+        WR8(CZP->paused, 0);
+        return player_play_current(held);
+    }
+    held.a = RD8(CZP->digit_time);
+    if (held.a == 0) {
+        return player_play_if_stopped(held);
+    }
+    held.a |= RD8(CZP->playing);
+    if (held.a == 0) {
+        return player_play_if_stopped(held);
+    }
+    if ((RD8(CZP->span) & 0x02) != 0) {
+        bool inside;
+
+        held.a = RD8(CZP->digits);
+        CALL(0x4149, inside = player_check_repeat_span(held.a));
+        if (!inside) {
+            return player_start_playing(held);
+        }
+    }
+    {
+        DigitTrack typed;
+
+        CALL(0x414D, typed = player_take_digit_track());
+        held.a = typed.digits;
+        if (!typed.taken) {
+            return player_play_if_stopped(held);
+        }
+    }
+    CALL(0x4152, held = player_show_track_marks(held));
+    return player_play_track(held);
+}
+
+HELD_ABI(player_command_play)
+
+/*
+ * @card 04:4154 player_play_if_stopped
+ * WHAT IT DOES: Starts the play, unless one is on; in a shuffle not paused the next track is drawn on the screen
+ * first.
+ * HOW: Playing: nothing. A shuffle, not paused: bit 0 of CardPlayerShuffleWhilePaused cleared, so the drawing
+ * runs two seconds, and player_shuffle_show. Then player_play_current.
+ * WAITS: through the drawing, the drive and the frames the play takes.
+ * Entry: X, Y. Exit: as player_play_current's; playing, as entered.
+ */
+Held player_play_if_stopped(Held held)
+{
+    if ((RD8(CZP->playing) & 0x01) != 0) {
+        return held;
+    }
+    held.a = RD8(CZP->shuffle);
+    if (held.a != 0 && (RD8(CZP->paused) & 0x01) == 0) {
+        WR8(CZP->shuffle_while_paused, 0);
+        CALL(0x4163, held = player_shuffle_show(held));
+    }
+    return player_play_current(held);
+}
+
+HELD_ABI(player_play_if_stopped)
+
+/*
+ * @card 04:4163 player_play_current
+ * WHAT IT DOES: Starts the play of the current track, or of the program's current place, or takes up a pause.
+ * HOW: The squares redrawn and the pause button painted plain; paused, player_start_playing, else
+ * player_play_track.
+ * WAITS: for frames, the drive, and with auto pause four seconds.
+ * Entry: X, Y. Exit: as player_widget_light's; or, on an empty place, A $FF and Y the place.
+ */
+Held player_play_current(Held held)
+{
+    CALL(0x4166, held = player_show_track_marks(held));
+    CALL(0x416B, held = player_widget_plain(WIDGET_PAUSE));
+    if ((RD8(CZP->paused) & 0x01) != 0) {
+        return player_start_playing(held);
+    }
+    return player_play_track(held);
+}
+
+HELD_ABI(player_play_current)
+
+/*
+ * @card 04:416E player_play_track
+ * WHAT IT DOES: Sends the drive to the current track, or to the program's current place, and starts the play.
+ * HOW: In a program the track is the place's (nothing for $FF), its square redrawn; no time is shown, the drive
+ * is sent to the track, and with auto pause on the screen blinks the track until four seconds have gone. Then
+ * player_start_playing.
+ * WAITS: for frames, the drive, and with auto pause four seconds.
+ * Entry: X, Y. Exit: as player_widget_light's; or, on an empty place, A $FF and Y the place.
+ */
+Held player_play_track(Held held)
+{
+    if ((RD8(CZP->program_mode) & 0x02) != 0) {
+        held.y = RD8(CZP->program_at);
+        held.a = RD8_IDX(COL(CPLAYER->program), held.y);
+        if (held.a == NO_TRACK) {
+            return held;
+        }
+        WR8(CZP->track, held.a);
+        CALL(0x417F, held = player_show_track_marks(held));
+    }
+    CALL(0x4182, held = player_show_no_time(held));
+    CALL(0x4185, player_clear_seconds());
+    WR8(CZP->blink, 0);
+    SMB(CZP->blink_fields, 0);
+    CALL(0x418C, held = player_seek_track(held));
+    if ((RD8(CZP->auto_pause) & 0x01) != 0) {
+        wait_four_seconds();
+        held.a = RD8(CZP->seconds);
+    }
+    return player_start_playing(held);
+}
+
+HELD_ABI(player_play_track)
+
+/*
+ * @card 04:4195 player_start_playing
+ * WHAT IT DOES: Starts the play and lights the play button.
+ * HOW: The digits forgotten; paused, the seconds of the pause put back. player_start_play, then paused, the
+ * drive's status and the blinking cleared, the seconds started again and the play marked in CardPlayerPlaying;
+ * after 20 frames the index label and the clock brought up to date and the play button lit.
+ * WAITS: for the drive and 20 frames.
+ * Entry: X, Y. Exit: as player_widget_light's.
+ */
+Held player_start_playing(Held held)
 {
     WR8(CZP->digit_time, 0);
     if ((RD8(CZP->paused) & 0x01) != 0) {
@@ -46,45 +208,7 @@ static Held start_playing(Held held)
     return held;
 }
 
-/*
- * @card 04:4163 player_play_current
- * WHAT IT DOES: Starts the play of the current track, or of the program's current place, or takes up a pause.
- * HOW: The squares redrawn and the pause button painted plain. Not paused: in a program the track is the
- * place's (nothing for $FF); no time is shown, the drive is sent to the track, and with auto pause on the
- * screen blinks the track until four seconds have gone. Then the play is started, marked in CardPlayerPlaying,
- * and after 20 frames the clock brought up to date and the play button lit.
- * WAITS: for frames, the drive, and with auto pause four seconds.
- * Entry: X, Y. Exit: as player_widget_light's; or, on an empty place, A $FF and Y the place.
- */
-Held player_play_current(Held held)
-{
-    CALL(0x4166, held = player_show_track_marks(held));
-    CALL(0x416B, held = player_widget_plain(WIDGET_PAUSE));
-    if ((RD8(CZP->paused) & 0x01) != 0) {
-        return start_playing(held);
-    }
-    if ((RD8(CZP->program_mode) & 0x02) != 0) {
-        held.y = RD8(CZP->program_at);
-        held.a = RD8_IDX(COL(CPLAYER->program), held.y);
-        if (held.a == NO_TRACK) {
-            return held;
-        }
-        WR8(CZP->track, held.a);
-        CALL(0x417F, held = player_show_track_marks(held));
-    }
-    CALL(0x4182, held = player_show_no_time(held));
-    CALL(0x4185, player_clear_seconds());
-    WR8(CZP->blink, 0);
-    SMB(CZP->blink_fields, 0);
-    CALL(0x418C, held = player_seek_track(held));
-    if ((RD8(CZP->auto_pause) & 0x01) != 0) {
-        wait_four_seconds();
-        held.a = RD8(CZP->seconds);
-    }
-    return start_playing(held);
-}
-
-HELD_ABI(player_play_current)
+HELD_ABI(player_start_playing)
 
 /*
  * @card 04:435D player_command_stop
@@ -711,3 +835,172 @@ Held player_command_digit(Held held)
 }
 
 HELD_ABI(player_command_digit)
+
+enum {
+    WIDGET_LEAVE_FOR_DISC = 0x07, WIDGET_LEAVE_FOR_PROGRAM17 = 0x08, WIDGET_DISC_LAMP = 0x24,
+    WIDGET_PROGRAM_PLACE = 0x21, WIDGETS_END = 0x3E, BUTTON_WIDGETS_END = 0x12, PAD_I_PRESSED = 0x01,
+    CLEARED_STATE_BYTES = 0x14, STAT_READY = 0x01, STAT_RETRY_FRAMES = 0x0F, DINFO_TRACK = 0x02,
+    DATA_TRACK_BIT = 0x04, SEEK_TRACK_HOLD = 0x80, PROGRAM_BANK = 0x01, STACK_EMPTY = 0xFF
+};
+
+/* LDX #$FF, TXS: the stack emptied. */
+static void empty_stack_shim(void)
+{
+    cpu.s = STACK_EMPTY;
+}
+
+/* From $4A40: the disc lamp blinked until I is pressed, then both lamps marked. */
+static Held wait_for_i(Held held)
+{
+    do {
+        held.a = WIDGET_DISC_LAMP;
+        if ((RD8(CZP->blink) & 0x01) != 0) {
+            CALL(0x4A48, held = player_widget_plain(held.a));
+        } else {
+            CALL(0x4A4D, held = player_widget_light(held.a));
+        }
+        held.a = RD8(CRAM->pad_pressed[0]);
+    } while (held.a != PAD_I_PRESSED);
+    CALL(0x4A59, held = player_widget_mark(WIDGET_LEAVE_FOR_DISC));
+    CALL(0x4A5E, held = player_widget_mark(WIDGET_DISC_LAMP));
+    return held;
+}
+
+/*
+ * @card 04:4A09 player_leave_for_disc
+ * WHAT IT DOES: Button 7: waits for a disc and boots it, or with no data track on it starts the player again.
+ * HOW: The program list hidden, every widget but the place ($21) and the digits ($12-$1B) painted plain, the track
+ * sprite put out, the button lit. The pad's presses, the blink and the play cleared, and the next 20 bytes of zero
+ * page with them; no time shown, no track, the pad off. Then: cd_reset, and the disc lamp blinked until I is
+ * pressed. cd_stat 1 is tried, the button blinking, 15 frames apart, X counted up before each try; when X has
+ * come round to 0 without an answer of 0 it goes back to cd_reset. Then cd_contnts, and cd_dinfo 2 for every track from the first to the last: a data track
+ * (bit 2 of its fourth byte) goes to the reset through $E000. None: both lamps painted plain, the player's state
+ * cleared with its palette kept, the stack emptied and player_main_resume.
+ * WAITS: on the pad and the drive; does not return.
+ * Entry: X, Y; X is the counter of cd_stat's tries, pushed and pulled round each. Exit: does not return.
+ */
+Held player_leave_for_disc(Held held)
+{
+    WR8(CZP->program_shown, 0);
+    held.a = 0;
+    do {
+        if (held.a != WIDGET_PROGRAM_PLACE && (held.a < FIRST_DIGIT_COMMAND || held.a >= DIGIT_COMMANDS_END)) {
+            CALL(0x4A1B, held = player_widget_plain(held.a));
+        }
+        held.a++;
+    } while (held.a != WIDGETS_END);
+    CALL(0x4A23, held = player_track_sprite_off(held));
+    CALL(0x4A28, held = player_widget_light(WIDGET_LEAVE_FOR_DISC));
+    WR8(CRAM->pad_pressed[0], 0);
+    WR8(CZP->blink, 0);
+    WR8(CZP->playing, 0);
+    tii(held, ADDR_OF(CZP->playing), ADDR_OF(CZP->paused), CLEARED_STATE_BYTES);
+    CALL(0x4A39, held = player_show_time(held));
+    WR8(CZP->shown_track, 0);
+    SMB(CZP->pad_off, 0);
+    for (;;) {
+        bool ready = false;
+
+        CALL(0x4A40, held = held_after(held, cd_reset()));
+        held = wait_for_i(held);
+        held.x = 0;
+        for (;;) {
+            held.x++;
+            push8(held.x);
+            held.a = WIDGET_LEAVE_FOR_DISC;
+            if ((RD8(CZP->blink) & 0x01) != 0) {
+                CALL(0x4A69, held = player_widget_plain(held.a));
+            } else {
+                CALL(0x4A6E, held = player_widget_light(held.a));
+            }
+            held.a = STAT_READY;
+            CALL(0x4A73, held = held_after(held, cd_stat(held.a, held.x)));
+            held.x = pull8();
+            if (held.a == 0) {
+                ready = true;
+                break;
+            }
+            if (held.x == 0) {
+                break;
+            }
+            held.y = STAT_RETRY_FRAMES;
+            CALL(0x4A81, held = player_wait_frames(held));
+        }
+        if (ready) {
+            break;
+        }
+    }
+    CALL(0x4A86, held = held_after(held, cd_contnts(held.a, held.x)));
+    held.a = rd8(CardDiscFirstTrack);
+    for (;;) {
+        push8(held.a);
+        WR8(CZP->a.hi, held.a);
+        held.a = DINFO_TRACK;
+        WR8(CZP->a.lo, held.a);
+        held.a = (uint8_t)ADDR_OF(CZP->subq_status);
+        WR8(CZP->b.lo, held.a);
+        held.a = (uint8_t)(ADDR_OF(CZP->subq_status) >> 8);
+        WR8(CZP->b.hi, held.a);
+        CALL(0x4A9B, held = held_after(held, cd_dinfo(held.a, held.x)));
+        held.a = pull8();
+        if ((RD8(CZP->subq_index) & DATA_TRACK_BIT) != 0) {
+            card_reset(held.y);     /* the JMP to $E000, vec_cd_boot's JMP to the reset */
+            return held;
+        }
+        if (held.a >= rd8(CardDiscFirstTrack + 1)) {
+            break;
+        }
+        held.a = bcd_add(held.a, 1, false).value;
+    }
+    CALL(0x4AB2, held = player_widget_plain(WIDGET_DISC_LAMP));
+    CALL(0x4AB7, held = player_widget_plain(WIDGET_LEAVE_FOR_DISC));
+    held.a = RD8(CZP->palette);
+    push8(held.a);
+    CALL(0x4ABD, player_clear_state(held));
+    held.a = pull8();
+    WR8(CZP->palette, held.a);
+    held.x = STACK_EMPTY;
+    empty_stack_shim();
+    player_main_resume(held);
+    return held;
+}
+
+HELD_ABI(player_leave_for_disc)
+
+/*
+ * @card 04:55E8 player_leave_for_program17
+ * WHAT IT DOES: Button 8: leaves the player for the program in banks $17-$1B.
+ * HOW: The program list hidden, the widgets 0 to $11 painted plain and the button lit; cd_search to the first
+ * track without playing, its answer to player_drive_result. Interrupts off, bank 1 at $C000 for
+ * init_card_vectors, the stack emptied and card_start_program17 through $E133.
+ * WAITS: through cd_search; does not return.
+ * Entry: X, Y. Exit: does not return.
+ */
+void player_leave_for_program17(Held held)
+{
+    WR8(CZP->program_shown, 0);
+    held.a = 0;
+    do {
+        CALL(0x55EE, held = player_widget_plain(held.a));
+        held.a++;
+    } while (held.a != BUTTON_WIDGETS_END);
+    CALL(0x55F8, held = player_widget_light(WIDGET_LEAVE_FOR_PROGRAM17));
+    held.a = SEEK_TRACK_HOLD;
+    WR8(CZP->b.hi, held.a);
+    held.a = rd8(CardDiscFirstTrack);
+    WR8(CZP->a.lo, held.a);
+    CALL(0x5604, held = held_after(held, cd_search(held.a, held.x)));
+    CALL(0x5607, held = player_drive_result(held));
+    sei();
+    held.a = PROGRAM_BANK;
+    tam(MPR6, held.a);
+    CALL(0x560F, held = held_after(held, init_card_vectors(held.x, held.y)));
+    held.x = STACK_EMPTY;
+    empty_stack_shim();
+    card_start_program17();
+}
+
+void abi_player_leave_for_program17(void)
+{
+    player_leave_for_program17(abi_held());
+}

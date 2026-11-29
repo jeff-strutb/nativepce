@@ -75,3 +75,64 @@ void abi_player_shuffle_draw(void)
     abi_leave(draw.held);
     abi_flag(P_C, draw.all_drawn);
 }
+
+enum {
+    WIDGET_TRACK_FIRST = 0x25, WIDGET_TRACK_END = 0x3E, WIDGET_BEFORE_TRACKS = 0x24, COMMAND_BACK = 0x03,
+    COMMAND_FORWARD = 0x04, COMMAND_REWIND = 0x05, COMMAND_FAST_FORWARD = 0x06, DRAW_SECONDS = 0x02
+};
+
+/*
+ * @card 04:4C26 player_shuffle_show
+ * WHAT IT DOES: Shows the shuffle drawing: the track squares lit at random one frame at a time.
+ * HOW: CardPlayerShuffleDrawing set, no time shown, the program's squares cleared and the seconds started again.
+ * Each frame: ex_rnd until a widget from $25 to $3D comes; its track number (packed decimal) shown at
+ * CardPlayerShownTrack, the square marked for a frame and painted plain. With bit 0 of
+ * CardPlayerShuffleWhilePaused, the command waiting is run unless it is back, forward, rewind or fast forward, and
+ * the drawing goes on while paused; else it goes on until two seconds have gone. CardPlayerShuffleDrawing cleared.
+ * ex_rnd is called with the flags clear: I and D are 0 at the call, and its own N, Z and C replace the caller's
+ * in the byte it pushes; the V the routines before leave reaches only that byte, below the stack pointer, which
+ * nothing reads: not game state (Jeff, 2026-11-28), so it is not carried.
+ * WAITS: a frame for each square, and the seconds or the pause.
+ * Entry: X, Y. Exit: as the last call leaves them.
+ */
+Held player_shuffle_show(Held held)
+{
+    SMB(CZP->shuffle_drawing, 0);
+    CALL(0x4C2B, held = player_show_no_time(held));
+    CALL(0x4C2E, held = player_clear_program_display());
+    CALL(0x4C31, player_clear_seconds());
+    for (;;) {
+        do {
+            CALL(0x4C34, held.a = ex_rnd(0).value);
+        } while (held.a < WIDGET_TRACK_FIRST || held.a >= WIDGET_TRACK_END);
+        push8(held.a);
+        held.a = (uint8_t)(held.a - WIDGET_BEFORE_TRACKS);
+        CALL(0x4C43, held.a = binary_to_bcd(held.a, held.x));
+        WR8(CZP->shown_track, held.a);
+        held.a = pull8();
+        CALL(0x4C49, held = player_widget_mark(held.a));
+        push8(held.a);
+        CALL(0x4C4D, held = held_after(held, ex_vsync()));
+        held.a = pull8();
+        CALL(0x4C51, held = player_widget_plain(held.a));
+        if ((RD8(CZP->shuffle_while_paused) & 0x01) != 0) {
+            held.a = RD8(CZP->command);
+            if (held.a != COMMAND_REWIND && held.a != COMMAND_FAST_FORWARD && held.a != COMMAND_BACK
+                && held.a != COMMAND_FORWARD) {
+                CALL(0x4C69, held = player_run_command(held));
+            }
+            if ((RD8(CZP->paused) & 0x01) == 0) {
+                break;
+            }
+        } else {
+            held.a = RD8(CZP->seconds);
+            if (held.a >= DRAW_SECONDS) {
+                break;
+            }
+        }
+    }
+    WR8(CZP->shuffle_drawing, 0);
+    return held;
+}
+
+HELD_ABI(player_shuffle_show)

@@ -50,3 +50,59 @@ player_shuffle_draw_at3:
 player_shuffle_draw_at4:
     sec
     rts
+
+; @card 04:4C26 player_shuffle_show
+; WHAT IT DOES: Shows the shuffle drawing: the track squares lit at random one frame at a time.
+; HOW: CardPlayerShuffleDrawing set, no time shown, the program's squares cleared and the seconds started again.
+; Each frame: ex_rnd until a widget from $25 to $3D comes; its track number (packed decimal) shown at
+; CardPlayerShownTrack, the square marked for a frame and painted plain. With bit 0 of
+; CardPlayerShuffleWhilePaused, the command waiting is run unless it is back, forward, rewind or fast forward, and
+; the drawing goes on while paused; else it goes on until two seconds have gone. CardPlayerShuffleDrawing cleared.
+; ex_rnd is called with the flags clear: I and D are 0 at the call, and its own N, Z and C replace the caller's
+; in the byte it pushes; the V the routines before leave reaches only that byte, below the stack pointer, which
+; nothing reads: not game state (Jeff, 2026-11-28), so it is not carried.
+; WAITS: a frame for each square, and the seconds or the pause.
+; Entry: X, Y. Exit: as the last call leaves them.
+player_shuffle_show:
+    smb0 z:CardPlayerShuffleDrawing
+    jsr player_show_no_time
+    jsr player_clear_program_display
+    jsr player_clear_seconds
+player_shuffle_show_at0:
+    jsr vec_ex_rnd
+    cmp #$25
+    bcc player_shuffle_show_at0
+    cmp #$3E
+    bcs player_shuffle_show_at0
+    pha
+    sec
+    sbc #$24
+    jsr vec_ex_binbcd
+    sta z:CardPlayerShownTrack
+    pla
+    jsr player_widget_mark
+    pha
+    jsr vec_ex_vsync
+    pla
+    jsr player_widget_plain
+    bbr0 CardPlayerShuffleWhilePaused,player_shuffle_show_at2
+    lda z:CardPlayerCommand
+    cmp #$05
+    beq player_shuffle_show_at1
+    cmp #$06
+    beq player_shuffle_show_at1
+    cmp #$03
+    beq player_shuffle_show_at1
+    cmp #$04
+    beq player_shuffle_show_at1
+    jsr player_run_command
+player_shuffle_show_at1:
+    bbs0 CardPlayerPaused,player_shuffle_show_at0
+    bra player_shuffle_show_at3
+player_shuffle_show_at2:
+    lda z:CardPlayerSeconds
+    cmp #$02
+    bcc player_shuffle_show_at0
+player_shuffle_show_at3:
+    stz z:CardPlayerShuffleDrawing
+    rts

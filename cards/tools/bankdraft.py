@@ -71,6 +71,10 @@ def target(b,a):
         if a in ab: return ab[a]
         raise SystemExit(f'no name for call target {a:04X}')
     if labels.get((b,a)): return labels[(b,a)]
+    # a call into a window the code has just mapped another bank into (bank 04's TAM #$40 of bank 1 before
+    # JSR $CB30): the one filed routine at that run address, if there is only one
+    other=[n for (ob,oa),n in funcs.items() if oa==a and ob!=b]
+    if len(other)==1: return other[0]
     raise SystemExit(f'no label for {b:02X}:{a:04X}')
 def operand_addr(a,iszp):
     if iszp:
