@@ -556,5 +556,102 @@
 #define CardExecLo 0x2282 /* where cd_exec goes after its read: low byte */
 #define CardExecHi 0x2283 /* where cd_exec goes after its read: high byte */
 #define CardProgramEntry 0x4000 /* where the CD player (banks 4-8) and the bank $17 program start, once mapped at $4000 */
+#define CardCdgTaking 0x2000 /* bank 17: 1 while the CD interrupt keeps the subcode bytes it reads (cdg_subcode_start), 0 while it drops them */
+#define CardCdgGroupAt 0x2001 /* bank 17: the place in CardCdgGroupIn the next subcode byte kept goes to */
+#define CardCdgInGroup 0x2002 /* bank 17: set once a subcode byte with bit 7 (a sync) is read, so the 96 bytes after it are kept; cleared once they are */
+#define CardCdgPackOfGroup 0x2003 /* bank 17: which of the newest group's four packs cdg_next_pack deinterleaves next, 0 to 3 */
+#define CardCdgRingIn 0x2004 /* bank 17: the slot of CardCdgRing the next group read is stored in, 0 to 63 */
+#define CardCdgRingOut 0x2005 /* bank 17: the slot of CardCdgRing of the next group to decode, 0 to 63; equal to CardCdgRingIn, the ring is empty */
+#define CardCdgRingInAt 0x2006 /* bank 17: where in CardCdgRing the group being stored goes */
+#define CardCdgRingInAtHi 0x2007 /* bank 17: where in CardCdgRing the group being stored goes: high byte */
+#define CardCdgRingOutAt 0x2008 /* bank 17: where in CardCdgRing the group being taken out lies */
+#define CardCdgRingOutAtHi 0x2009 /* bank 17: where in CardCdgRing the group being taken out lies: high byte */
+#define CardCdgCrc 0x200A /* bank 17: the Q subchannel's CRC being worked out, high byte */
+#define CardCdgCrcLo 0x200B /* bank 17: the Q subchannel's CRC being worked out, low byte */
+#define CardCdgRingWasEmpty 0x200C /* bank 17: 1 when cdg_next_pack last found the ring empty, so that the window is not moved on again */
+#define CardCdgPackTo 0x200E /* bank 17: where cdg_next_pack puts the pack it deinterleaves */
+#define CardCdgPackToHi 0x200F /* bank 17: where cdg_next_pack puts the pack it deinterleaves: high byte */
+#define CardCdgVdcList 0x200E /* bank 17: the next byte of CardCdgVdcSetup cdg_setup reads */
+#define CardCdgTileNumber 0x200E /* bank 17: the next word cdg_make_map writes to the background map, a tile number counting up from $3E0 */
+#define CardCdgVdcListHi 0x200F /* bank 17: the next byte of CardCdgVdcSetup cdg_setup reads: high byte */
+#define CardCdgTileNumberHi 0x200F /* bank 17: the next word cdg_make_map writes to the background map: high byte */
+#define CardCdgQAt 0x2012 /* bank 17: the byte of the newest group cdg_take_q takes the Q bit of next */
+#define CardCdgQAtHi 0x2013 /* bank 17: the byte of the newest group cdg_take_q takes the Q bit of next: high byte */
+#define CardCdgOffsetX 0x2019 /* bank 17: added to CardScrollX for the VDC's BXR at the vertical blank; 0 after cdg_scroll_home */
+#define CardCdgOffsetY 0x201A /* bank 17: added, with 256, to CardScrollY for the VDC's BYR at the vertical blank; 0 after cdg_scroll_home */
+#define CardCdgColumnShift 0x201B /* bank 17: how far, in columns of the picture, the scroll routines (not in the code map) have moved the map; cleared by a memory preset */
+#define CardCdgRowShift 0x201C /* bank 17: how far, in rows of the picture, the scroll routines (not in the code map) have moved the map; cleared by a memory preset */
+#define CardCdgHandler 0x201D /* bank 17: the routine of the pack's instruction from CardCdgInstructions; jumped through */
+#define CardCdgHandlerHi 0x201E /* bank 17: the routine of the pack's instruction: high byte */
+#define CardCdgColor0 0x2023 /* bank 17: the colour cdg_fill_screen fills tiles with (its low four bits) */
+#define CardCdgColor1 0x2024 /* bank 17: the second colour cdg_color_planes makes plane bytes of */
+#define CardCdgColor0Planes 0x202C /* bank 17: CardCdgColor0's four plane bytes from CardCdgColorPlanes, planes 0 to 3 */
+#define CardCdgColor1Planes 0x2030 /* bank 17: CardCdgColor1's four plane bytes from CardCdgColorPlanes, planes 0 to 3 */
+#define CardCdgScrolledX 0x2046 /* bank 17: stepped by 3 by the scroll routines (not in the code map); cleared by a memory preset */
+#define CardCdgScrolledY 0x2047 /* bank 17: stepped by 3 by the scroll routines (not in the code map); cleared by a memory preset */
+#define CardCdgPack 0x2049 /* bank 17: the pack being decoded, 24 six-bit symbols: command, instruction, two of Q parity, 16 of data, four of P parity */
+#define CardCdgSyndromes 0x2091 /* bank 17: the pack's four P syndromes: the sum of its symbols, and the sums weighted by the powers of alpha, alpha squared and alpha cubed */
+#define CardCdgSyndromeLogs 0x2095 /* bank 17: the logs of the four syndromes (CardCdgLog) */
+#define CardCdgErrorTerms 0x2099 /* bank 17: for two errors: S1 S1 + S0 S2, S1 S2 + S0 S3 and S2 S2 + S1 S3 */
+#define CardCdgErrorTermLogs 0x209C /* bank 17: the logs of the three error terms */
+#define CardCdgRatio 0x209F /* bank 17: the second error term over the first, the locator's linear coefficient */
+#define CardCdgRatioLog 0x20A0 /* bank 17: the log of CardCdgRatio */
+#define CardCdgFirstErrorLog 0x20A1 /* bank 17: the log of the first error's locator; 23 less it is the symbol's place */
+#define CardCdgSecondErrorLog 0x20A2 /* bank 17: the log of the second error's locator; 23 less it is the symbol's place */
+#define CardCdgFirstError 0x20A3 /* bank 17: the value the first wrong symbol is put right with */
+#define CardCdgSecondError 0x20A4 /* bank 17: the value the second wrong symbol is put right with */
+#define CardCdgQSum 0x20A5 /* bank 17: the sum of the pack's first four symbols, the Q check's plain syndrome */
+#define CardCdgQWeighted 0x20A6 /* bank 17: the first four symbols summed weighted by the powers of alpha, the Q check's second syndrome */
+#define CardCdgQSumLog 0x20A7 /* bank 17: the log of CardCdgQSum */
+#define CardCdgQWeightedLog 0x20A8 /* bank 17: the log of CardCdgQWeighted */
+#define CardCdgProduct 0x20A9 /* bank 17: a product kept while another is worked out */
+#define CardCdgColorsOwed 0x20AA /* bank 17: set when CardCdgPalette and the border colour are to go to the VCE at the next vertical blank */
+#define CardCdgBorderColor 0x20AB /* bank 17: the colour of CardCdgPalette the border (the VCE's colour $100) is given */
+#define CardCdgFrame 0x20AC /* bank 17: set by each vertical blank; cdg_frame clears it */
+#define CardCdgPalette 0x20AD /* bank 17: the picture's 16 colours, as the VCE takes them, low byte first */
+#define CardCdgPlaying 0x20CD /* bank 17: bit 0 set while the disc plays or is paused */
+#define CardCdgPaused 0x20CE /* bank 17: bit 0 set while paused */
+#define CardCdgRepeat 0x20CF /* bank 17: bit 0 set: the disc starts again from the first track at its end, and forward goes from the last track to the first */
+#define CardCdgChannel 0x20D0 /* bank 17: the channel shown, 1 to 15, times 4 */
+#define CardCdgTimeShown 0x20D1 /* bank 17: the time the numbers show: 0 none, 3 the track's, 7 the disc's (an offset into CardCdgSubq); bit 0 set when shown */
+#define CardCdgTimeChoice 0x20D2 /* bank 17: the time chosen with the menu, 0, 3 or 7 as CardCdgTimeShown; kept there while the menu shows */
+#define CardCdgDirection 0x20D3 /* bank 17: the direction pressed: 0 up, 1 right, 2 down, 3 left; first the buttons it is taken from */
+#define CardCdgSameFrames 0x20D4 /* bank 17: frames the subcode byte has stayed the same; at 128 the player starts again */
+#define CardCdgSubcodeLast 0x20D5 /* bank 17: the subcode byte the CD interrupt read last */
+#define CardCdgSubcodeBefore 0x20D6 /* bank 17: the subcode byte cdg_frame saw before */
+#define CardCdgGroupIn 0x2350 /* bank 17: the 96 subcode bytes of a group as they are read, before they go to CardCdgRing */
+#define CardCdgWindow 0x23B0 /* bank 17: the last three groups, oldest first, the packs are deinterleaved from: the newest at CardCdgWindow+192 */
+#define CardCdgRing 0x24D0 /* bank 17: 64 groups of 96 subcode bytes, a ring between the CD interrupt and the decoding */
+#define CardCdgQ 0x3CD0 /* bank 17: the Q subchannel of the newest group, bit 6 of each of its 96 bytes: ten bytes and the CRC, high byte first, inverted */
+#define CardCdgSubq 0x3CDC /* bank 17: the last Q subchannel whose CRC held and that gave the place: control and address, track, index, the track's minutes, seconds and frames, 0, the disc's minutes, seconds and frames */
+#define CardCdgDiscLast 0x3CE7 /* bank 17: the disc's last frame: its length less one frame, minutes, seconds and frames */
+#define CardCdgTrack 0x3CEA /* bank 17: the track chosen and shown */
+#define CardCdgPlayAfterSeek 0x3CEB /* bank 17: 1: cdg_seek_track plays once at the track; 0: it pauses there */
+#define CardCdgMenuShown 0x3CEC /* bank 17: 1 while the menu shows */
+#define CardCdgCursorY 0x3CED /* bank 17: the menu cursor's sprite Y */
+#define CardCdgCursorYHi 0x3CEE /* bank 17: the menu cursor's sprite Y: high byte */
+#define CardCdgCursorX 0x3CEF /* bank 17: the menu cursor's sprite X */
+#define CardCdgCursorXHi 0x3CF0 /* bank 17: the menu cursor's sprite X: high byte */
+#define CardCdgMenuItem 0x3CF1 /* bank 17: the menu item the cursor is on, 0 to 10 */
+#define CardCdgNumberSprites 0x3CF2 /* bank 17: 11 sprites, eight bytes each, written to the sprite table's first entries */
+#define CardCdgMenuSprites 0x3D4A /* bank 17: the menu's 13 sprites, eight bytes each, written to the sprite table from entry 11: the cursor's first */
+#define CardCdgTrackInfo 0x3DB2 /* bank 17: what cd_dinfo gives of a track: its start, minutes, seconds and frames, and its type (bit 2 a data track) */
+#define CardCdgVdcSetup 0x40A0 /* bank 17: the VCE's control byte, then VDC registers to set: the register, its low and high bytes; $FF ends */
+#define CardCdgSpriteColors 0x4182 /* bank 17: the sprites' first four palettes, 64 colours */
+#define CardCdgInstructions 0x4E8D /* bank 17: the CD+G instructions run: each its number and its routine's word; $FF ends */
+#define CardCdgColorPlanes 0x4EA6 /* bank 17: by colour 0 to 15, the four plane bytes of a row of it: $00 or $FF each */
+#define CardCdgTimesAlpha 0x52FB /* bank 17: a six-bit symbol times alpha, in the field the CD+G parity is worked in */
+#define CardCdgTimesAlpha2 0x533B /* bank 17: a six-bit symbol times alpha squared */
+#define CardCdgTimesAlpha3 0x537B /* bank 17: a six-bit symbol times alpha cubed */
+#define CardCdgLog 0x53BB /* bank 17: by a symbol, its log to the base alpha, 0 to 62; $7F for 0 */
+#define CardCdgExp 0x53FB /* bank 17: alpha to the power, from 0 to 125 (twice over), then two zeros */
+#define CardCdgRootLogs 0x547B /* bank 17: by the log of c, the log of a root of y y + y = c; $FF where there is none */
+#define CardCdgPackStarts 0x5669 /* bank 17: where each of a group's four packs starts in the deinterleave: 0, 24, 48, 72 */
+#define CardCdgMenuItems 0x5AB9 /* bank 17: by the menu item, 0 to 10, the word of its routine */
+#define CardCdgMenuMoves 0x5D2B /* bank 17: by the menu item, four bytes: the item up, right, down and left of it; $FF none */
+#define CardCdgCursorPlaces 0x5D57 /* bank 17: by the menu item, where the cursor goes: its X, then its Y, as words */
+#define CardCdgNumberSpritesStart 0x5D83 /* bank 17: CardCdgNumberSprites as they start */
+#define CardCdgMenuSpritesStart 0x5DDB /* bank 17: CardCdgMenuSprites as they start */
+#define CardCdgSpriteTiles 0xABFB /* bank 7 at $A000 as bank 17 maps it: the sprites' patterns for VRAM $1000, $1400 bytes */
 
 #endif

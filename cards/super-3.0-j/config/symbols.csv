@@ -553,3 +553,100 @@ FE70,abs,CardGrpEntries,"the graphics entry's 17 functions, by _DH"
 2282,abs,CardExecLo,"where cd_exec goes after its read: low byte"
 2283,abs,CardExecHi,where cd_exec goes after its read: high byte
 4000,abs,CardProgramEntry,"where the CD player (banks 4-8) and the bank $17 program start, once mapped at $4000"
+00,zp,CardCdgTaking,"bank 17: 1 while the CD interrupt keeps the subcode bytes it reads (cdg_subcode_start), 0 while it drops them"
+01,zp,CardCdgGroupAt,bank 17: the place in CardCdgGroupIn the next subcode byte kept goes to
+02,zp,CardCdgInGroup,"bank 17: set once a subcode byte with bit 7 (a sync) is read, so the 96 bytes after it are kept; cleared once they are"
+03,zp,CardCdgPackOfGroup,"bank 17: which of the newest group's four packs cdg_next_pack deinterleaves next, 0 to 3"
+04,zp,CardCdgRingIn,"bank 17: the slot of CardCdgRing the next group read is stored in, 0 to 63"
+05,zp,CardCdgRingOut,"bank 17: the slot of CardCdgRing of the next group to decode, 0 to 63; equal to CardCdgRingIn, the ring is empty"
+06,zp,CardCdgRingInAt,bank 17: where in CardCdgRing the group being stored goes
+07,zp,CardCdgRingInAtHi,bank 17: where in CardCdgRing the group being stored goes: high byte
+08,zp,CardCdgRingOutAt,bank 17: where in CardCdgRing the group being taken out lies
+09,zp,CardCdgRingOutAtHi,bank 17: where in CardCdgRing the group being taken out lies: high byte
+0A,zp,CardCdgCrc,"bank 17: the Q subchannel's CRC being worked out, high byte"
+0B,zp,CardCdgCrcLo,"bank 17: the Q subchannel's CRC being worked out, low byte"
+0C,zp,CardCdgRingWasEmpty,"bank 17: 1 when cdg_next_pack last found the ring empty, so that the window is not moved on again"
+0E,zp,CardCdgPackTo,bank 17: where cdg_next_pack puts the pack it deinterleaves
+0F,zp,CardCdgPackToHi,bank 17: where cdg_next_pack puts the pack it deinterleaves: high byte
+0E,zp,CardCdgVdcList,bank 17: the next byte of CardCdgVdcSetup cdg_setup reads
+0E,zp,CardCdgTileNumber,"bank 17: the next word cdg_make_map writes to the background map, a tile number counting up from $3E0"
+0F,zp,CardCdgVdcListHi,bank 17: the next byte of CardCdgVdcSetup cdg_setup reads: high byte
+0F,zp,CardCdgTileNumberHi,bank 17: the next word cdg_make_map writes to the background map: high byte
+12,zp,CardCdgQAt,bank 17: the byte of the newest group cdg_take_q takes the Q bit of next
+13,zp,CardCdgQAtHi,bank 17: the byte of the newest group cdg_take_q takes the Q bit of next: high byte
+19,zp,CardCdgOffsetX,"bank 17: added to CardScrollX for the VDC's BXR at the vertical blank; 0 after cdg_scroll_home"
+1A,zp,CardCdgOffsetY,"bank 17: added, with 256, to CardScrollY for the VDC's BYR at the vertical blank; 0 after cdg_scroll_home"
+1B,zp,CardCdgColumnShift,"bank 17: how far, in columns of the picture, the scroll routines (not in the code map) have moved the map; cleared by a memory preset"
+1C,zp,CardCdgRowShift,"bank 17: how far, in rows of the picture, the scroll routines (not in the code map) have moved the map; cleared by a memory preset"
+1D,zp,CardCdgHandler,bank 17: the routine of the pack's instruction from CardCdgInstructions; jumped through
+1E,zp,CardCdgHandlerHi,bank 17: the routine of the pack's instruction: high byte
+23,zp,CardCdgColor0,"bank 17: the colour cdg_fill_screen fills tiles with (its low four bits)"
+24,zp,CardCdgColor1,bank 17: the second colour cdg_color_planes makes plane bytes of
+2C,zp,CardCdgColor0Planes,"bank 17: CardCdgColor0's four plane bytes from CardCdgColorPlanes, planes 0 to 3"
+30,zp,CardCdgColor1Planes,"bank 17: CardCdgColor1's four plane bytes from CardCdgColorPlanes, planes 0 to 3"
+46,zp,CardCdgScrolledX,"bank 17: stepped by 3 by the scroll routines (not in the code map); cleared by a memory preset"
+47,zp,CardCdgScrolledY,"bank 17: stepped by 3 by the scroll routines (not in the code map); cleared by a memory preset"
+49,zp,CardCdgPack,"bank 17: the pack being decoded, 24 six-bit symbols: command, instruction, two of Q parity, 16 of data, four of P parity"
+91,zp,CardCdgSyndromes,"bank 17: the pack's four P syndromes: the sum of its symbols, and the sums weighted by the powers of alpha, alpha squared and alpha cubed"
+95,zp,CardCdgSyndromeLogs,bank 17: the logs of the four syndromes (CardCdgLog)
+99,zp,CardCdgErrorTerms,"bank 17: for two errors: S1 S1 + S0 S2, S1 S2 + S0 S3 and S2 S2 + S1 S3"
+9C,zp,CardCdgErrorTermLogs,bank 17: the logs of the three error terms
+9F,zp,CardCdgRatio,"bank 17: the second error term over the first, the locator's linear coefficient"
+A0,zp,CardCdgRatioLog,bank 17: the log of CardCdgRatio
+A1,zp,CardCdgFirstErrorLog,"bank 17: the log of the first error's locator; 23 less it is the symbol's place"
+A2,zp,CardCdgSecondErrorLog,"bank 17: the log of the second error's locator; 23 less it is the symbol's place"
+A3,zp,CardCdgFirstError,bank 17: the value the first wrong symbol is put right with
+A4,zp,CardCdgSecondError,bank 17: the value the second wrong symbol is put right with
+A5,zp,CardCdgQSum,"bank 17: the sum of the pack's first four symbols, the Q check's plain syndrome"
+A6,zp,CardCdgQWeighted,"bank 17: the first four symbols summed weighted by the powers of alpha, the Q check's second syndrome"
+A7,zp,CardCdgQSumLog,bank 17: the log of CardCdgQSum
+A8,zp,CardCdgQWeightedLog,bank 17: the log of CardCdgQWeighted
+A9,zp,CardCdgProduct,bank 17: a product kept while another is worked out
+AA,zp,CardCdgColorsOwed,bank 17: set when CardCdgPalette and the border colour are to go to the VCE at the next vertical blank
+AB,zp,CardCdgBorderColor,bank 17: the colour of CardCdgPalette the border (the VCE's colour $100) is given
+AC,zp,CardCdgFrame,bank 17: set by each vertical blank; cdg_frame clears it
+AD,zp,CardCdgPalette,"bank 17: the picture's 16 colours, as the VCE takes them, low byte first"
+CD,zp,CardCdgPlaying,bank 17: bit 0 set while the disc plays or is paused
+CE,zp,CardCdgPaused,bank 17: bit 0 set while paused
+CF,zp,CardCdgRepeat,"bank 17: bit 0 set: the disc starts again from the first track at its end, and forward goes from the last track to the first"
+D0,zp,CardCdgChannel,"bank 17: the channel shown, 1 to 15, times 4"
+D1,zp,CardCdgTimeShown,"bank 17: the time the numbers show: 0 none, 3 the track's, 7 the disc's (an offset into CardCdgSubq); bit 0 set when shown"
+D2,zp,CardCdgTimeChoice,"bank 17: the time chosen with the menu, 0, 3 or 7 as CardCdgTimeShown; kept there while the menu shows"
+D3,zp,CardCdgDirection,"bank 17: the direction pressed: 0 up, 1 right, 2 down, 3 left; first the buttons it is taken from"
+D4,zp,CardCdgSameFrames,bank 17: frames the subcode byte has stayed the same; at 128 the player starts again
+D5,zp,CardCdgSubcodeLast,bank 17: the subcode byte the CD interrupt read last
+D6,zp,CardCdgSubcodeBefore,bank 17: the subcode byte cdg_frame saw before
+2350,abs,CardCdgGroupIn,"bank 17: the 96 subcode bytes of a group as they are read, before they go to CardCdgRing"
+23B0,abs,CardCdgWindow,"bank 17: the last three groups, oldest first, the packs are deinterleaved from: the newest at CardCdgWindow+192"
+24D0,abs,CardCdgRing,"bank 17: 64 groups of 96 subcode bytes, a ring between the CD interrupt and the decoding"
+3CD0,abs,CardCdgQ,"bank 17: the Q subchannel of the newest group, bit 6 of each of its 96 bytes: ten bytes and the CRC, high byte first, inverted"
+3CDC,abs,CardCdgSubq,"bank 17: the last Q subchannel whose CRC held and that gave the place: control and address, track, index, the track's minutes, seconds and frames, 0, the disc's minutes, seconds and frames"
+3CE7,abs,CardCdgDiscLast,"bank 17: the disc's last frame: its length less one frame, minutes, seconds and frames"
+3CEA,abs,CardCdgTrack,bank 17: the track chosen and shown
+3CEB,abs,CardCdgPlayAfterSeek,"bank 17: 1: cdg_seek_track plays once at the track; 0: it pauses there"
+3CEC,abs,CardCdgMenuShown,bank 17: 1 while the menu shows
+3CED,abs,CardCdgCursorY,bank 17: the menu cursor's sprite Y
+3CEE,abs,CardCdgCursorYHi,bank 17: the menu cursor's sprite Y: high byte
+3CEF,abs,CardCdgCursorX,bank 17: the menu cursor's sprite X
+3CF0,abs,CardCdgCursorXHi,bank 17: the menu cursor's sprite X: high byte
+3CF1,abs,CardCdgMenuItem,"bank 17: the menu item the cursor is on, 0 to 10"
+3CF2,abs,CardCdgNumberSprites,"bank 17: 11 sprites, eight bytes each, written to the sprite table's first entries"
+3D4A,abs,CardCdgMenuSprites,"bank 17: the menu's 13 sprites, eight bytes each, written to the sprite table from entry 11: the cursor's first"
+3DB2,abs,CardCdgTrackInfo,"bank 17: what cd_dinfo gives of a track: its start, minutes, seconds and frames, and its type (bit 2 a data track)"
+40A0,abs,CardCdgVdcSetup,"bank 17: the VCE's control byte, then VDC registers to set: the register, its low and high bytes; $FF ends"
+4182,abs,CardCdgSpriteColors,"bank 17: the sprites' first four palettes, 64 colours"
+4E8D,abs,CardCdgInstructions,"bank 17: the CD+G instructions run: each its number and its routine's word; $FF ends"
+4EA6,abs,CardCdgColorPlanes,"bank 17: by colour 0 to 15, the four plane bytes of a row of it: $00 or $FF each"
+52FB,abs,CardCdgTimesAlpha,"bank 17: a six-bit symbol times alpha, in the field the CD+G parity is worked in"
+533B,abs,CardCdgTimesAlpha2,bank 17: a six-bit symbol times alpha squared
+537B,abs,CardCdgTimesAlpha3,bank 17: a six-bit symbol times alpha cubed
+53BB,abs,CardCdgLog,"bank 17: by a symbol, its log to the base alpha, 0 to 62; $7F for 0"
+53FB,abs,CardCdgExp,"bank 17: alpha to the power, from 0 to 125 (twice over), then two zeros"
+547B,abs,CardCdgRootLogs,"bank 17: by the log of c, the log of a root of y y + y = c; $FF where there is none"
+5669,abs,CardCdgPackStarts,"bank 17: where each of a group's four packs starts in the deinterleave: 0, 24, 48, 72"
+5AB9,abs,CardCdgMenuItems,"bank 17: by the menu item, 0 to 10, the word of its routine"
+5D2B,abs,CardCdgMenuMoves,"bank 17: by the menu item, four bytes: the item up, right, down and left of it; $FF none"
+5D57,abs,CardCdgCursorPlaces,"bank 17: by the menu item, where the cursor goes: its X, then its Y, as words"
+5D83,abs,CardCdgNumberSpritesStart,bank 17: CardCdgNumberSprites as they start
+5DDB,abs,CardCdgMenuSpritesStart,bank 17: CardCdgMenuSprites as they start
+ABFB,abs,CardCdgSpriteTiles,"bank 7 at $A000 as bank 17 maps it: the sprites' patterns for VRAM $1000, $1400 bytes"
