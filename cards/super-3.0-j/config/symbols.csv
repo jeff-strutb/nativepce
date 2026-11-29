@@ -548,3 +548,6 @@ C034,abs,CardGrpToMasks,bank 3: the dots from a tile's left edge to a column
 FE70,abs,CardGrpEntries,"the graphics entry's 17 functions, by _DH"
 263F,abs,CardGrpAcross,"the graphics routines' working byte: a line's step across, a font dot's width less one, the map's row step, a character's column"
 2640,abs,CardGrpDown,"the graphics routines' working byte: a line's step down, a font dot's height less one, the map's width setting, a character's row"
+2282,abs,CardExecLo,"where cd_exec goes after its read: low byte"
+2283,abs,CardExecHi,where cd_exec goes after its read: high byte
+4000,abs,CardProgramEntry,"where the CD player (banks 4-8) and the bank $17 program start, once mapped at $4000"

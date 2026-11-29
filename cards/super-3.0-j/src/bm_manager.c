@@ -2,8 +2,6 @@
  * The backup memory manager's screen, in bank 3 at $C000: what the reset goes to ($CF78) when the start screen ends with
  * select. A menu (the files, format, exit), a list of the files with their sizes, twenty to a page, and the questions before
  * a format and a delete. CardMgrScreen says which of the six screens is up; two cursors are drawn as sprites.
- *
- * The main loop at $CF78 is filed with the reset, which it ends in.
  */
 #include "card.h"
 #include "card_access.h"
@@ -53,6 +51,49 @@ static uint16_t table_word(uint16_t table, uint8_t index)
     uint8_t high = RD8_IDX((uint16_t)(table + 1), index);
 
     return (uint16_t)(low | (high << 8));
+}
+
+/*
+ * @card 03:CF78 bm_manager
+ * WHAT IT DOES: The backup memory manager: sets its screen up and runs it until the menu's exit.
+ * HOW: bm_screen_init, then each frame ex_vsync, bm_pad_repeat, bm_move_cursor, bm_act, ex_satclr, bm_draw_cursors and
+ * ex_sprdma, until CardMgrScreen is $FF; then a JMP to $E000, which the C leaves to the reset by returning.
+ * WAITS: yes, on the user, through ex_vsync.
+ * Entry: bank 3 at MPR6, X (pushed by a block move). Exit: to the reset.
+ */
+void bm_manager(uint8_t x)
+{
+    jsr_push(0xCF7B);
+    bm_screen_init(x);
+    jsr_pop();
+    do {
+        jsr_push(0xCF7E);
+        (void)vec_ex_vsync();
+        jsr_pop();
+        jsr_push(0xCF81);
+        bm_pad_repeat();
+        jsr_pop();
+        jsr_push(0xCF84);
+        bm_move_cursor();
+        jsr_pop();
+        jsr_push(0xCF87);
+        bm_act();
+        jsr_pop();
+        jsr_push(0xCF8A);
+        (void)vec_ex_satclr();
+        jsr_pop();
+        jsr_push(0xCF8D);
+        bm_draw_cursors();
+        jsr_pop();
+        jsr_push(0xCF90);
+        (void)vec_ex_sprdma();
+        jsr_pop();
+    } while (RD8(CMGR->screen) != SCREEN_EXIT);
+}
+
+void abi_bm_manager(void)
+{
+    bm_manager(cpu.x);
 }
 
 /*

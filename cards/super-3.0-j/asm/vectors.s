@@ -629,3 +629,19 @@ vec_ma_div8u:
 ; Entry, exit: as grp_bios.
 vec_grp_bios:
     jmp grp_bios
+
+; @card 00:E000 vec_cd_boot
+; WHAT IT DOES: The jump table's entry for card_reset: goes to it.
+; HOW: A JMP to card_reset, no frame of its own.
+; WAITS: as card_reset.
+; Entry, exit: as card_reset.
+vec_cd_boot:
+    jmp card_reset
+
+; @card 00:E00F vec_cd_exec
+; WHAT IT DOES: The jump table's entry for cd_exec: goes to it.
+; HOW: A JMP to cd_exec, no frame of its own.
+; WAITS: as cd_exec.
+; Entry, exit: as cd_exec.
+vec_cd_exec:
+    jmp cd_exec

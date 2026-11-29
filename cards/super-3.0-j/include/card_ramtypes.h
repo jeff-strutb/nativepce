@@ -338,7 +338,7 @@ typedef struct {
     uint8_t _gap_007F[1]; /* no name yet: $227F-$227F */
     uint8_t cd_sectors; /* CardCdSectors */
     uint8_t cd_whole; /* CardCdWhole */
-    uint8_t _gap_0082[2]; /* no name yet: $2282-$2283 */
+    U16LE exec_address; /* CardExecLo +1 */
     U16LE soft_reset; /* CardSoftResetLo +1 */
     uint8_t block_stub; /* CardBlockStub */
     uint8_t _gap_0087[7]; /* no name yet: $2287-$228D */
@@ -445,6 +445,8 @@ _Static_assert(CardRam_BASE + offsetof(CardRam, cd_sense_key) + 0 == CardCdSense
 _Static_assert(CardRam_BASE + offsetof(CardRam, subcode_byte) + 0 == CardSubcodeByte, "CardRam.subcode_byte is not at CardSubcodeByte");
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_sectors) + 0 == CardCdSectors, "CardRam.cd_sectors is not at CardCdSectors");
 _Static_assert(CardRam_BASE + offsetof(CardRam, cd_whole) + 0 == CardCdWhole, "CardRam.cd_whole is not at CardCdWhole");
+_Static_assert(CardRam_BASE + offsetof(CardRam, exec_address) + 0 == CardExecLo, "CardRam.exec_address is not at CardExecLo");
+_Static_assert(CardRam_BASE + offsetof(CardRam, exec_address) + 1 == CardExecHi, "CardRam.exec_address is not at CardExecHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, soft_reset) + 0 == CardSoftResetLo, "CardRam.soft_reset is not at CardSoftResetLo");
 _Static_assert(CardRam_BASE + offsetof(CardRam, soft_reset) + 1 == CardSoftResetHi, "CardRam.soft_reset is not at CardSoftResetHi");
 _Static_assert(CardRam_BASE + offsetof(CardRam, block_stub) + 0 == CardBlockStub, "CardRam.block_stub is not at CardBlockStub");

@@ -6,20 +6,16 @@ rows, run `syscard/tools/ramnames.py`, and put each row's evidence in the commit
 
 ## Where it stands
 
-Card M1 75.0%, M2 75.0%: banks 01 and 02 100%, bank 03 99.4%, bank 00 98.7% (banks 04 and 17 are the second writer's).
-520 routines, image 0 differing, ccheck 0 failed. Bank 3's backup memory manager (`bm_manager.c`) and graphics routines
-(`graphics.c`, with their entry at $FE57 and the jump table's $E0DB) are filed.
-
-Two bugs of the card's are reproduced in `grp_paint` (its header says so): a span on row 0 leaves two bytes on the
-stack and the RTS returns through them, and the scan of the row below starts at the wrong column.
+Card M1 80.8%: banks 01, 02 and 03 100%, bank 00 99.1% (banks 04 and 17 belong to other writers). 568 routines, image
+0 differing, ccheck 0 failed. Everything in banks 00, 01 and 03 that the code map finds is filed, with the reset
+(`reset.c`), cd_exec, the manager's loop and the jump table's $E000 and $E00F.
 
 ## What is left
 
-Before adding a symbols.csv row, check origin/main doesn't already name the address: both card writers add rows.
-
-- **The manager's main loop, $CF78-$CF99**: ends `JMP $E000`, so it is filed with the reset.
-- **Bank 00**: the reset $E0F3-$E139, cd_exec $EBEC-$EC04, and the jump table's $E000 and $E00F. The reset jumps into
-  banks 04 and 17, so it waits on the second writer's C.
+- **`card_reset` and `card_start_program17` are not finished C**: each ends in a JMP to $4000, written as
+  `call_original_at`. When the CD player's main (bank 4, $4000) and the bank $17 program's have C, replace the call
+  at $E130 and the one at $E137 with them. `card_reset(y)` is what $E000 and a JMP into the reset call;
+  `card_start_program17()` is $E133.
 - **Lifting filed C to the typed-C rule** (below): `math.c`, and bodies in banks 00-02 that follow registers and flags.
 
 ## The rule for C, relayed by the merger after the work above

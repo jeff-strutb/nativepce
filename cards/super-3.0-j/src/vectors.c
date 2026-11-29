@@ -1423,3 +1423,37 @@ void abi_vec_grp_bios(void)
 {
     abi_grp_bios();
 }
+
+/*
+ * @card 00:E000 vec_cd_boot
+ * WHAT IT DOES: The jump table's entry for card_reset: goes to it.
+ * HOW: A JMP to card_reset, no frame of its own.
+ * WAITS: as card_reset.
+ * Entry, exit: as card_reset.
+ */
+void vec_cd_boot(uint8_t y)
+{
+    card_reset(y);
+}
+
+void abi_vec_cd_boot(void)
+{
+    vec_cd_boot(cpu.y);
+}
+
+/*
+ * @card 00:E00F vec_cd_exec
+ * WHAT IT DOES: The jump table's entry for cd_exec: goes to it.
+ * HOW: A JMP to cd_exec, no frame of its own.
+ * WAITS: as cd_exec.
+ * Entry, exit: as cd_exec.
+ */
+void vec_cd_exec(uint8_t x, uint8_t y)
+{
+    cd_exec(x, y);
+}
+
+void abi_vec_cd_exec(void)
+{
+    vec_cd_exec(cpu.x, cpu.y);
+}

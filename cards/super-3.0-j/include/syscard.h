@@ -165,6 +165,7 @@ typedef struct {
 
 CardVersion ex_getver(void);
 uint8_t map_boot_ram(void);
+uint8_t map_five_banks(uint8_t first);
 CardExit init_card_vectors(uint8_t x, uint8_t y);
 CdSubcodeRead reset_cd_unit(void);
 void cd_subrd_exit_shim(CdSubcodeRead read);
@@ -690,5 +691,14 @@ CardExit grp_load_glyph(void);
 CardExit grp_show_text(void);
 CardExit grp_bios(void);
 CardExit vec_grp_bios(void);
+
+/* The reset, cd_exec and the manager's loop (reset.c, bm_manager.c), and their jump table entries. */
+void card_reset(uint8_t y);
+void card_start_program17(void);
+void cd_exec(uint8_t x, uint8_t y);
+void bm_manager(uint8_t x);
+void vec_cd_boot(uint8_t y);
+void vec_cd_exec(uint8_t x, uint8_t y);
+CardExit vec_ex_satclr(void);
 
 #endif

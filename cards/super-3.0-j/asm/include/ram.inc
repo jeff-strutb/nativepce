@@ -548,3 +548,6 @@ CardGrpToMasks = $C034
 CardGrpEntries = $FE70
 CardGrpAcross = $263F
 CardGrpDown = $2640
+CardExecLo = $2282
+CardExecHi = $2283
+CardProgramEntry = $4000

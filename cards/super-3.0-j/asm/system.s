@@ -74,11 +74,18 @@ ex_getver:
 
 ; @card 00:E13A map_boot_ram
 ; WHAT IT DOES: Maps the five CD RAM banks the boot program runs in at $4000-$DFFF.
-; HOW: The bank in CardBootRamBank to MPR2 and the four after it to MPR3 to MPR6.
+; HOW: The bank in CardBootRamBank, then falls into map_five_banks.
 ; Entry: nothing. Exit: A the last bank mapped, N and Z from it. X, Y, C, V kept. Gives the last
 ; bank.
 map_boot_ram:
     lda a:CardBootRamBank
+
+; @card 00:E13D map_five_banks
+; WHAT IT DOES: Maps five banks in a row, from A, at $4000-$DFFF.
+; HOW: A to MPR2 and the four after it to MPR3 to MPR6.
+; WAITS: no.
+; Entry: A the first bank. Exit: A the last bank mapped, N and Z from it. X, Y, C, V kept. Gives the last bank.
+map_five_banks:
     tam #$04
     inc a
     tam #$08

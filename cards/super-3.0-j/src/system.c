@@ -132,19 +132,38 @@ void abi_ex_getver(void)
 enum { BOOT_RAM_FIRST_MPR = 2, BOOT_RAM_LAST_MPR = 6 };
 
 /*
+ * @card 00:E13D map_five_banks
+ * WHAT IT DOES: Maps five banks in a row, from A, at $4000-$DFFF.
+ * HOW: A to MPR2 and the four after it to MPR3 to MPR6.
+ * WAITS: no.
+ * Entry: A the first bank. Exit: A the last bank mapped, N and Z from it. X, Y, C, V kept. Gives the last bank.
+ */
+uint8_t map_five_banks(uint8_t first)
+{
+    uint8_t bank = first;
+
+    for (unsigned mpr = BOOT_RAM_FIRST_MPR; mpr <= BOOT_RAM_LAST_MPR; mpr++, bank++) {
+        tam((uint8_t)(1u << mpr), bank);
+    }
+    return (uint8_t)(bank - 1);
+}
+
+void abi_map_five_banks(void)
+{
+    cpu.a = map_five_banks(cpu.a);
+    abi_nz(cpu.a);
+}
+
+/*
  * @card 00:E13A map_boot_ram
  * WHAT IT DOES: Maps the five CD RAM banks the boot program runs in at $4000-$DFFF.
- * HOW: The bank in CardBootRamBank to MPR2 and the four after it to MPR3 to MPR6.
+ * HOW: The bank in CardBootRamBank, then falls into map_five_banks.
  * Entry: nothing. Exit: A the last bank mapped, N and Z from it. X, Y, C, V kept. Gives the last
  * bank.
  */
 uint8_t map_boot_ram(void)
 {
-    uint8_t bank = rd8(CardBootRamBank);
-
-    for (unsigned mpr = BOOT_RAM_FIRST_MPR; mpr <= BOOT_RAM_LAST_MPR; mpr++, bank++)
-        tam((uint8_t)(1u << mpr), bank);
-    return (uint8_t)(bank - 1);
+    return map_five_banks(rd8(CardBootRamBank));
 }
 
 void abi_map_boot_ram(void)

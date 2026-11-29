@@ -551,5 +551,8 @@
 #define CardGrpEntries 0xFE70 /* the graphics entry's 17 functions, by _DH */
 #define CardGrpAcross 0x263F /* the graphics routines' working byte: a line's step across, a font dot's width less one, the map's row step, a character's column */
 #define CardGrpDown 0x2640 /* the graphics routines' working byte: a line's step down, a font dot's height less one, the map's width setting, a character's row */
+#define CardExecLo 0x2282 /* where cd_exec goes after its read: low byte */
+#define CardExecHi 0x2283 /* where cd_exec goes after its read: high byte */
+#define CardProgramEntry 0x4000 /* where the CD player (banks 4-8) and the bank $17 program start, once mapped at $4000 */
 
 #endif
