@@ -205,6 +205,8 @@ class Map:
         self.busy = set()
         self.stubs = collections.defaultdict(set)   # RAM run address -> {(ROM offset of the call, what is known of it)}
         self.vectors = collections.defaultdict(set)  # RAM pointer jumped through, value not known -> {ROM offset of the jump}
+        self.indexed = set()        # bases of the loads LDA abs,X and abs,Y the code makes: the columns of its tables
+        self.jumped = collections.defaultdict(set)   # ROM offset of a JMP (ind) or (abs,X) -> the targets placed for it
 
     # where a byte is
 
@@ -413,6 +415,7 @@ class Map:
                     if td is None:
                         self.miss(why, d, pc, t)
                     else:
+                        self.jumped[d].add(t)
                         self.call(td, t, s.copy(a=None, x=None, y=None, c=None), "table")
             if fall:
                 if nxt_d is None:
@@ -527,7 +530,7 @@ class Map:
         if mode == "ind":
             lo, hi = st.read(addr), st.read(addr + 1)
             if isinstance(lo, tuple) and isinstance(hi, tuple) and hi[1] == lo[1] + 1:
-                return self.words(lo[1], 0, None, st.mpr)           # a pointer loaded from a table of words
+                return self.columns(lo[1], st.mpr)                  # a pointer loaded from a table of words
             if isinstance(lo, int) and isinstance(hi, int):
                 return [hi << 8 | lo]
             if self.place(addr, st.mpr)[0] is None:
@@ -551,6 +554,37 @@ class Map:
             return self.bounded(addr, st.x[1], st.mpr)
         x = st.x if isinstance(st.x, int) else None
         return self.words(addr, x or 0, x, st.mpr)
+
+    def columns(self, low, mpr):
+        """The words of a table whose low and high bytes the code loaded with an index it does not know, from the
+        columns low and low + 1. An entry is as wide as the run of columns the code loads with an index around them
+        (a list of a key byte and a word is three wide); with a key column before the word, an entry whose key has
+        bit 7 set is the list's end, as the loop that looks through it tests. Two wide: the words, as words() reads
+        them."""
+        first, last = low, low + 1
+        while first - 1 in self.indexed:
+            first -= 1
+        while last + 1 in self.indexed:
+            last += 1
+        width = last - first + 1
+        if width <= 2:
+            return self.words(low, 0, None, mpr)
+        out = []
+        for k in range(TABLE_MAX):
+            at = first + k * width
+            if first < low:
+                key, _ = self.place(at & 0xFFFF, mpr)
+                if key is None or self.rom.buf[key] & 0x80:
+                    break
+            w = self.word((low + k * width) & 0xFFFF, mpr)
+            if w is None or w < 0x4000:
+                break
+            td, _ = self.place(w, mpr)
+            if td is None or not self.clean(td, w, mpr):
+                break
+            if w not in out:
+                out.append(w)
+        return out
 
     def bounded(self, addr, n, mpr):
         """The words of a table the code indexes with X below n (an even X: a word each): every one of them."""
@@ -673,6 +707,7 @@ class Map:
         if src is None and fixed is not None and fixed in self.gconst:
             src = self.gconst[fixed]
         if name == "lda" and mode in ("abx", "aby"):
+            self.indexed.add(ops[0])
             s.a = ("tbl", ops[0])                    # a byte of a table: what a pointer loaded from it points at
             return s
         src = src if isinstance(src, int) else None
@@ -1048,7 +1083,8 @@ class CFile:
             if callee in CALLS_ORIGINAL:
                 a, _ = args_of(body, m.end() - 1)
                 if a:
-                    out.append((f"{callee}({', '.join(a)})", self.value(a[-1], params, bound)))
+                    out.append((f"{callee}({', '.join(a)})", self.value(a[-1], params, bound),
+                                self.value(a[0], params, bound) if callee == "call_original_at" else None))
             elif callee in self.fns and callee != name and callee not in self.routines and depth < 8:
                 a, _ = args_of(body, m.end() - 1)
                 vals = [self.value(x, params, bound) for x in a]
@@ -1076,12 +1112,16 @@ def c_routines():
     return out
 
 
-def card_code(m, value):
+def card_code(m, value, at=None, bank=0):
     """Whether a call's target is the card's own code: a constant the map finds code at (any bank), or one it does
-    not place outside work RAM. A value read at run time is the program's vector; a constant in work RAM the
-    program's code."""
+    not place outside work RAM; or a value read at run time by a call_original_at whose jump (at, in the routine's
+    bank) the map follows to code of the card's, from a table in the ROM. Any other value read at run time is the
+    program's vector; a constant in work RAM the program's code."""
     kind, v = value
     if kind != "const":
+        if at is not None and at[0] == "const" and m.jumped.get(offset_of(bank, at[1])):
+            ts = ", ".join(f"${t:04X}" for t in sorted(m.jumped[offset_of(bank, at[1])]))
+            return True, f"the jump at ${at[1]:04X}, which the map follows to the card's code at {ts}"
         return False, "a vector read at run time: the program's"
     if any(v in runs for runs in m.kstarts.values()):
         return True, f"${v:04X}: the card's code"
@@ -1181,7 +1221,7 @@ def progress(rom, m, fl):
     finished, built, why = {}, {}, {}
     for (bank, run), r in cr.items():
         d = offset_of(bank, run)
-        verdicts = [(text, card_code(m, v)) for text, v in r["calls"]]
+        verdicts = [(text, card_code(m, v, at, bank)) for text, v, at in r["calls"]]
         finished[d] = not any(v[0] for _, v in verdicts)
         built[d] = compiles[r["file"]]
         why[d] = verdicts
