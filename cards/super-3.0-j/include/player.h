@@ -236,7 +236,7 @@ static inline void abi_leave(Held held)
 
 /* player_time.c */
 Held player_track_start_times(Held held);
-Held player_toc_entry(uint8_t track, uint8_t x);
+Held player_toc_entry(uint8_t track);
 bool player_check_track(uint8_t track);
 bool player_check_repeat_span(uint8_t track);
 DigitTrack player_take_digit_track(void);

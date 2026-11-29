@@ -59,7 +59,7 @@ Held player_track_start_times(Held held)
     push8(held.a);
     aim_toc_target(ADDR_OF(CZP->track_start));
     jsr_push(0x4239);
-    held = player_toc_entry(held.a, ZERO_PAGE_HIGH);
+    held = player_toc_entry(held.a);
     jsr_pop();
     track = pull8();
     jsr_push(0x423D);
@@ -67,7 +67,7 @@ Held player_track_start_times(Held held)
     jsr_pop();
     aim_toc_target(ADDR_OF(CZP->next_start));
     jsr_push(0x4248);
-    held = player_toc_entry(track, ZERO_PAGE_HIGH);
+    held = player_toc_entry(track);
     jsr_pop();
     return held;
 }
@@ -82,10 +82,12 @@ HELD_ABI(player_track_start_times)
  * in zero page and loaded again for each byte.
  * WAITS: no.
  * Entry: A the track (packed decimal), the destination at CardPlayerTocTarget. Exit: A the third byte,
- * Y 2 and N and Z from it, X kept, C from the second shift, V from the arithmetic on the way.
+ * Y 2 and N and Z from it, X $3E (the pointer's high byte, loaded before ex_bcdbin, which keeps it),
+ * C from the second shift, V from the arithmetic on the way.
  */
-Held player_toc_entry(uint8_t track, uint8_t x)
+Held player_toc_entry(uint8_t track)
 {
+    uint8_t page = (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8);   /* X from here on */
     uint8_t index;
     uint8_t offset;
     uint8_t at;
@@ -93,9 +95,9 @@ Held player_toc_entry(uint8_t track, uint8_t x)
     Held held;
 
     WR8(CZP->toc_pointer.lo, (uint8_t)ADDR_OF(CPLAYER->toc));
-    WR8(CZP->toc_pointer.hi, (uint8_t)(ADDR_OF(CPLAYER->toc) >> 8));
+    WR8(CZP->toc_pointer.hi, page);
     jsr_push(0x4254);
-    index = (uint8_t)(bcd_to_binary(track, x) - 1);
+    index = (uint8_t)(bcd_to_binary(track, page) - 1);
     jsr_pop();
     if (index >= TOC_FIRST_PAGE_ENTRIES) {
         Sum low;
@@ -123,14 +125,14 @@ Held player_toc_entry(uint8_t track, uint8_t x)
     at = RD8(CZP->toc_to_at);
     WR8_PTR_Y(CZP->toc_target.lo, at, byte);
     held.a = byte;
-    held.x = x;
+    held.x = page;
     held.y = at;
     return held;
 }
 
 void abi_player_toc_entry(void)
 {
-    abi_leave(player_toc_entry(cpu.a, cpu.x));
+    abi_leave(player_toc_entry(cpu.a));
 }
 
 /*
@@ -488,7 +490,7 @@ Held player_track_length(Held held)
     push8(held.a);
     aim_toc_target(ADDR_OF(CZP->time_result));
     jsr_push(0x4E03);
-    (void)player_toc_entry(held.a, ZERO_PAGE_HIGH);
+    (void)player_toc_entry(held.a);
     jsr_pop();
     track = pull8();
     aim_toc_target(ADDR_OF(CZP->time_from));
@@ -496,7 +498,7 @@ Held player_track_length(Held held)
     track = player_bcd_increment(track);
     jsr_pop();
     jsr_push(0x4E12);
-    held = player_toc_entry(track, ZERO_PAGE_HIGH);
+    held = player_toc_entry(track);
     jsr_pop();
     jsr_push(0x4E15);
     held.a = player_msf_subtract().a;

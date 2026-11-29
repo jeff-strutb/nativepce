@@ -32,7 +32,8 @@ player_track_start_times_at0:
 ; in zero page and loaded again for each byte.
 ; WAITS: no.
 ; Entry: A the track (packed decimal), the destination at CardPlayerTocTarget. Exit: A the third byte,
-; Y 2 and N and Z from it, X kept, C from the second shift, V from the arithmetic on the way.
+; Y 2 and N and Z from it, X $3E (the pointer's high byte, loaded before ex_bcdbin, which keeps it),
+; C from the second shift, V from the arithmetic on the way.
 player_toc_entry:
     ldx #$20
     stx z:CardPlayerTocPointer
