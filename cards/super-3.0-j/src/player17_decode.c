@@ -34,6 +34,21 @@ static uint8_t exp_of(uint8_t x)
     return RD8_IDX(COL(CCDGT->exp), x);
 }
 
+/* A table's byte, then a byte of zero page EORed with it, read in that order. */
+static uint8_t exp_xor(uint8_t x, uint16_t at)
+{
+    uint8_t value = exp_of(x);
+
+    return (uint8_t)(value ^ rd8(at));
+}
+
+static uint8_t times_xor(uint8_t x, uint16_t at)
+{
+    uint8_t value = times_alpha(x);
+
+    return (uint8_t)(value ^ rd8(at));
+}
+
 /* A symbol of the pack by its place, as zp,X reaches it: the place wraps in the page. */
 static uint16_t pack_at(uint8_t place)
 {
@@ -73,7 +88,8 @@ static uint8_t weighted_syndrome(uint16_t times)
     uint8_t a = x;
 
     for (uint8_t i = 1; i < PACK_SYMBOLS; i++) {
-        a = (uint8_t)(RD8_IDX(times, x) ^ RD8(CGZP->pack[i]));
+        a = RD8_IDX(times, x);
+        a = (uint8_t)(a ^ RD8(CGZP->pack[i]));
         x = a;
     }
     return (uint8_t)(a & SYMBOL_BITS);
@@ -160,8 +176,8 @@ void abi_cdg_unscramble(void)
  * @card 17:4316 cdg_run_instruction
  * WHAT IT DOES: Runs the routine of a CD+G instruction.
  * HOW: Its word from the entry of CardCdgInstructions at Y into CardCdgHandler, and a JMP through it: the C
- * dispatches on the word, low byte read first. Only $43EA, the memory preset, is filed; the other seven
- * routines lie in code the map does not reach (it follows the table's first entry only) and are not filed.
+ * dispatches on the word, low byte read first; the table is the card's ROM, so its last entry ($448A, tile block
+ * XOR) is the default.
  * WAITS: as the routine.
  * Entry: Y the entry's offset. Exit: as the routine.
  */
@@ -181,9 +197,26 @@ void cdg_run_instruction(uint8_t y)
     case 0x43EA:
         cdg_memory_preset();
         break;
+    case 0x4402:
+        cdg_border_preset();
+        break;
+    case 0x4446:
+        cdg_tile_block();
+        break;
+    case 0x44B6:
+        cdg_scroll_preset();
+        break;
+    case 0x44BE:
+        cdg_scroll_copy();
+        break;
+    case 0x440B:
+        cdg_load_colors_low();
+        break;
+    case 0x4442:
+        cdg_load_colors_high();
+        break;
     default:
-        cpu.y = y;
-        call_original_at(0x4320, routine);
+        cdg_tile_block_xor();
         break;
     }
 }
@@ -204,7 +237,7 @@ void abi_cdg_run_instruction(void)
 void cdg_fill_screen(uint8_t color)
 {
     WR8(CGZP->color0, (uint8_t)(color & COLOR_BITS));
-    CALL(0x432A, cdg_color_planes());
+    CALL(0x432A, (void)cdg_color_planes());
     WR8(CZP->vdc_reg, VDC_MAWR_REG);
     st0(VDC_MAWR_REG);
     st1(0);
@@ -284,24 +317,29 @@ void abi_cdg_memory_preset(void)
  * HOW: Each colour's low four bits times four index CardCdgColorPlanes; its four bytes go to CardCdgColor0Planes or
  * CardCdgColor1Planes.
  * WAITS: no.
- * Entry: nothing. Exit: A the last plane byte, X its offset.
+ * Entry: nothing. Exit: A the last plane byte, CardCdgColor1's plane 3 (cdg_column_mask_fill ANDs it into plane 0),
+ * X its offset.
  */
-void cdg_color_planes(void)
+uint8_t cdg_color_planes(void)
 {
     uint8_t x = (uint8_t)((RD8(CGZP->color0) & COLOR_BITS) << 2);
+    uint8_t value = 0;
 
     for (uint8_t i = 0; i < PLANE_BYTES; i++) {
-        WR8(CGZP->color0_planes[i], RD8_IDX(COL(CCDGT->color_planes), (uint8_t)(x + i)));
+        value = RD8_IDX(COL(CCDGT->color_planes), (uint8_t)(x + i));
+        WR8(CGZP->color0_planes[i], value);
     }
     x = (uint8_t)((RD8(CGZP->color1) & COLOR_BITS) << 2);
     for (uint8_t i = 0; i < PLANE_BYTES; i++) {
-        WR8(CGZP->color1_planes[i], RD8_IDX(COL(CCDGT->color_planes), (uint8_t)(x + i)));
+        value = RD8_IDX(COL(CCDGT->color_planes), (uint8_t)(x + i));
+        WR8(CGZP->color1_planes[i], value);
     }
+    return value;
 }
 
 void abi_cdg_color_planes(void)
 {
-    cdg_color_planes();
+    cpu.a = cdg_color_planes();
 }
 
 /* A symbol of the pack put right: the value at its place read, the correction read, their sum written. */
@@ -326,7 +364,7 @@ static void check_q(void)
     WR8(CGZP->q_sum_log, log_of(a));
     x = RD8(CGZP->pack[0]);
     for (uint8_t i = 1; i < 4; i++) {
-        a = (uint8_t)(times_alpha(x) ^ RD8(CGZP->pack[i]));
+        a = times_xor(x, ADDR_OF(CGZP->pack[i]));
         x = a;
     }
     WR8(CGZP->q_weighted, a);
@@ -384,11 +422,11 @@ static void correct_two(void)
     a = (uint8_t)(a + RD8(CGZP->ratio_log));
     a = log_wrapped(a);
     WR8(CGZP->first_error_log, a);
-    a = (uint8_t)(exp_of(a) ^ RD8(CGZP->ratio));
+    a = exp_xor(a, ADDR_OF(CGZP->ratio));
     WR8(CGZP->second_error_log, log_of(a));
     a = RD8(CGZP->first_error_log);
     s = add8(a, RD8(CGZP->syndrome_logs[0]), false);
-    a = (uint8_t)(exp_of(s.value) ^ RD8(CGZP->syndromes[1]));
+    a = exp_xor(s.value, ADDR_OF(CGZP->syndromes[1]));
     a = log_of(a);
     a = log_difference(a, RD8(CGZP->ratio_log));
     a = exp_of(a);
@@ -401,7 +439,7 @@ static void correct_two(void)
     a = RD8(CGZP->second_error);
     a = log_of(a);
     s = add8(a, RD8(CGZP->second_error_log), false);
-    a = (uint8_t)(exp_of(s.value) ^ RD8(CGZP->product));
+    a = exp_xor(s.value, ADDR_OF(CGZP->product));
     if (a != RD8(CGZP->syndromes[1])) {
         return;
     }
@@ -463,19 +501,19 @@ void cdg_correct_pack(void)
     WR8(CGZP->product, exp_of((uint8_t)(a << 1)));
     a = RD8(CGZP->syndrome_logs[0]);
     s = add8(a, RD8(CGZP->syndrome_logs[2]), carry);
-    WR8(CGZP->error_terms[0], (uint8_t)(exp_of(s.value) ^ RD8(CGZP->product)));
+    WR8(CGZP->error_terms[0], exp_xor(s.value, ADDR_OF(CGZP->product)));
     a = RD8(CGZP->syndrome_logs[1]);
     s = add8(a, RD8(CGZP->syndrome_logs[2]), s.carry);
     WR8(CGZP->product, exp_of(s.value));
     a = RD8(CGZP->syndrome_logs[0]);
     s = add8(a, RD8(CGZP->syndrome_logs[3]), s.carry);
-    WR8(CGZP->error_terms[1], (uint8_t)(exp_of(s.value) ^ RD8(CGZP->product)));
+    WR8(CGZP->error_terms[1], exp_xor(s.value, ADDR_OF(CGZP->product)));
     a = RD8(CGZP->syndrome_logs[2]);
     carry = (a & 0x80) != 0;
     WR8(CGZP->product, exp_of((uint8_t)(a << 1)));
     a = RD8(CGZP->syndrome_logs[1]);
     s = add8(a, RD8(CGZP->syndrome_logs[3]), carry);
-    x = (uint8_t)(exp_of(s.value) ^ RD8(CGZP->product));
+    x = exp_xor(s.value, ADDR_OF(CGZP->product));
     WR8(CGZP->error_terms[2], x);
     a = (uint8_t)(x | RD8(CGZP->error_terms[0]));
     a = (uint8_t)(a | RD8(CGZP->error_terms[1]));

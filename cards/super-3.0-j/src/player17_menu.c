@@ -656,14 +656,12 @@ void abi_cdg_leave(void)
  */
 void cdg_check_end(void)
 {
-    if (RD8(CCDG->subq[7]) < RD8(CCDG->disc_last[0])) {
-        return;
-    }
-    if (RD8(CCDG->subq[8]) < RD8(CCDG->disc_last[1])) {
-        return;
-    }
-    if (RD8(CCDG->subq[9]) < RD8(CCDG->disc_last[2])) {
-        return;
+    for (uint8_t i = 0; i < 3; i++) {
+        uint8_t now = RD8(CCDG->subq[7 + i]);
+
+        if (now < RD8(CCDG->disc_last[i])) {
+            return;
+        }
     }
     if ((RD8(CGZP->repeat) & BIT0) == 0) {
         cdg_leave();

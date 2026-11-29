@@ -80,8 +80,55 @@ void cdg_run_instruction(uint8_t y);
 void cdg_fill_screen(uint8_t color);
 void cdg_fill_tile(void);
 void cdg_memory_preset(void);
-void cdg_color_planes(void);
+uint8_t cdg_color_planes(void);
 void cdg_correct_pack(void);
+
+/* player17_tiles.c */
+void cdg_border_preset(void);
+void cdg_load_colors_low(void);
+void cdg_load_colors(uint8_t x);
+void cdg_load_colors_high(void);
+void cdg_tile_block(void);
+void cdg_draw_tile(void);
+void cdg_tile_block_xor(void);
+bool cdg_tile_off_screen(void);
+void cdg_column_on(uint8_t column);
+void cdg_row_on(uint8_t row);
+void cdg_read_tile(void);
+void cdg_tile_place(void);
+void cdg_write_tile(void);
+void cdg_tile_rows(void);
+void cdg_row_bits(uint8_t dots);
+void cdg_row_planes(void);
+void cdg_tile_masks(void);
+void cdg_row_merge(void);
+
+/* player17_scroll.c */
+void cdg_scroll_preset(void);
+void cdg_scroll(void);
+void cdg_scroll_copy(void);
+void cdg_scroll_offsets(void);
+void cdg_scroll_tiles(void);
+void cdg_shift_rows_back(void);
+void cdg_shift_rows_on(void);
+void cdg_shift_columns_back(void);
+void cdg_shift_columns_on(void);
+void cdg_map_row_to(uint8_t row);
+void cdg_map_row_from(uint8_t row);
+void cdg_copy_map_column(void);
+void cdg_copy_map_row(void);
+void cdg_copy_words(uint8_t words);
+void cdg_fill_row(uint8_t row);
+void cdg_fill_column(uint8_t column, uint8_t y);
+void cdg_column_mask_fill(uint8_t mask);
+void cdg_copy_column(uint8_t y);
+void cdg_shift_column(void);
+void cdg_shift_word(uint8_t y);
+void cdg_column_masks(void);
+void cdg_fill_tile_row(void);
+void cdg_fill_tile_halves(void);
+void cdg_fill_half_tile(void);
+void cdg_mask_tile(uint8_t y);
 
 /* player17_menu.c */
 void cdg_frame(void);

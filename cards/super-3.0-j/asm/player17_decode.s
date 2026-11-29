@@ -65,8 +65,8 @@ cdg_unscramble:
 ; @card 17:4316 cdg_run_instruction
 ; WHAT IT DOES: Runs the routine of a CD+G instruction.
 ; HOW: Its word from the entry of CardCdgInstructions at Y into CardCdgHandler, and a JMP through it: the C
-; dispatches on the word, low byte read first. Only $43EA, the memory preset, is filed; the other seven
-; routines lie in code the map does not reach (it follows the table's first entry only) and are not filed.
+; dispatches on the word, low byte read first; the table is the card's ROM, so its last entry ($448A, tile block
+; XOR) is the default.
 ; WAITS: as the routine.
 ; Entry: Y the entry's offset. Exit: as the routine.
 cdg_run_instruction:
@@ -203,7 +203,8 @@ cdg_memory_preset_at0:
 ; HOW: Each colour's low four bits times four index CardCdgColorPlanes; its four bytes go to CardCdgColor0Planes or
 ; CardCdgColor1Planes.
 ; WAITS: no.
-; Entry: nothing. Exit: A the last plane byte, X its offset.
+; Entry: nothing. Exit: A the last plane byte, CardCdgColor1's plane 3 (cdg_column_mask_fill ANDs it into plane 0),
+; X its offset.
 cdg_color_planes:
     lda z:CardCdgColor0
     and #$0F
