@@ -6,25 +6,26 @@ untracked inputs). Rebase onto origin/main before work and before each push; nev
 ## State
 
 - Bank 17 is a CD+G player (banks 17-1B at $4000, from $E133, which the CD player's command 8 reaches). Every routine
-  the code map finds in it is filed, assembly and typed C: 78 blocks, M1 and M2 100% of 3,920 B.
+  the code map finds in it is filed, assembly and typed C: 121 blocks, M1 and M2 100% of 6,564 B. No
+  call_original_at is left in bank 17.
 - Files: `player17_start` (start, set-up, main loop), `player17_irq` (VDC handler), `player17_subcode` (CD handler,
   the ring, the Q subchannel, the deinterleave), `player17_decode` (P and Q parity, the instruction dispatch, the
-  memory preset), `player17_menu` (the menu, the drive, the sprites); `include/player17.h`.
+  memory preset), `player17_tiles` (border preset, colour loads, tile blocks), `player17_scroll` (scroll preset and
+  copy), `player17_menu` (the menu, the drive, the sprites); `include/player17.h`.
 - Bank 00 entries split for bank 17's calls: `sat_put_sprite` (00:E643, inside ex_sprput) and `card_start_player`
-  (00:E12C, inside card_reset). `card_start_program17` now goes to `cdg_start`.
+  (00:E12C, inside card_reset). `card_start_program17` goes to `cdg_start`.
 - Names: `CardCdg*` (symbols.csv), records `CardCdgZeroPage` (its record row is first in records.csv so its names are
-  claimed before CardZeroPage's wide fields are checked; its pointers are byte pairs), `CardCdgRam`, `CardCdgTables`,
-  `CardCdgSpriteTilesTable`. $3FBB/$3FC0 are bank 4's pad repeat bytes, same use.
+  claimed before CardZeroPage's wide fields are checked; its pointers are byte pairs), `CardCdgTileRam`, `CardCdgRam`,
+  `CardCdgTables`, `CardCdgSpriteTilesTable`. $3FBB/$3FC0 are bank 4's pad repeat bytes, same use.
+- cardmap (by ruling): a pointer loaded from a table with an unknown index is read in entries as wide as the run of
+  columns loaded with an index (the $4E8D list: key and word, to a key with bit 7 set); a call_original_at whose
+  jump the map follows to card code from a ROM table leaves its routine unfinished.
 
-## What is left: the seven CD+G instruction routines
+## Open
 
-`cdg_run_instruction` (17:4316) jumps through the table at $4E8D: 1 $43EA memory preset (filed), 2 $4402 border
-preset, 6 $4446 tile block, $14 $44B6 scroll preset, $18 $44BE scroll copy, $1E $440B and $1F $4442 load colours
-0-7 and 8-15, $26 $448A tile block XOR. The map follows the table's first entry only (the loop's Y), so $4402-$4E8C
-(about 2,600 B with their helpers, e.g. $4490, $449B, $44A9, $44C4, $454F, $4574, $45A5, $45DB, $4602, $462E, $463B,
-$4648, $464F, $4689, $46EA, $471C, $47B4, $486E, $4929, $4979) is not counted and not filed; their words are still
-reached through `call_original_at` in the dispatch, which the progress counts as a vector (it is the card's code).
-File them as their own routines, then give the dispatch a case for each word.
+- Jumps through the RAM user vectors in bank 00 (jump_user_irq1 and the like) still count as the program's: the map
+  roots the values the card stores there (bank 17's $4202, $54D8; bank 4's $4FC1, $5008) separately, not as targets of
+  those jumps. Whether those should count as card code is a question for a ruling.
 
 ## How it is filed
 
