@@ -58,3 +58,11 @@ $A fade out, $B add to program, $C clear program, $D intro scan, $E repeat, $F A
 $11 auto pause (all filed); $12-$1B the digits ($4BA9, filed).
 
 ## Bank 17 belongs to another writer (writer/card-17)
+
+## Ruling: ex_rnd's V (merger, 2026-11-28)
+
+At 04:4BE6 and 04:4C26 the caller's V reaches only the flags byte ex_rnd pushes; it lies below the stack pointer
+after the call and nothing reads it. A stack byte nothing reads is not game state (the same ruling as the block
+moves' pushed registers), so V is not threaded through the main loop: the C passes V clear, and the routine's
+header says that V is not carried and why. If you find anything that does read that byte, from the bytes, the
+ruling falls and V is threaded to that reader.
