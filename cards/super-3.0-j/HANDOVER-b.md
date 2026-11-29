@@ -33,12 +33,16 @@ code the map misses because it takes $00 (CardPlayerCommand) as constant.
 
 ## What blocks the rest of bank 04
 
-1. **ex_rnd takes the flags.** `ex_rnd` ($E0BA) uses C and pushes the flags byte, so $4BE6 and $4C26 must supply
-   it. At those calls I and D are 0 and C is the last compare's. V is 0 after `ex_bcdbin` of a valid BCD byte;
-   $4BE6 converts the disc's first and last track numbers first, so V is the entry's V only when both have a high
-   digit of $A or more. From $409F that entry V comes through $4C99's arithmetic. Needs the maintainer's ruling.
+1. **ex_rnd's V, waiting on the maintainer.** $4BE6 and $4C26 call `ex_rnd` ($E0BA), which pushes the flags byte.
+   At those calls I and D are 0 and C is the last compare's. V is 0 unless the disc's first and last track
+   numbers both have a high digit of $A or more; then it is the caller's entry V (from $409F, from the main
+   loop's arithmetic).
+   Measured: the card's 13,734 found instructions hold no BVC and no BVS, and the only PHP and PLP are
+   `ex_rnd`'s, $F034's, $FDB5's and bank 3's math, so nothing tests that V. The merger's ruling: then do not
+   thread it. Taking it as 0 changes one dead stack byte in that case, so it waits for the maintainer's own yes.
 2. **The reset is not filed** (bank 00, the other writer's): $4A09 ends `jmp $E000` or `txs; jmp $4006`, and
-   $55E8 ends `jmp $E133`, inside the reset.
+   $55E8 ends `jmp $E133`, inside the reset. The merger's ruling: leave both to the bank 00 writer until the
+   reset has C.
 
 Left: $4000-$4091 (main loop), $4092-$40E1 (the two checks and the dispatch; table $40E2, 18 words, by the command
 0 to $11), $4106-$4162 (play and $4154), $4301 (pause), $43DA-$448F (forward; split at $43DF and $43F9),
@@ -53,7 +57,4 @@ $44CD and $4552.
 $A fade out, $B add to program, $C clear program, $D intro scan, $E repeat, $F A-B span, $10 play order,
 $11 auto pause (all filed); $12-$1B the digits ($4BA9, filed).
 
-## Next: bank 17 (nothing of it read yet)
-
-Roots: $4000 (from the reset's `jmp $4000` at $E133), $4202 stored at $2202, $54D8 stored at $2200
-(`cardmap.py`). 3,920 B of code.
+## Bank 17 belongs to another writer (writer/card-17)
