@@ -30,27 +30,52 @@ typedef struct {
     uint8_t crc_lo; /* CardCdgCrcLo */
     uint8_t ring_was_empty; /* CardCdgRingWasEmpty */
     uint8_t _gap_000D[1]; /* no name yet: $200D-$200D */
-    union { uint8_t pack_to[2]; struct { uint8_t _pad_pack_to_hi[1]; uint8_t pack_to_hi; }; struct { uint8_t vdc_list; }; struct { uint8_t _pad_vdc_list_hi[1]; uint8_t vdc_list_hi; }; struct { uint8_t tile_number; }; struct { uint8_t _pad_tile_number_hi[1]; uint8_t tile_number_hi; }; }; /* CardCdgPackTo */
-    uint8_t _gap_0010[2]; /* no name yet: $2010-$2011 */
+    union { uint8_t pack_to[2]; struct { uint8_t _pad_pack_to_hi[1]; uint8_t pack_to_hi; }; struct { uint8_t vdc_list; }; struct { uint8_t _pad_vdc_list_hi[1]; uint8_t vdc_list_hi; }; struct { uint8_t tile_number; }; struct { uint8_t _pad_tile_number_hi[1]; uint8_t tile_number_hi; }; struct { uint8_t vram_to; }; struct { uint8_t _pad_vram_to_hi[1]; uint8_t vram_to_hi; }; }; /* CardCdgPackTo */
+    union { uint8_t pixels_at; uint8_t vram_from; }; /* CardCdgPixelsAt */
+    union { uint8_t pixels_at_hi; uint8_t vram_from_hi; }; /* CardCdgPixelsAtHi */
     uint8_t q_at; /* CardCdgQAt */
     uint8_t q_at_hi; /* CardCdgQAtHi */
-    uint8_t _gap_0014[5]; /* no name yet: $2014-$2018 */
+    union { uint8_t color_first; uint8_t words_from; }; /* CardCdgColorFirst */
+    union { uint8_t color_low; uint8_t words_to; }; /* CardCdgColorLow */
+    union { uint8_t color_second; uint8_t shift_in; }; /* CardCdgColorSecond */
+    uint8_t shift_out; /* CardCdgShiftOut */
+    uint8_t channel_high; /* CardCdgChannelHigh */
     uint8_t offset_x; /* CardCdgOffsetX */
     uint8_t offset_y; /* CardCdgOffsetY */
     uint8_t column_shift; /* CardCdgColumnShift */
     uint8_t row_shift; /* CardCdgRowShift */
     uint8_t handler; /* CardCdgHandler */
     uint8_t handler_hi; /* CardCdgHandlerHi */
-    uint8_t _gap_001F[4]; /* no name yet: $201F-$2022 */
+    uint8_t column; /* CardCdgColumn */
+    uint8_t shift_kind; /* CardCdgShiftKind */
+    uint8_t row; /* CardCdgRow */
+    uint8_t row_half; /* CardCdgRowHalf */
     uint8_t color0; /* CardCdgColor0 */
     uint8_t color1; /* CardCdgColor1 */
-    uint8_t _gap_0025[7]; /* no name yet: $2025-$202B */
+    uint8_t xor; /* CardCdgXor */
+    uint8_t tile_at; /* CardCdgTileAt */
+    uint8_t tile_at_hi; /* CardCdgTileAtHi */
+    uint8_t mask; /* CardCdgMask */
+    uint8_t mask_right; /* CardCdgMaskRight */
+    uint8_t mask_kept; /* CardCdgMaskKept */
+    uint8_t mask_right_kept; /* CardCdgMaskRightKept */
     uint8_t color0_planes[4]; /* CardCdgColor0Planes */
     uint8_t color1_planes[4]; /* CardCdgColor1Planes */
-    uint8_t _gap_0034[18]; /* no name yet: $2034-$2045 */
+    uint8_t row_at; /* CardCdgRowAt */
+    uint8_t rows_left; /* CardCdgRowsLeft */
+    uint8_t row_bits; /* CardCdgRowBits */
+    uint8_t row_bits_right; /* CardCdgRowBitsRight */
+    uint8_t left_planes[4]; /* CardCdgLeftPlanes */
+    uint8_t right_planes[4]; /* CardCdgRightPlanes */
+    uint8_t new_scroll_x; /* CardCdgNewScrollX */
+    uint8_t new_scroll_x_hi; /* CardCdgNewScrollXHi */
+    uint8_t new_scroll_y; /* CardCdgNewScrollY */
+    uint8_t new_scroll_y_hi; /* CardCdgNewScrollYHi */
+    uint8_t new_offset_x; /* CardCdgNewOffsetX */
+    uint8_t new_offset_y; /* CardCdgNewOffsetY */
     uint8_t scrolled_x; /* CardCdgScrolledX */
     uint8_t scrolled_y; /* CardCdgScrolledY */
-    uint8_t _gap_0048[1]; /* no name yet: $2048-$2048 */
+    uint8_t scroll_copy; /* CardCdgScrollCopy */
     uint8_t pack[24]; /* CardCdgPack */
     uint8_t _gap_0061[48]; /* no name yet: $2061-$2090 */
     uint8_t syndromes[4]; /* CardCdgSyndromes */
@@ -104,20 +129,58 @@ _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vdc_list) == Car
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vdc_list_hi) == CardCdgVdcListHi, "CardCdgZeroPage.vdc_list_hi is not at CardCdgVdcListHi");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, tile_number) == CardCdgTileNumber, "CardCdgZeroPage.tile_number is not at CardCdgTileNumber");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, tile_number_hi) == CardCdgTileNumberHi, "CardCdgZeroPage.tile_number_hi is not at CardCdgTileNumberHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vram_to) == CardCdgVramTo, "CardCdgZeroPage.vram_to is not at CardCdgVramTo");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vram_to_hi) == CardCdgVramToHi, "CardCdgZeroPage.vram_to_hi is not at CardCdgVramToHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, pixels_at) + 0 == CardCdgPixelsAt, "CardCdgZeroPage.pixels_at is not at CardCdgPixelsAt");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vram_from) == CardCdgVramFrom, "CardCdgZeroPage.vram_from is not at CardCdgVramFrom");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, pixels_at_hi) + 0 == CardCdgPixelsAtHi, "CardCdgZeroPage.pixels_at_hi is not at CardCdgPixelsAtHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, vram_from_hi) == CardCdgVramFromHi, "CardCdgZeroPage.vram_from_hi is not at CardCdgVramFromHi");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, q_at) + 0 == CardCdgQAt, "CardCdgZeroPage.q_at is not at CardCdgQAt");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, q_at_hi) + 0 == CardCdgQAtHi, "CardCdgZeroPage.q_at_hi is not at CardCdgQAtHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color_first) + 0 == CardCdgColorFirst, "CardCdgZeroPage.color_first is not at CardCdgColorFirst");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, words_from) == CardCdgWordsFrom, "CardCdgZeroPage.words_from is not at CardCdgWordsFrom");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color_low) + 0 == CardCdgColorLow, "CardCdgZeroPage.color_low is not at CardCdgColorLow");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, words_to) == CardCdgWordsTo, "CardCdgZeroPage.words_to is not at CardCdgWordsTo");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color_second) + 0 == CardCdgColorSecond, "CardCdgZeroPage.color_second is not at CardCdgColorSecond");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, shift_in) == CardCdgShiftIn, "CardCdgZeroPage.shift_in is not at CardCdgShiftIn");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, shift_out) + 0 == CardCdgShiftOut, "CardCdgZeroPage.shift_out is not at CardCdgShiftOut");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, channel_high) + 0 == CardCdgChannelHigh, "CardCdgZeroPage.channel_high is not at CardCdgChannelHigh");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, offset_x) + 0 == CardCdgOffsetX, "CardCdgZeroPage.offset_x is not at CardCdgOffsetX");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, offset_y) + 0 == CardCdgOffsetY, "CardCdgZeroPage.offset_y is not at CardCdgOffsetY");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, column_shift) + 0 == CardCdgColumnShift, "CardCdgZeroPage.column_shift is not at CardCdgColumnShift");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row_shift) + 0 == CardCdgRowShift, "CardCdgZeroPage.row_shift is not at CardCdgRowShift");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, handler) + 0 == CardCdgHandler, "CardCdgZeroPage.handler is not at CardCdgHandler");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, handler_hi) + 0 == CardCdgHandlerHi, "CardCdgZeroPage.handler_hi is not at CardCdgHandlerHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, column) + 0 == CardCdgColumn, "CardCdgZeroPage.column is not at CardCdgColumn");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, shift_kind) + 0 == CardCdgShiftKind, "CardCdgZeroPage.shift_kind is not at CardCdgShiftKind");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row) + 0 == CardCdgRow, "CardCdgZeroPage.row is not at CardCdgRow");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row_half) + 0 == CardCdgRowHalf, "CardCdgZeroPage.row_half is not at CardCdgRowHalf");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color0) + 0 == CardCdgColor0, "CardCdgZeroPage.color0 is not at CardCdgColor0");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color1) + 0 == CardCdgColor1, "CardCdgZeroPage.color1 is not at CardCdgColor1");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, xor) + 0 == CardCdgXor, "CardCdgZeroPage.xor is not at CardCdgXor");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, tile_at) + 0 == CardCdgTileAt, "CardCdgZeroPage.tile_at is not at CardCdgTileAt");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, tile_at_hi) + 0 == CardCdgTileAtHi, "CardCdgZeroPage.tile_at_hi is not at CardCdgTileAtHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, mask) + 0 == CardCdgMask, "CardCdgZeroPage.mask is not at CardCdgMask");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, mask_right) + 0 == CardCdgMaskRight, "CardCdgZeroPage.mask_right is not at CardCdgMaskRight");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, mask_kept) + 0 == CardCdgMaskKept, "CardCdgZeroPage.mask_kept is not at CardCdgMaskKept");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, mask_right_kept) + 0 == CardCdgMaskRightKept, "CardCdgZeroPage.mask_right_kept is not at CardCdgMaskRightKept");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color0_planes) + 0 == CardCdgColor0Planes, "CardCdgZeroPage.color0_planes is not at CardCdgColor0Planes");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, color1_planes) + 0 == CardCdgColor1Planes, "CardCdgZeroPage.color1_planes is not at CardCdgColor1Planes");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row_at) + 0 == CardCdgRowAt, "CardCdgZeroPage.row_at is not at CardCdgRowAt");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, rows_left) + 0 == CardCdgRowsLeft, "CardCdgZeroPage.rows_left is not at CardCdgRowsLeft");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row_bits) + 0 == CardCdgRowBits, "CardCdgZeroPage.row_bits is not at CardCdgRowBits");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, row_bits_right) + 0 == CardCdgRowBitsRight, "CardCdgZeroPage.row_bits_right is not at CardCdgRowBitsRight");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, left_planes) + 0 == CardCdgLeftPlanes, "CardCdgZeroPage.left_planes is not at CardCdgLeftPlanes");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, right_planes) + 0 == CardCdgRightPlanes, "CardCdgZeroPage.right_planes is not at CardCdgRightPlanes");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_scroll_x) + 0 == CardCdgNewScrollX, "CardCdgZeroPage.new_scroll_x is not at CardCdgNewScrollX");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_scroll_x_hi) + 0 == CardCdgNewScrollXHi, "CardCdgZeroPage.new_scroll_x_hi is not at CardCdgNewScrollXHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_scroll_y) + 0 == CardCdgNewScrollY, "CardCdgZeroPage.new_scroll_y is not at CardCdgNewScrollY");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_scroll_y_hi) + 0 == CardCdgNewScrollYHi, "CardCdgZeroPage.new_scroll_y_hi is not at CardCdgNewScrollYHi");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_offset_x) + 0 == CardCdgNewOffsetX, "CardCdgZeroPage.new_offset_x is not at CardCdgNewOffsetX");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, new_offset_y) + 0 == CardCdgNewOffsetY, "CardCdgZeroPage.new_offset_y is not at CardCdgNewOffsetY");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, scrolled_x) + 0 == CardCdgScrolledX, "CardCdgZeroPage.scrolled_x is not at CardCdgScrolledX");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, scrolled_y) + 0 == CardCdgScrolledY, "CardCdgZeroPage.scrolled_y is not at CardCdgScrolledY");
+_Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, scroll_copy) + 0 == CardCdgScrollCopy, "CardCdgZeroPage.scroll_copy is not at CardCdgScrollCopy");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, pack) + 0 == CardCdgPack, "CardCdgZeroPage.pack is not at CardCdgPack");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, syndromes) + 0 == CardCdgSyndromes, "CardCdgZeroPage.syndromes is not at CardCdgSyndromes");
 _Static_assert(CardCdgZeroPage_BASE + offsetof(CardCdgZeroPage, syndrome_logs) + 0 == CardCdgSyndromeLogs, "CardCdgZeroPage.syndrome_logs is not at CardCdgSyndromeLogs");
@@ -1553,6 +1616,16 @@ _Static_assert(sizeof(CardGraphicsEntries) == 0x22, "CardGraphicsEntries size");
 _Static_assert(CardGraphicsEntries_BASE + offsetof(CardGraphicsEntries, list) + 0 == CardGrpEntries, "CardGraphicsEntries.list is not at CardGrpEntries");
 #define CGRPE ((CardGraphicsEntries *)CardGraphicsEntries_BASE)
 
+/* CardCdgTileRam: one struct at $22D0, 1 element(s), 128 bytes */
+#define CardCdgTileRam_BASE 0x22D0
+#define CardCdgTileRam_COUNT 1
+typedef struct {
+    uint8_t tile_buffer[128]; /* CardCdgTileBuffer */
+} CardCdgTileRam;
+_Static_assert(sizeof(CardCdgTileRam) == 0x80, "CardCdgTileRam size");
+_Static_assert(CardCdgTileRam_BASE + offsetof(CardCdgTileRam, tile_buffer) + 0 == CardCdgTileBuffer, "CardCdgTileRam.tile_buffer is not at CardCdgTileBuffer");
+#define CCDGTB ((CardCdgTileRam *)CardCdgTileRam_BASE)
+
 /* CardCdgRam: one struct at $2350, 1 element(s), 6758 bytes */
 #define CardCdgRam_BASE 0x2350
 #define CardCdgRam_COUNT 1
@@ -1604,7 +1677,12 @@ typedef struct {
     uint8_t _gap_0162[3211]; /* no name yet: $4202-$4E8C */
     uint8_t instructions[25]; /* CardCdgInstructions */
     uint8_t color_planes[64]; /* CardCdgColorPlanes */
-    uint8_t _gap_0E46[1045]; /* no name yet: $4EE6-$52FA */
+    uint8_t masks[8]; /* CardCdgMasks */
+    uint8_t row_offsets[16]; /* CardCdgRowOffsets */
+    uint8_t shift_kinds[4]; /* CardCdgShiftKinds */
+    uint8_t columns_at[104]; /* CardCdgColumnsAt */
+    uint8_t rows_at[36]; /* CardCdgRowsAt */
+    uint8_t _gap_0EEE[877]; /* no name yet: $4F8E-$52FA */
     uint8_t times_alpha[64]; /* CardCdgTimesAlpha */
     uint8_t times_alpha2[64]; /* CardCdgTimesAlpha2 */
     uint8_t times_alpha3[64]; /* CardCdgTimesAlpha3 */
@@ -1626,6 +1704,11 @@ _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, vdc_setup) + 0 == Ca
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, sprite_colors) + 0 == CardCdgSpriteColors, "CardCdgTables.sprite_colors is not at CardCdgSpriteColors");
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, instructions) + 0 == CardCdgInstructions, "CardCdgTables.instructions is not at CardCdgInstructions");
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, color_planes) + 0 == CardCdgColorPlanes, "CardCdgTables.color_planes is not at CardCdgColorPlanes");
+_Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, masks) + 0 == CardCdgMasks, "CardCdgTables.masks is not at CardCdgMasks");
+_Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, row_offsets) + 0 == CardCdgRowOffsets, "CardCdgTables.row_offsets is not at CardCdgRowOffsets");
+_Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, shift_kinds) + 0 == CardCdgShiftKinds, "CardCdgTables.shift_kinds is not at CardCdgShiftKinds");
+_Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, columns_at) + 0 == CardCdgColumnsAt, "CardCdgTables.columns_at is not at CardCdgColumnsAt");
+_Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, rows_at) + 0 == CardCdgRowsAt, "CardCdgTables.rows_at is not at CardCdgRowsAt");
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, times_alpha) + 0 == CardCdgTimesAlpha, "CardCdgTables.times_alpha is not at CardCdgTimesAlpha");
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, times_alpha2) + 0 == CardCdgTimesAlpha2, "CardCdgTables.times_alpha2 is not at CardCdgTimesAlpha2");
 _Static_assert(CardCdgTables_BASE + offsetof(CardCdgTables, times_alpha3) + 0 == CardCdgTimesAlpha3, "CardCdgTables.times_alpha3 is not at CardCdgTimesAlpha3");

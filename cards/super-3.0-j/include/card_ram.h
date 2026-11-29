@@ -653,5 +653,49 @@
 #define CardCdgNumberSpritesStart 0x5D83 /* bank 17: CardCdgNumberSprites as they start */
 #define CardCdgMenuSpritesStart 0x5DDB /* bank 17: CardCdgMenuSprites as they start */
 #define CardCdgSpriteTiles 0xABFB /* bank 7 at $A000 as bank 17 maps it: the sprites' patterns for VRAM $1000, $1400 bytes */
+#define CardCdgVramTo 0x200E /* bank 17: the VRAM address a scroll writes the map or a column's tiles to (MAWR) */
+#define CardCdgVramToHi 0x200F /* bank 17: the VRAM address a scroll writes to: high byte */
+#define CardCdgPixelsAt 0x2010 /* bank 17: the next byte of a tile block's twelve rows of pixels, read through */
+#define CardCdgPixelsAtHi 0x2011 /* bank 17: the next byte of a tile block's pixels: high byte */
+#define CardCdgVramFrom 0x2010 /* bank 17: the VRAM address a scroll reads the map or a column's tiles from (MARR) */
+#define CardCdgVramFromHi 0x2011 /* bank 17: the VRAM address a scroll reads from: high byte */
+#define CardCdgColorFirst 0x2014 /* bank 17: a colour's first byte (four bits of red, two of green), shifted as the VCE's word is built */
+#define CardCdgWordsFrom 0x2014 /* bank 17: the words cdg_shift_column reads from CardCdgVramFrom and writes back: 16 or 32 */
+#define CardCdgColorLow 0x2015 /* bank 17: the low byte of the VCE's word being built from a colour */
+#define CardCdgWordsTo 0x2015 /* bank 17: the words cdg_shift_column reads from CardCdgVramTo: 16 or 32 */
+#define CardCdgColorSecond 0x2016 /* bank 17: a colour's second byte (two bits of green, four of blue) */
+#define CardCdgShiftIn 0x2016 /* bank 17: the byte the four bits shifted from the next tile pass through in cdg_shift_word */
+#define CardCdgShiftOut 0x2017 /* bank 17: a row's bits shifted for the tile on the left in cdg_shift_word */
+#define CardCdgChannelHigh 0x2018 /* bank 17: bits 4 and 5 of a tile block's first colour, the channel's high bits */
+#define CardCdgColumn 0x201F /* bank 17: the column of the picture a tile block or a scroll works on, 0 to 51, after CardCdgColumnShift */
+#define CardCdgShiftKind 0x2020 /* bank 17: how a column's six dots sit in the 8-dot tiles, from CardCdgShiftKinds: 0 two left, 1 as they are, 2 two right, 3 four right */
+#define CardCdgRow 0x2021 /* bank 17: the row of the picture a tile block or a scroll works on, 0 to 17, after CardCdgRowShift */
+#define CardCdgRowHalf 0x2022 /* bank 17: bit 0 of CardCdgRow: an odd row starts four dots down a tile */
+#define CardCdgXor 0x2025 /* bank 17: 1 when the tile block's dots are XORed onto the picture (instruction $26); 0 drawn over it */
+#define CardCdgTileAt 0x2026 /* bank 17: the VRAM address of the tile the block or the row starts in */
+#define CardCdgTileAtHi 0x2027 /* bank 17: the VRAM address of the tile: high byte */
+#define CardCdgMask 0x2028 /* bank 17: the dots of the left tile's row the column covers, from CardCdgMasks */
+#define CardCdgMaskRight 0x2029 /* bank 17: the dots of the right tile's row the column covers; 0 when the column lies in one tile */
+#define CardCdgMaskKept 0x202A /* bank 17: CardCdgMask kept while cdg_copy_column works out the next column's */
+#define CardCdgMaskRightKept 0x202B /* bank 17: CardCdgMaskRight kept while cdg_copy_column works out the next column's */
+#define CardCdgRowAt 0x2034 /* bank 17: the next row of the tile block in the buffer, an index into CardCdgRowOffsets */
+#define CardCdgRowsLeft 0x2035 /* bank 17: the tile block's rows still to draw, from 12 */
+#define CardCdgRowBits 0x2036 /* bank 17: a row of the tile block's six dots, placed for the left tile */
+#define CardCdgRowBitsRight 0x2037 /* bank 17: the dots of the row shifted out into the right tile */
+#define CardCdgLeftPlanes 0x2038 /* bank 17: a row's four plane bytes for the left tile, colours 0 and 1 by the dots */
+#define CardCdgRightPlanes 0x203C /* bank 17: a row's four plane bytes for the right tile */
+#define CardCdgNewScrollX 0x2040 /* bank 17: CardScrollX as a scroll moves it */
+#define CardCdgNewScrollXHi 0x2041 /* bank 17: CardScrollX as a scroll moves it: high byte */
+#define CardCdgNewScrollY 0x2042 /* bank 17: CardScrollY as a scroll moves it */
+#define CardCdgNewScrollYHi 0x2043 /* bank 17: CardScrollY as a scroll moves it: high byte */
+#define CardCdgNewOffsetX 0x2044 /* bank 17: the scroll's dots across, 0 to 7, for CardCdgOffsetX */
+#define CardCdgNewOffsetY 0x2045 /* bank 17: the scroll's dots down, 0 to 15, for CardCdgOffsetY */
+#define CardCdgScrollCopy 0x2048 /* bank 17: 1 for a scroll copy (instruction $18): what leaves the screen comes back on the other side; 0 a preset, filled with the colour */
+#define CardCdgTileBuffer 0x22D0 /* bank 17: the tiles a tile block or a scroll works on, read from VRAM: two tiles of a tile row, then two of the row below */
+#define CardCdgMasks 0x4EE6 /* bank 17: by CardCdgShiftKind, the dots of the left and the right tile a column covers */
+#define CardCdgRowOffsets 0x4EEE /* bank 17: by the row of a tile block (and four on for an odd row), its offset in CardCdgTileBuffer */
+#define CardCdgShiftKinds 0x4EFE /* bank 17: by a column's low two bits, its CardCdgShiftKind */
+#define CardCdgColumnsAt 0x4F02 /* bank 17: by the column, 0 to 51, the offset of its first tile in VRAM, as words */
+#define CardCdgRowsAt 0x4F6A /* bank 17: by the row, 0 to 17, the VRAM address of its first tile, as words */
 
 #endif

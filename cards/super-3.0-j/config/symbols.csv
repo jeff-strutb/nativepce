@@ -650,3 +650,47 @@ D6,zp,CardCdgSubcodeBefore,bank 17: the subcode byte cdg_frame saw before
 5D83,abs,CardCdgNumberSpritesStart,bank 17: CardCdgNumberSprites as they start
 5DDB,abs,CardCdgMenuSpritesStart,bank 17: CardCdgMenuSprites as they start
 ABFB,abs,CardCdgSpriteTiles,"bank 7 at $A000 as bank 17 maps it: the sprites' patterns for VRAM $1000, $1400 bytes"
+0E,zp,CardCdgVramTo,"bank 17: the VRAM address a scroll writes the map or a column's tiles to (MAWR)"
+0F,zp,CardCdgVramToHi,bank 17: the VRAM address a scroll writes to: high byte
+10,zp,CardCdgPixelsAt,"bank 17: the next byte of a tile block's twelve rows of pixels, read through"
+11,zp,CardCdgPixelsAtHi,bank 17: the next byte of a tile block's pixels: high byte
+10,zp,CardCdgVramFrom,"bank 17: the VRAM address a scroll reads the map or a column's tiles from (MARR)"
+11,zp,CardCdgVramFromHi,bank 17: the VRAM address a scroll reads from: high byte
+14,zp,CardCdgColorFirst,"bank 17: a colour's first byte (four bits of red, two of green), shifted as the VCE's word is built"
+14,zp,CardCdgWordsFrom,bank 17: the words cdg_shift_column reads from CardCdgVramFrom and writes back: 16 or 32
+15,zp,CardCdgColorLow,bank 17: the low byte of the VCE's word being built from a colour
+15,zp,CardCdgWordsTo,bank 17: the words cdg_shift_column reads from CardCdgVramTo: 16 or 32
+16,zp,CardCdgColorSecond,"bank 17: a colour's second byte (two bits of green, four of blue)"
+16,zp,CardCdgShiftIn,bank 17: the byte the four bits shifted from the next tile pass through in cdg_shift_word
+17,zp,CardCdgShiftOut,bank 17: a row's bits shifted for the tile on the left in cdg_shift_word
+18,zp,CardCdgChannelHigh,"bank 17: bits 4 and 5 of a tile block's first colour, the channel's high bits"
+1F,zp,CardCdgColumn,"bank 17: the column of the picture a tile block or a scroll works on, 0 to 51, after CardCdgColumnShift"
+20,zp,CardCdgShiftKind,"bank 17: how a column's six dots sit in the 8-dot tiles, from CardCdgShiftKinds: 0 two left, 1 as they are, 2 two right, 3 four right"
+21,zp,CardCdgRow,"bank 17: the row of the picture a tile block or a scroll works on, 0 to 17, after CardCdgRowShift"
+22,zp,CardCdgRowHalf,"bank 17: bit 0 of CardCdgRow: an odd row starts four dots down a tile"
+25,zp,CardCdgXor,bank 17: 1 when the tile block's dots are XORed onto the picture (instruction $26); 0 drawn over it
+26,zp,CardCdgTileAt,bank 17: the VRAM address of the tile the block or the row starts in
+27,zp,CardCdgTileAtHi,bank 17: the VRAM address of the tile: high byte
+28,zp,CardCdgMask,"bank 17: the dots of the left tile's row the column covers, from CardCdgMasks"
+29,zp,CardCdgMaskRight,"bank 17: the dots of the right tile's row the column covers; 0 when the column lies in one tile"
+2A,zp,CardCdgMaskKept,bank 17: CardCdgMask kept while cdg_copy_column works out the next column's
+2B,zp,CardCdgMaskRightKept,bank 17: CardCdgMaskRight kept while cdg_copy_column works out the next column's
+34,zp,CardCdgRowAt,"bank 17: the next row of the tile block in the buffer, an index into CardCdgRowOffsets"
+35,zp,CardCdgRowsLeft,"bank 17: the tile block's rows still to draw, from 12"
+36,zp,CardCdgRowBits,"bank 17: a row of the tile block's six dots, placed for the left tile"
+37,zp,CardCdgRowBitsRight,bank 17: the dots of the row shifted out into the right tile
+38,zp,CardCdgLeftPlanes,"bank 17: a row's four plane bytes for the left tile, colours 0 and 1 by the dots"
+3C,zp,CardCdgRightPlanes,bank 17: a row's four plane bytes for the right tile
+40,zp,CardCdgNewScrollX,bank 17: CardScrollX as a scroll moves it
+41,zp,CardCdgNewScrollXHi,bank 17: CardScrollX as a scroll moves it: high byte
+42,zp,CardCdgNewScrollY,bank 17: CardScrollY as a scroll moves it
+43,zp,CardCdgNewScrollYHi,bank 17: CardScrollY as a scroll moves it: high byte
+44,zp,CardCdgNewOffsetX,"bank 17: the scroll's dots across, 0 to 7, for CardCdgOffsetX"
+45,zp,CardCdgNewOffsetY,"bank 17: the scroll's dots down, 0 to 15, for CardCdgOffsetY"
+48,zp,CardCdgScrollCopy,"bank 17: 1 for a scroll copy (instruction $18): what leaves the screen comes back on the other side; 0 a preset, filled with the colour"
+22D0,abs,CardCdgTileBuffer,"bank 17: the tiles a tile block or a scroll works on, read from VRAM: two tiles of a tile row, then two of the row below"
+4EE6,abs,CardCdgMasks,"bank 17: by CardCdgShiftKind, the dots of the left and the right tile a column covers"
+4EEE,abs,CardCdgRowOffsets,"bank 17: by the row of a tile block (and four on for an odd row), its offset in CardCdgTileBuffer"
+4EFE,abs,CardCdgShiftKinds,"bank 17: by a column's low two bits, its CardCdgShiftKind"
+4F02,abs,CardCdgColumnsAt,"bank 17: by the column, 0 to 51, the offset of its first tile in VRAM, as words"
+4F6A,abs,CardCdgRowsAt,"bank 17: by the row, 0 to 17, the VRAM address of its first tile, as words"
