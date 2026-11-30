@@ -80,12 +80,12 @@ uint32_t npce_text_read(char *buffer, uint32_t max);
 
 /* ---- saves and game data: docs/api.md section 8 ------------------------------------ */
 
-int  npce_save_write(const char *name, const void *data, uint32_t size);
+int  npce_save_write(const char *name, const void *data, uint32_t size);   /* 0 taken, written off the game thread; -1 refused */
 int  npce_save_read(const char *name, void *data, uint32_t size);      /* bytes read, or -1 */
 void npce_save_delete(const char *name);
 int  npce_save_in_game_folder(void);   /* 1 when saves are in the game's folder now, 0 when in the system's */
 /* the most bytes the game's saves may hold together: 2,048 the console's backup memory,
-   131,072 a Memory Base 128's; 0, the default, none. A write past it fails (returns 0) */
+   131,072 a Memory Base 128's; 0, the default, none. A write past it is refused (returns -1) */
 void npce_save_limit_set(uint32_t bytes);
 
 typedef struct npce_asset { uint32_t id; } npce_asset;

@@ -708,7 +708,7 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
 ## 8. Saves and game data
 
 ```c
-int  npce_save_write(const char *name, const void *data, uint32_t size);   /* written off the game thread */
+int  npce_save_write(const char *name, const void *data, uint32_t size);   /* written off the game thread; 0, or -1 refused */
 int  npce_save_read(const char *name, void *data, uint32_t size);          /* returns bytes read, or -1 */
 void npce_save_delete(const char *name);
 int  npce_save_in_game_folder(void);   /* 1 when saves are in the game's folder now, 0 when in the system's */
@@ -725,7 +725,7 @@ What a game saves and packages, and where its data comes from, is the game's.
 Memory Base 128's 128 KB were memory the System Card kept a file system in (`hardware-rules.md` B-1 to B-3). Here a
 save is a native file by its name, with no `.srm`, no header and no card file system. A game that wants the console's
 room sets `npce_save_limit_set(2048)` (or 131,072): the sizes of all its saves together, as files, are kept to it, and
-a write that would pass it fails and returns 0, as a full backup memory refused a file. Zero, the default, is no limit.
+a write that would pass it is refused and returns -1, as a full backup memory refused a file. Zero, the default, is no limit.
 The count is of the data written, not of the card's headers and checksums.
 
 **What the game packages replaces the disc** (plan, section 4). A converted CD game's data, read from the disc by

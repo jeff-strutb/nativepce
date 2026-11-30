@@ -291,8 +291,8 @@ Readings where `api.md` is silent, for the maintainer:
   `npce_controller_name` and `_label` give "" for it (no device is there to name).
 - Replayed keys going down in one update type in the order of their codes.
 - `npce_save_write` returns 0 for a write accepted and -1 for one refused, the limit's included, as the code did before.
-  `api.md` 8 and `npce.h` say a write past the limit "returns 0", which is the value of a write accepted: the two cannot
-  both hold, and which one is meant is the maintainer's to say.
+  `api.md` 8 and `npce.h` said a write past the limit "returns 0", the value of a write accepted; the maintainer kept -1
+  (2026-11-30) and their wording now says so.
 
 Not settled, for the maintainer (no API change made):
 

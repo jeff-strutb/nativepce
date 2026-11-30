@@ -379,8 +379,8 @@ the replay to a table worked out by hand, a run's state to be the same under ran
 in the window in real time, saves across runs, the limit, a write held on a FIFO while the game runs on, the save
 folders of `api.md` 8's table for headless and macOS, and assets headless and in the bundle; 12 faults planted in the
 engine and one in the game each fail. The 56 COMPARE scenes, `--prove`, `--prove-sound` and `music.py --prove` as at
-stage 7. For the maintainer: `npce_save_write`'s value for a write refused (`api.md` 8 says 0, which is a write
-accepted's); no way for a game to learn a background write's failure; the replay format's gaps (wheel, movement past the
+stage 7. `npce_save_write` returns -1 for a write refused (the maintainer, 2026-11-30: `api.md` 8 said 0, a
+write accepted's value, and was reworded). For the maintainer: no way for a game to learn a background write's failure; the replay format's gaps (wheel, movement past the
 window's edge, a controller's name). Not run: Windows, Linux, iOS and Android (their input and file code copied and not
 built; the Windows file code compiles with MinGW), a real controller (a DualShock 4 is paired here, not connected), touch,
 the mouse on a device.
