@@ -29,9 +29,9 @@ What is here is stages 0 to 9 of the plan:
   were not brought.
 - **The hardware's rules and the API (stage 1), for review:** [docs/hardware-rules.md](docs/hardware-rules.md), every
   rule of the hardware in scope with its source, some marked OPEN where the sources disagree;
-  [docs/api.md](docs/api.md), version 1.0, which maps every rule to a call or retires it;
+  [docs/api.md](docs/api.md), version 1.1, which maps every rule to a call or retires it;
   [docs/contract.md](docs/contract.md); and the header, [include/npce/npce.h](include/npce/npce.h), which declares all
-  of 1.0.
+  of 1.1 (1.0, and the room left and the list of saves: API 1.1, below).
 - **The picture (stage 3):** `src/engine/picture.c` (the calls of `api.md` 3.1 to 3.4 and their
   objects) and `src/engine/compose.c` (the picture as the renderer's draws), with the engine's programs in
   `src/engine/shaders` (GLSL, compiled for every backend by `src/render/shaders/build.sh`). Tile sets, maps and the
@@ -185,7 +185,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
                              and its decoders; the resampler
     third_party/             the two sound-file decoders (WAV, FLAC), unmodified, the commit and hashes in its README
     src/modules              the optional modules converted from the card's shared code (songs, font, canvas)
-    include/npce             the API's header, 1.0, and one header for each module
+    include/npce             the API's header, 1.1, and one header for each module
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
                              music (the sample voices, ADPCM and the music player), feature (input and saves),
                              modules (the song player, the font and the canvas, against the card's own C),
@@ -346,6 +346,57 @@ Not settled, for the maintainer (no API change made):
   host's, on hosts not built here.
 - `api.md` 7's `/* seq, id: 6.11 */` and 8's "the behaviour before 6.12" are nativeshvc's version numbers, not this
   API's.
+
+## API 1.1: the room left and the list of saves
+
+Stage 12's System Card guide found four of the card's entries with no native equivalent. The maintainer approved three
+(2026-11-30) and, once the first was found unable to be made deterministic, chose to add only the two of saves
+(2026-11-30, "Yes" to adding no status read):
+
+- `npce_save_space()`, for `bm_free`: the bytes a new save may hold under `npce_save_limit_set`'s limit, 0 when the
+  saves fill it, `UINT32_MAX` with none.
+- `npce_save_list(index, name, max, size)`, for `bm_files`: how many saves there are, and the `index`-th's name and size,
+  in the order of the names' bytes (unsigned, as `strcmp`), the same on every host and file system.
+
+**The moment they describe**: the saves as they will be once every write and delete the game has called is done, a write
+still being made off the game thread counted as made, a refused one not, a delete at once. That is the table the limit
+already kept on the game thread (stage 8), so neither reads the folder or depends on the writer's progress: the same
+answer at the same update on every run. A new run starts from the folder as it is. `files.c` keeps the table in name
+order; no host's code changed (the folder is read at start by `host_dir_files`, as before), so the Windows, Linux, iOS
+and Android builds take the change with the engine's own code.
+
+**Not added: a voice's or a song's status on the game thread** (`ad_stat`, `psg_mstat`, `psg_sstat`). The voices and
+the music code run on the device's clock and the game on its own, and the music code takes a message from the game at a
+tick that depends on how far ahead the audio thread has run. So whether a clip is playing at update N is a matter of the
+threads' timing, however the engine handed it back (a snapshot taken each update or a message back), and could not be
+the same on every run (`api.md` 2). The designs that make it deterministic change existing behaviour: making sound only
+as far as the updates have run (sound stops while paused or when the game runs slow, and every game gets a buffer of
+latency), or running the music code on the game thread; both contradict `api.md` 2 and 6.2 and are not a minor release.
+The maintainer chose neither: a game counts a play's or a song's length in updates itself (System Card guide, 4.3 and
+4.7), which is exact for a play given its rate in thousandths of a hertz. The fourth entry, `cd_pcmrd` (the music
+player's samples for a level), is not added until a game needs it.
+
+Found, for the maintainer (no change made):
+
+- `npce_track_read` (1.0) gives the game the mix's state as it is now, from the audio thread: in a window it differs from
+  run to run, against `api.md` 2's "the engine never hands the game anything from the render or audio threads".
+  Headless it is the same every run, the mix running in order.
+- A save named with a leading dot, `log.txt` or a name ending `.new` is accepted, counted and listed for the rest of the
+  run, but is not one the next run reads at start (those are the engine's own names), so the limit, the room and the list
+  differ after a restart. Refusing such names in `npce_save_write` would be a patch.
+- On a file system that ignores case (macOS's and Windows' defaults), `A.sav` and `a.sav` are one file, but two saves in
+  the run's table until the next start. The limit has counted them so since stage 8.
+
+Checked (`tests/feature/feature.py`, Checks): the room and the list at each step of the limit's table (2,048, 131,072
+and none, from a folder holding a save and three files that are not saves), a refused write, a write again, a delete;
+with two writes held on a FIFO at update 1 and still at update 30; in a new run from the folder; a limit set below the
+saves already there (0); eight unusual names (a space, `%`, punctuation, brackets, an upper case first letter, UTF-8 and
+127 bytes) in byte order, read back by name, the same list in three runs. Four faults planted each fail: the list in the
+order written, the names' first bytes compared signed, the room wrapping past the limit, and the list read from the
+folder as it is now. The new checks ran on macOS headless; the macOS app's own save checks (which do not call the two)
+passed unchanged. With them, as at stage 12: `scenes.py --player` on Metal (56 COMPARE held), `--prove` and
+`--prove-sound`, `music.py --prove`, `feature.py --prove` (17 plants), `modules.py --prove` and `kit.py --prove`. Not
+run: Windows, Linux, iOS and Android; no host's code changed, but the two calls are built there only with the engine.
 
 ## The modules (stage 10): for a game written for a System Card
 
@@ -654,7 +705,8 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
     tabled (2,048, then 131,072, then none) with one line each saying why, and counting a folder already holding saves
     and files that are not saves; a write held on a FIFO the check made, `npce_save_write` returning at once and the game
     running on, the write asked for after it not on disk until it is done; the headless folder `build/<id>/save`
-    whatever the game asks.
+    whatever the game asks. API 1.1: the room left and the list at each step of that table, with the two writes held,
+    after a delete and in a new run, and eight unusual names in byte order, the same in three runs (API 1.1, above).
   - Assets: `data.bin` (1,000 bytes) byte for byte read 300 at a time, a file in a folder, a missing file id 0.
   - The app: the same assets from its bundle; saves in `~/Library/Application Support/<id>`; with
     `save_in_game_folder`, `<id>-save` beside the `.app` (`npce_save_in_game_folder` 1), the system's saves carried over
@@ -664,7 +716,9 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   - `--prove` plants, each in a copy of the source: a replayed line taken an update late; controllers 4 to 7 dropped; the
     pointer's movement across lost; `npce_window_to_picture` ignoring the border; a save written a byte short; a second
     writer thread; the limit not kept; the folder's saves not counted; `npce_save_write` waiting for the write; an asset
-    read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`. And the game putting
+    read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`; the list in the order
+    written; the names' first bytes compared signed; the room wrapping past the limit; the list read from the folder as
+    it is now. And the game putting
     `npce_seconds()` into its state, run with sleeps. Each must fail.
 
 - **The modules** (stage 10): `tests/modules/modules.py` configures and builds the engine and `npce_songs`,

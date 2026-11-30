@@ -16,7 +16,9 @@ What each check must give (worked out by hand in feature.c or below):
 - saves: written in one run, read back byte for byte in the next; a deleted and a never-written save missing; the
   same name written twice ending as the second; the size limit refusing exactly the writes tabled in feature.c, with
   a line saying why, counting the folder's saves at start; a write held on a FIFO leaving the game running, and the
-  write after it not done first; the headless save folder build/<id>/save whatever the game asks
+  write after it not done first; the headless save folder build/<id>/save whatever the game asks; the room left and the
+  list of saves (1.1) at each step of the limit's table, with the two writes held, after a delete and in a new run;
+  eight unusual names listed in byte order, the same list in three runs
 - assets: data.bin byte for byte, sub/nested.txt, a missing file id 0
 - the app (--app): the same assets from its bundle; the save folder ~/Library/Application Support/<id> without the
   flag; <id>-save beside the .app with it (npce_save_in_game_folder 1), carrying the system's saves over once; the
@@ -192,6 +194,21 @@ def save_checks(exe, out):
     say(sizes == want_sizes, f"the folder after: {sorted(sizes.items())}")
     game_part(exe, "limit2", headless([], 3), cwd, "limit2, a new run: the folder's 331,072 bytes counted at start")
 
+    print("\n-- saves by unusual names, listed (api.md 8, 1.1) --")
+    cwd = os.path.join(out, "names")
+    fresh(cwd)
+    lists = []
+    for part, label in (("names", "names: written, one deleted, the list in byte order"),
+                        ("names2", "names2, a new run: the same list, each read back"),
+                        ("names2", "names2 again, a third run: the same")):
+        rc, so, se = game_part(exe, part, headless([], 3), cwd, label)
+        lists.append([l for l in so.splitlines() if l.startswith("list ")])
+    say(len(lists[0]) == 1 and lists[0] == lists[1] == lists[2], "the list the same in all three runs")
+    on_disk = sorted(os.listdir(save_dir(cwd)), key=lambda n: n.encode()) if os.path.isdir(save_dir(cwd)) else []
+    listed = ["#hash(1)[2]{3}", "100%.sav", "Upper.sav", "a,b;c=d'e", "n" * 123 + ".sav", "with space.sav", "~tilde&amp",
+              "\u00fcmlaut-\u00df.sav"]
+    say(on_disk == listed, f"the folder holds the eight, by those names: {on_disk}")
+
     print("\n-- a write off the game's thread, and in order (api.md 8) --")
     t = remote.target_of_env()
     if t and t["shell"] == "cmd":
@@ -353,6 +370,21 @@ def prove(a, out, plain_log):
         ("no-scan", [(D + "files.c", "    host_dir_files(host_save_dir(), saved_scan, NULL);\n",
                       "    /* PLANT: the folder's saves not counted */\n")],
          "the saves already in the folder not counted", lambda e, o: save_checks(e, o)),
+        ("list-unsorted", [(D + "files.c", "        while (at < nsaved && strcmp(saved[at].name, name) < 0)",
+                            "        while (at < nsaved)   /* PLANT: a new name at the end */")],
+         "the list in the order written, not by name", lambda e, o: save_checks(e, o)),
+        ("list-signed", [(D + "files.c", "        while (at < nsaved && strcmp(saved[at].name, name) < 0)",
+                          "        while (at < nsaved && ((signed char)saved[at].name[0] < (signed char)name[0] || /* PLANT */\n"
+                          "               ((signed char)saved[at].name[0] == (signed char)name[0] && strcmp(saved[at].name, name) < 0)))")],
+         "the names' first bytes compared signed", lambda e, o: save_checks(e, o)),
+        ("space-no-clamp", [(D + "files.c", "    return t >= limit ? 0 : (uint32_t)(limit - t);",
+                             "    return (uint32_t)(limit - t);   /* PLANT: no 0 when the saves pass the limit */")],
+         "the room left wrapping past the limit", lambda e, o: save_checks(e, o)),
+        ("list-from-disk", [(D + "files.c", "    if (index < nsaved)\n        n = saved[index].name;",
+                             "    nsaved = 0;   /* PLANT: the list read from the folder as it is now */\n"
+                             "    host_dir_files(host_save_dir(), saved_scan, NULL);\n"
+                             "    if (index < nsaved)\n        n = saved[index].name;")],
+         "the list from the folder now, not as asked for", lambda e, o: save_checks(e, o)),
         ("write-waits", [(D + "files.c", "    if (enqueue(name, data, size, 0) != 0)\n        return -1;\n",
                           "    if (enqueue(name, data, size, 0) != 0)\n        return -1;\n"
                           "    host_mutex_lock(lock);   /* PLANT: the game thread waits for the write */\n"

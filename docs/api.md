@@ -1,4 +1,4 @@
-# NativePCE's API, version 1.0
+# NativePCE's API, version 1.1
 
 **Status: written at stage 1 (2026-11-29), for the maintainer's review; not yet built.** Stage 0's loop, jobs, input,
 saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run headless as nativeshvc's do; the picture and
@@ -715,6 +715,8 @@ int  npce_save_read(const char *name, void *data, uint32_t size);          /* re
 void npce_save_delete(const char *name);
 int  npce_save_in_game_folder(void);   /* 1 when saves are in the game's folder now, 0 when in the system's */
 void npce_save_limit_set(uint32_t bytes);   /* all saves together; 2,048 the console's backup memory, 131,072 a Memory Base 128's; 0 none */
+uint32_t npce_save_space(void);             /* 1.1: the bytes a new save may hold under the limit; UINT32_MAX with none */
+uint32_t npce_save_list(uint32_t index, char *name, uint32_t max, uint32_t *size);   /* 1.1: the index-th save; returns how many */
 
 npce_asset npce_asset_open(const char *path);   /* from the game's package, on every platform */
 uint32_t    npce_asset_read(npce_asset a, void *data, uint32_t size);
@@ -729,6 +731,26 @@ save is a native file by its name, with no `.srm`, no header and no card file sy
 room sets `npce_save_limit_set(2048)` (or 131,072): the sizes of all its saves together, as files, are kept to it, and
 a write that would pass it is refused and returns -1, as a full backup memory refused a file. Zero, the default, is no limit.
 The count is of the data written, not of the card's headers and checksums.
+
+**The room left and the saves there are** (1.1; the card's `bm_free` and `bm_files`). `npce_save_space()` gives the
+bytes a save not yet there may hold under the limit: the limit less all the saves together, 0 when they fill it or a limit
+set below them is passed, and `UINT32_MAX` with no limit. A save written again may hold that and its own size, as the
+limit judges a write by the saves it leaves. `npce_save_list(index, name, max, size)` returns how many saves there are and
+gives the `index`-th, from 0, in the order of their names' bytes (each byte as unsigned, as `strcmp`), so the order is
+the same on every host and file system: its name into `name` (a name is at most 127 bytes, so 128 holds any; a smaller
+buffer that cannot hold it is an error) and its size into `size`; past the last, `""` and 0. With `name` NULL it only
+counts. Both are game thread calls.
+
+- **The moment they describe.** Both answer for the saves as they will be once every `npce_save_write` and
+  `npce_save_delete` the game has called so far is done: a write still being made off the game thread is counted as made,
+  a write the limit refused is not, and a delete counts at once. That is the table the limit already judges writes by, on
+  the game thread, so neither answer depends on how far the writer has got: a run gives the same answers at the same
+  update every time, whatever the threads' timing. A new run starts from the save folder as it is, as its `init` would
+  find it; the folder is the run's input, as its devices are.
+- What they count are the save folder's files the limit counts (section 8): not a name beginning with a dot, `log.txt`
+  or a half-written `.new`, the engine's own. A write that fails off the game thread (a full disk) is told in the log, as
+  it is now (stage 8), and is still listed for the rest of that run; the next run lists the folder as it is.
+- Only this game's saves: no other game's folder is seen, as no other game's file was the card's to list for it.
 
 **What the game packages replaces the disc** (plan, section 4). A converted CD game's data, read from the disc by
 sectors on the console, is the game's packaged assets, read by path with `npce_asset_open`. Its CD audio is sound files
@@ -796,7 +818,8 @@ compare.
 
 ## 11. Stability rules
 
-- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.0.0, the first.
+- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.1.0: 1.0.0, the first,
+  with `npce_save_space` and `npce_save_list` added (section 8).
 - **Major (2.0):** the only release that may change or remove anything a game uses.
 - **Minor (1.1):** may only add calls, settings, or fields at the end of a struct that a zeroed struct leaves off. A 1.0
   game builds and plays the same.
@@ -869,7 +892,7 @@ mapped as well.
 | I-2 the six-button pad | A controller's buttons in `npce_input` (7) |
 | I-3 the multitap | Up to eight controllers in `npce_input` (7) |
 | I-4 the mouse | `npce_input.pointer.dx`, `dy`, `buttons` (7) |
-| B-1 backup memory | `npce_save_write`, `_read`, `_delete`; `npce_save_limit_set(2048)` (8) |
+| B-1 backup memory | `npce_save_write`, `_read`, `_delete`; `npce_save_limit_set(2048)`; the room left and the saves there are, `npce_save_space`, `npce_save_list` (8, 1.1) |
 | B-3 Memory Base 128 | The same, `npce_save_limit_set(131072)` (8) |
 | T-1 the timer that ticks a driver | `npce_music.hz` (6.2) |
 | Plan, section 6: CD data reads | `npce_asset_open`, `_read`, `_close` (8) |

@@ -55,6 +55,7 @@ static void saved_set(const char *name, uint64_t size)
 {
     Saved *s = saved_find(name);
     if (!s) {
+        uint32_t at = 0;
         if (nsaved == room) {
             Saved *more = (Saved *)realloc(saved, (room ? room * 2 : 16) * sizeof *saved);
             if (!more)
@@ -62,7 +63,12 @@ static void saved_set(const char *name, uint64_t size)
             saved = more;
             room = room ? room * 2 : 16;
         }
-        s = &saved[nsaved++];
+        /* kept in the order of the names' bytes (strcmp's, as unsigned char), for npce_save_list */
+        while (at < nsaved && strcmp(saved[at].name, name) < 0)
+            at++;
+        memmove(&saved[at + 1], &saved[at], (nsaved - at) * sizeof *saved);
+        nsaved++;
+        s = &saved[at];
         snprintf(s->name, sizeof s->name, "%s", name);
     }
     s->size = size;
@@ -71,8 +77,10 @@ static void saved_set(const char *name, uint64_t size)
 static void saved_remove(const char *name)
 {
     Saved *s = saved_find(name);
-    if (s)
-        *s = saved[--nsaved];
+    if (s) {
+        nsaved--;
+        memmove(s, s + 1, (size_t)(&saved[nsaved] - s) * sizeof *saved);
+    }
 }
 
 static uint64_t saved_total(void)
@@ -244,6 +252,45 @@ void npce_save_limit_set(uint32_t bytes)
 {
     if (eng_on("npce_save_limit_set", ENG_GAME))
         limit = bytes;
+}
+
+/* the room and the list (api.md 8, 1.1): the table above, the folder as it will be once every write and delete already
+   asked for is done, so neither depends on how far the writer has got */
+uint32_t npce_save_space(void)
+{
+    uint64_t t;
+    if (!eng_on("npce_save_space", ENG_GAME))
+        return 0;
+    if (!limit)
+        return UINT32_MAX;
+    t = saved_total();
+    return t >= limit ? 0 : (uint32_t)(limit - t);
+}
+
+uint32_t npce_save_list(uint32_t index, char *name, uint32_t max, uint32_t *size)
+{
+    static const char call[] = "npce_save_list";
+    const char *n = "";
+    size_t len;
+    if (size)
+        *size = 0;
+    if (!eng_on(call, ENG_GAME))
+        return 0;
+    if (index < nsaved)
+        n = saved[index].name;
+    if (!name)
+        return nsaved;
+    len = strlen(n);
+    if (len >= max) {
+        if (max)
+            name[0] = 0;
+        eng_report(call, "save %u's name is %u bytes and its 0; the buffer holds %u", index, (unsigned)len, max);
+        return nsaved;
+    }
+    memcpy(name, n, len + 1);
+    if (size && index < nsaved)
+        *size = saved[index].size > UINT32_MAX ? UINT32_MAX : (uint32_t)saved[index].size;
+    return nsaved;
 }
 
 int npce_save_read(const char *name, void *data, uint32_t size)

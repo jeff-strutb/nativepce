@@ -144,7 +144,7 @@ here, one row each.
 | $E021 | `cd_dinfo` | Read a piece of the disc's table of contents (`_AX` what) to `_BX` | `_AX`, `_BX`; A 0 when well | Nothing | The tracks are the game's files. A count, a track's place or a length the game read is data its build writes from the disc |
 | $E024 | `cd_contnts` | Read the disc's first and last tracks and its length, and kept them | `_AH`; A 0 when well | Nothing | As `cd_dinfo` |
 | $E027 | `cd_subrd` | Read a subcode byte, if one was waiting | Nothing; A the byte and C clear, or C set | Nothing | Subcode is part of the disc. A game that drew CD+G graphics or read subcode brings that as data from its build |
-| $E02A | `cd_pcmrd` | Latched a sample of the CD audio playing and read its two bytes | A; X the low byte, Y the high | Nothing | No call reads the music player's samples. A game that showed a level from them works the level out in its build and keeps it as data, or shows none (section 6) |
+| $E02A | `cd_pcmrd` | Latched a sample of the CD audio playing and read its two bytes | A; X the low byte, Y the high | Nothing | No call reads the music player's samples: none is added until a game needs one, and a read on the game thread of what the audio thread is playing would differ from run to run, as a voice's would (section 6). A game that showed a level from them works the level out in its build and keeps it as data, or shows none |
 | $E02D | `cd_fade` | Started or stopped the fade of CD audio and ADPCM: the low nibble of A to the fade port | A the fade's kind | `npce_track_fade`, `npce_voice_fade` | The music player's and the voices' volume, evenly over a time the game gives in milliseconds; Hudson's manual gives the fader's two times as 6.0 s and 2.5 s (`hardware-rules.md` A-7, OPEN) |
 | $E030 | `ad_reset` | Reset the ADPCM unit: stopped its play and any transfer, set its rate to 0 | Nothing | `npce_voice_stop` | There is no unit to reset; stopping the voice is what remains |
 | $E033 | `ad_trans` | Read sectors from the disc into ADPCM memory at `_BX` | `_AL` sectors, `_BX`, `_CL`, `_CH`, `_DL`, `_DH`; A 0 when well, 4 while a transfer ran | `npce_asset_read`, `npce_sample_load` | The sectors are a file of the game's package; loaded as an `NPCE_SAMPLE_ADPCM` sample, they are played by handle, and the ADPCM address becomes a place in that sample (section 4.3) |
@@ -153,13 +153,13 @@ here, one row each.
 | $E03C | `ad_play` | Played `_AX` bytes of ADPCM from `_BX` at rate `_DH`; `_DL` bit 7 repeated it; nothing while already playing | `_AX`, `_BX`, `_DL`, `_DH`; A 0 when played | `npce_voice_play` | From the game's music code (`api.md` 6.4): the sample, `start` and `length` in codes (two a byte), `adpcm_rate` the rate, `end` `NPCE_END_LOOP` for the repeat. The game thread sends the music code a message to play (section 4.3) |
 | $E03F | `ad_cplay` | Played ADPCM straight from the disc: loaded its first sectors, then kept loading more from the unit's interrupts while it played | `_AX`, `_BL` the sectors, `_CL`, `_CH`, `_DL` the first, `_DH` the rate | `npce_sample_load`, `npce_voice_play` | The whole run of sectors is one sample of the game's package, loaded whole and played as one voice: there is no 64 KB limit unless the game sets one (section 4.3) |
 | $E042 | `ad_stop` | Stopped ADPCM and forgot what was playing | Nothing | `npce_voice_stop` | From the music code |
-| $E045 | `ad_stat` | Said whether ADPCM was busy and whether it was playing | Nothing; X busy, A playing | `npce_voice_read` | `playing`, `ended`, `half` and what is left, from the music code. Nothing is busy: there is no transfer. A game thread that tested it needs the answer carried back from its music code (section 6) |
+| $E045 | `ad_stat` | Said whether ADPCM was busy and whether it was playing | Nothing; X busy, A playing | `npce_voice_read` | `playing`, `ended`, `half` and what is left, from the music code. Nothing is busy: there is no transfer. The game thread has no read of it (section 6): a game that waited on it counts the play's length in updates from the length and rate it asked for (section 4.3) |
 | $E048 | `bm_format` | Formatted backup memory, given its eleven-byte password: a header and no files | `_AX` the password; A 0, or 1 for a wrong password | `npce_save_delete` | There is no card file system to format. A game that cleared its saves deletes each by its name (section 4.4) |
-| $E04B | `bm_free` | Gave how many bytes of backup memory were free for another file, less a file's header | Nothing; `_CX` the bytes | Nothing | No call gives the room left. With `npce_save_limit_set`, a write that would pass the limit is refused and returns -1; a game that showed the room counts its own saves' sizes (section 6) |
+| $E04B | `bm_free` | Gave how many bytes of backup memory were free for another file, less a file's header | Nothing; `_CX` the bytes | `npce_save_space` | The bytes a new save may hold under the limit `npce_save_limit_set` set, the saves the game has asked for counted as written; `UINT32_MAX` with no limit. No file header is taken from it: a save has none (section 4.4) |
 | $E04E | `bm_read` | Read `_CX` bytes at offset `_DX` of the file named at `_AX` into `_BX`, checking its checksum | `_AX`, `_BX`, `_CX`, `_DX`; A 0, 1 no such file, 2 a bad checksum, $FF not formatted | `npce_save_read` | A save is a native file by name, read whole: the bytes read, or -1 for none. No checksum: a write is whole or not made (section 4.4) |
 | $E051 | `bm_write` | Wrote `_CX` bytes from `_BX` at offset `_DX` of the file named at `_AX`, making or growing it | `_AX`, `_BX`, `_CX`, `_DX`; A 0, 1 no room | `npce_save_write` | The whole save, by name: 0 taken, -1 refused (the limit). A game that wrote part of a file keeps the whole record and writes it |
 | $E054 | `bm_delete` | Deleted the file named at `_AX` | `_AX`; A 0, 1 no such file | `npce_save_delete` | By name |
-| $E057 | `bm_files` | Gave the name and size of backup file number `_AL` | `_AL`, `_BX`; A 0, 1 none | Nothing | No call lists the saves. A game reads the names it writes with `npce_save_read`; one that listed other games' files has no equivalent (section 6) |
+| $E057 | `bm_files` | Gave the name and size of backup file number `_AL` | `_AL`, `_BX`; A 0, 1 none | `npce_save_list` | The game's saves by index, in the order of their names' bytes, each name and size, and how many there are; the card's number was a place in its directory. Only this game's saves: another game's are not seen (section 4.4) |
 | $E05A | `ex_getver` | Gave the card's version, 3.00 | Nothing; X the major, Y the minor | Nothing | There is no card version (section 6). A game that chose code by it keeps the branch for the card it was written for |
 | $E05D | `ex_setvec` | Set a handler the card's interrupts called: `A` which (IRQ2, IRQ1, the timer, NMI, the vertical and horizontal sync, the soft reset) | A, X and Y the address | Nothing | There are no interrupts. The vertical sync handler's work goes in `update` and `draw`, a raster handler's in `npce_line`, a timer handler's music in the game's `npce_music` code (section 4.11) |
 | $E060 | `ex_getfnt` | Copied the glyph of the Shift-JIS code `_AX` to `_BX`: 16 x 16, or 12 x 12 with `_DH` bit 0, 32 bytes | `_AX`, `_BX`, `_DH`; A 0, or 1 for no glyph | `npce_font_glyph` | From a font the game supplies (sections 4.8, 5) |
@@ -232,8 +232,8 @@ from the game's `npce_music` tick, on the audio thread.
 | 9 | `psg_pc` | Gave the player the percussion sounds | `_AX` | `npce_songs_set_tables` | `percussion` |
 | 10 | `psg_tempo` | Set the tempo: the timer's count for a tempo number ($23 and up), from a table | A | `npce_songs_tempo` | The count is computed by a formula; 5 tempos differ from the card's table by one count (section 6) |
 | 11 | `psg_play` | Played a song from the player's next step | A the song, `_AH` a wave for a header that asks for one | `npce_songs_play` | As it was |
-| 12 | `psg_mstat` | Said which of the main track's voices played | Nothing; A the mask, $80 with no main track | `npce_songs_playing` | Track 0, to the music code |
-| 13 | `psg_sstat` | Said which of the sub track's voices played | Nothing; A the mask | `npce_songs_playing` | Track 1 |
+| 12 | `psg_mstat` | Said which of the main track's voices played | Nothing; A the mask, $80 with no main track | `npce_songs_playing` | Track 0, to the music code; the game thread counts its song's length itself (section 4.7) |
+| 13 | `psg_sstat` | Said which of the sub track's voices played | Nothing; A the mask | `npce_songs_playing` | Track 1, as `psg_mstat` |
 | 14 | `psg_mstop` | Stopped main track voices, or with bit 7 every voice and the track | A the mask | `npce_songs_stop` | Track 0 |
 | 15 | `psg_sstop` | Stopped sub track voices, or the whole sub track | A the mask | `npce_songs_stop` | Track 1 |
 | 16 | `psg_astop` | Stopped both tracks and the player | Nothing | `npce_songs_stop_all` | As it was |
@@ -482,11 +482,15 @@ void voice_say(uint16_t address, uint16_t bytes)
 
 #include "npce/npce.h"
 
+#define UPDATE_HZ 60                    /* the game's npce_game.update_hz */
+#define ADPCM_BASE_MHZ 32087500u        /* the base rate the engine plays adpcm_rate by (api.md 6.4; OPEN, A-3) */
+
 enum { VOICE = 0, ADPCM_PLAY = 1, ADPCM_STOP = 2 };
-typedef struct { uint8_t kind, rate, repeat; uint32_t start, length; } adpcm_message;
+typedef struct { uint8_t kind, repeat; uint32_t rate_mhz, start, length; } adpcm_message;
 
 static npce_sample voices;              /* what the game put in ADPCM memory, from address 0 */
 static uint8_t voice_bytes[32 * 2048];
+static uint64_t voice_ends;             /* the update by which the last play has ended, by the game's own count */
 
 /* ad_trans: the 32 sectors are a file of the game's package (game thread) */
 int voices_load(void)
@@ -502,17 +506,30 @@ int voices_load(void)
     return voices.id ? 0 : -1;
 }
 
-/* ad_play: _BX the address, _AX the bytes, _DH the rate, _DL bit 7 the repeat (game thread) */
+/* ad_stat's playing, on the game thread: the game's own count, the same on every run */
+int voice_playing(void)
+{
+    return npce_updates() < voice_ends;
+}
+
+/* ad_play: _BX the address, _AX the bytes, _DH the rate, _DL bit 7 the repeat (game thread). The rate is given in
+   thousandths of a hertz, so the count below and what is heard agree exactly */
 void voice_say(uint16_t address, uint16_t bytes, uint8_t rate, int repeat)
 {
-    adpcm_message m = { ADPCM_PLAY, rate, (uint8_t)repeat, address * 2u, bytes * 2u };
+    uint32_t rate_mhz = ADPCM_BASE_MHZ / (16u - (rate & 15u));
+    adpcm_message m = { ADPCM_PLAY, (uint8_t)repeat, rate_mhz, address * 2u, bytes * 2u };
+    uint64_t codes = bytes * 2ull;
+
     npce_music_send(&m, sizeof m);
+    /* codes x 1,000 / rate_mhz seconds, in whole updates rounded up; a repeat never ends */
+    voice_ends = repeat ? UINT64_MAX : npce_updates() + (codes * 1000u * UPDATE_HZ + rate_mhz - 1) / rate_mhz;
 }
 
 void voice_stop(void)
 {
     adpcm_message m = { ADPCM_STOP, 0, 0, 0, 0 };
     npce_music_send(&m, sizeof m);
+    voice_ends = 0;
 }
 
 /* the music code (audio thread): each message as it comes */
@@ -523,7 +540,7 @@ void adpcm_message_take(const adpcm_message *m)
         v.sample = voices;
         v.start = m->start;
         v.length = m->length;
-        v.adpcm_rate = m->rate;
+        v.rate_mhz = m->rate_mhz;
         v.end = m->repeat ? NPCE_END_LOOP : NPCE_END_STOP;
         npce_voice_play(VOICE, &v);
     } else if (m->kind == ADPCM_STOP) {
@@ -532,10 +549,17 @@ void adpcm_message_take(const adpcm_message *m)
 }
 ```
 
-A play replaces the voice's last; the wait for the last play to end goes, or, where the game needs it, the music code
-keeps its own queue of plays and starts the next when `npce_voice_read(VOICE).playing` is 0. `ad_cplay`'s long play
-from the disc is one sample of the whole run, loaded whole. `npce_sound_limits_set` with `sample_bytes` 65,536 holds
-the game to the console's memory, if it wants that.
+A play replaces the voice's last. **Waiting for a play to end** (`ad_stat` in a loop with `ex_vsync`) becomes the game's
+own count: a play of `length` codes at `rate_mhz` lasts length x 1,000 / `rate_mhz` seconds, so the game works out, when
+it asks for the play, the update by which it has ended, and its `update` goes on once `voice_playing()` is 0. The voice
+itself is the audio thread's, and the game thread has no read of it (section 6): when the music code takes a message is
+a matter of the threads' timing, so a read of the voice would differ from run to run, where the count is the same on
+every run. The sound starts when the music code takes the message, a few milliseconds after the update that sent it,
+so it may still be heard for that long after the count says it has ended. The rate is given as `rate_mhz` from the base
+rate the engine plays `adpcm_rate` by, so the count and the sound agree exactly; the base itself is OPEN (A-3). In the
+music code, `npce_voice_read(VOICE)` is the voice as it plays, for music code that keeps its own queue of plays and starts
+the next when `playing` is 0. `ad_cplay`'s long play from the disc is one sample of the whole run, loaded whole.
+`npce_sound_limits_set` with `sample_bytes` 65,536 holds the game to the console's memory, if it wants that.
 
 ### 4.4 Backup memory
 
@@ -603,11 +627,30 @@ void erase_game(void)
 {
     npce_save_delete("game-save-01");
 }
+
+/* bm_free: the bytes a new save may hold under the limit */
+uint32_t save_room(void)
+{
+    return npce_save_space();
+}
+
+/* bm_files, for a load screen: the saves' names, in the order of their bytes; returns how many were given */
+uint32_t save_names(char names[][128], uint32_t max)
+{
+    uint32_t i, n = npce_save_list(0, NULL, 0, NULL);
+
+    for (i = 0; i < n && i < max; i++)
+        npce_save_list(i, names[i], 128, NULL);
+    return i;
+}
 ```
 
 The card's file name becomes the save's name. A game that read or wrote part of a file at an offset keeps the whole
 record in its own memory and writes it whole. "Not formatted" and "bad checksum" have no equivalent and their branches
-go.
+go. The room left (`bm_free`) and the list of saves (`bm_files`) answer for the saves as they will be once every write
+and delete the game has asked for is done, a write still being made counted as made (`api.md` 8), so a load screen
+shows the save just written, and the same at the same update on every run. A save written again may hold the room left
+and its own size. The card's file number was a place in its directory; a save is found by its name.
 
 ### 4.5 The pad
 
@@ -922,7 +965,10 @@ const npce_music game_music = { MUSIC_HZ, music_tick, 1024 };
 
 A game whose player was stepped by the vertical blank (`psg_on` with `_AL` 1) calls `npce_songs_on(1)` and
 `npce_songs_step()` once a picture instead, by a message from `update`. The playing mask (`psg_mstat`, `psg_sstat`) is
-read in the music code; the game thread has no way to read it back (section 6).
+read in the music code; the game thread has no read of it (section 6). A game whose logic waited for a song to end
+counts the song's length in updates itself, as it does an ADPCM play's (section 4.3): the song is the game's own data,
+and its length in the player's steps is what the game's build measures once, by playing it (a song that loops never
+ends).
 
 ### 4.8 Text
 
@@ -1325,7 +1371,7 @@ modules take the data only as the game hands it to them.
   the code it ran on the card it was written for. Its RAM checks (`ex_memopen`) go: memory is the game's own.
 - **Saves by name.** A save is a native file named by the game, written whole or not at all, in the system's save folder
   or the game's own (`api.md` 8). No format, password, checksum or header. Another game's saves are not visible.
-  There is no call that lists saves or gives the room left (`bm_files`, `bm_free`).
+  `npce_save_list` lists them and `npce_save_space` gives the room left under the limit (`bm_files`, `bm_free`).
 - **Limits are settings.** The 2 KB of backup memory (`npce_save_limit_set`), 64 KB of ADPCM memory and one ADPCM voice
   (`npce_sound_limits_set`), six PSG voices, and 16 sprite cells a line (`npce_limits_set`) hold only when the game
   sets them. By default there are none.
@@ -1336,8 +1382,11 @@ modules take the data only as the game hands it to them.
 - **The music player is the CD.** One track at a time, from a frame, looped from a frame, paused, faded; its place in
   frames. No track numbers, disc times, subcode or samples to read (`cd_pcmrd`).
 - **Sound runs on its own thread.** Voices and the song player are driven from the music code; the game thread talks to
-  it by messages, one way. A game that read ADPCM's status or the song player's playing mask from its main logic has no
-  way to read them there (`api.md` 6.5's queue runs from the game to the music code only).
+  it by messages, one way (`api.md` 6.5's queue runs from the game to the music code only). A game that read ADPCM's
+  status or the song player's playing mask from its main logic counts the play's or the song's length in updates itself
+  (sections 4.3 and 4.7). No call reads them back: the sound runs on the device's own clock, so when the music code
+  takes a message, and so what a voice is doing at an update, is a matter of the threads' timing, and a game's state
+  never is (`api.md` 2). A read would give a run a different answer each time it played.
 - **No interrupts.** No vertical blank, raster, timer or CD interrupt runs game code. Their work is in `update`, `draw`,
   changes by line and the music code.
 

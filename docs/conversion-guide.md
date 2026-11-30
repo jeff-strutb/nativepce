@@ -66,7 +66,7 @@ record's (`video.c`) and Beetle PCE's (`mednafen/hw_video/huc6270/vdc.cpp:1216-1
 | `irq` | The interrupt controller, $1400 to $1403: its disable bits and status | Nothing: the engine has no interrupts |
 | `pad` | The pad port, $1000 | The `npce_input` given to `update` (System Card guide, 4.5) |
 | `cd` | The CD unit's ports, $1800 to $180F: the drive, ADPCM, the fader | The System Card guide, 4.1 to 4.3: `npce_asset_read`, `npce_track_play`, `npce_sample_load`, `npce_voice_play` |
-| `backup` | Backup memory: its unlock ($1807 written) and its bank ($F7) | `npce_save_write`, `npce_save_read`, `npce_save_delete` (System Card guide, 4.4) |
+| `backup` | Backup memory: its unlock ($1807 written) and its bank ($F7) | `npce_save_write`, `npce_save_read`, `npce_save_delete`, `npce_save_space`, `npce_save_list` (System Card guide, 4.4) |
 | `card-ram` | The Super System Card's and the Arcade Card's RAM, found by their signatures at $18C0 to $18C7 | Ordinary C: the game's own memory |
 | `arcade` | The Arcade Card's ports, $1A00 to $1A3F (four ports of a base, an offset and a step) and $1AE0 to $1AFF (its shift register and identity) | Ordinary C: its 2 MB is an array, each port an index into it the game moves itself (plan, decision 6) |
 | `sgx-priority` | The SuperGrafx's priority controller, $0008 to $000F: the order and the two windows | `npce_windows_set`; by line `NPCE_LINE_WINDOW_RIGHT`, `NPCE_LINE_REGION` |

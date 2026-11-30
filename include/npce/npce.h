@@ -4,7 +4,7 @@
  * The engine owns the loop and calls the game at set points. The game says
  * what it means through plain calls. docs/api.md is the contract, and
  * docs/hardware-rules.md the console's rules each call carries; this header
- * declares the whole of version 1.0, built or not (docs/api.md says which).
+ * declares the whole of version 1.1, built or not (docs/api.md says which).
  */
 #ifndef NPCE_H
 #define NPCE_H
@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #define NPCE_VERSION_MAJOR 1
-#define NPCE_VERSION_MINOR 0
+#define NPCE_VERSION_MINOR 1
 #define NPCE_VERSION_PATCH 0
 
 /* ---- input: docs/api.md section 7 ---------------------------------------------- */
@@ -87,6 +87,15 @@ int  npce_save_in_game_folder(void);   /* 1 when saves are in the game's folder 
 /* the most bytes the game's saves may hold together: 2,048 the console's backup memory,
    131,072 a Memory Base 128's; 0, the default, none. A write past it is refused (returns -1) */
 void npce_save_limit_set(uint32_t bytes);
+/* 1.1. Both answer for the saves as they will be once every write and delete the game has asked for is done, a write
+   still being made counted as made, a refused one not: the same at the same update on every run */
+/* the bytes a save not yet there may hold under the limit (a save written again may hold these and its own size);
+   0 when the saves fill it; UINT32_MAX with no limit */
+uint32_t npce_save_space(void);
+/* the saves there are, in the order of their names' bytes: the index-th's (0 first) name into name (a name is at most
+   127 bytes, so 128 holds any) and its size into size; "" and 0 past the last. Returns how many there are;
+   name NULL: only that */
+uint32_t npce_save_list(uint32_t index, char *name, uint32_t max, uint32_t *size);
 
 typedef struct npce_asset { uint32_t id; } npce_asset;
 npce_asset npce_asset_open(const char *path);                         /* id 0: not found */

@@ -5,7 +5,8 @@ are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and
 and its checks are met; stage 8 is built and its checks are met on macOS and headless, and at stage 9 on Windows and
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
 run listed (section 9); stage 10's three modules are built and checked on macOS headless; stage 12's integration kit is built and checked
-on macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
+on macOS headless; API 1.1 (the room left and the list of saves, section 9 after stage 12) is built and checked on
+macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -476,6 +477,18 @@ game's two recorders are its own conversion's. `tests/kit/kit.py` holds the rows
 compiles and links the 13 examples, holds the math example to the record's own routines, runs both tools, and fails on
 each of 13 plants. For the maintainer: entries with no equivalent (`cd_pcmrd`, `bm_free`, `bm_files`, and `ad_stat`
 or the song player's playing mask read from the game thread), listed in the guide's section 6.
+
+*API 1.1 (2026-11-30):* the maintainer approved adding three of those four. `npce_save_space` (`bm_free`) and
+`npce_save_list` (`bm_files`) are added (`api.md` 8): both answer for the saves as they will be once every write and
+delete the game has asked for is done, the game thread's own table, so the same at the same update on every run; no
+host's code changed. A voice's or a song's status read on the game thread could not be made deterministic: the music
+code takes the game's messages on the device's clock, so what it is playing at an update depends on the threads' timing;
+the designs that would fix that (sound made only as far as the updates, or the music code on the game thread) change
+existing behaviour and `api.md` 2 and 6.2. The maintainer chose to add no status read: a game counts a play's or a
+song's length in updates (the System Card guide, 4.3 and 4.7). `cd_pcmrd` stays without one until a game needs it.
+Checked on macOS headless by `feature.py`, four new plants failing (README, API 1.1). Found, for the maintainer:
+`npce_track_read` hands the game the mix's state as of now; the engine's own save names and names differing only in
+case are counted differently after a restart (README, API 1.1).
 
 **13. Checks on every backend,** on approved runs, with what was not run listed.
 

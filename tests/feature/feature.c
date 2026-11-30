@@ -9,7 +9,9 @@
  *                    the state (a game made to depend on timing, to show the comparison fails); --window: the
  *                    picture's place is checked at the window's centre, not by the headless values
  *   --part save1     saves written, one deleted, one written twice; --part save2 (a later process) reads them back
- *   --part limit     the size limit, against a save folder feature.py has filled; --part limit2 the folder at start
+ *   --part limit     the size limit, the room left and the list, against a save folder feature.py has filled;
+ *                    --part limit2 the folder at start
+ *   --part names     saves with unusual names listed in byte order; --part names2 (a later process) the same list
  *   --part block     a save written to a FIFO feature.py made (--fifo PATH), then another (--after PATH): the game runs
  *                    on while the first waits, and the second is not written before it
  *   --part folder    one save, and npce_save_in_game_folder (--in-game asks for the game's folder; --expect 0 or 1;
@@ -362,6 +364,24 @@ static int is_pattern(const uint8_t *b, uint32_t n, uint32_t seed)
     return 1;
 }
 
+/* the list (api.md 8, 1.1) as "name=size,name=size", and whether it is want; the list printed for feature.py */
+static const char *list_text(void)
+{
+    static char t[4096];
+    char name[128];
+    uint32_t i, n = npce_save_list(0, NULL, 0, NULL), size;
+    size_t at = 0;
+    t[0] = 0;
+    for (i = 0; i < n && at < sizeof t - 200; i++) {
+        npce_save_list(i, name, sizeof name, &size);
+        at += (size_t)snprintf(t + at, sizeof t - at, "%s%s=%u", i ? "," : "", name, size);
+    }
+    return t;
+}
+
+#define LIST_IS(want, what) CHECK(!strcmp(list_text(), want), "%s: the list %s, want %s", what, list_text(), want)
+#define SPACE_IS(want, what) CHECK(npce_save_space() == (uint32_t)(want), "%s: space %u, want %u", what, npce_save_space(), (uint32_t)(want))
+
 static void save1(void)
 {
     static uint8_t a[70000];
@@ -402,20 +422,38 @@ static void limit_part(void)
 {
     static uint8_t b[200000];
     fill(b, sizeof b, 3);
+    SPACE_IS(UINT32_MAX, "at start, no limit");
+    LIST_IS("old.sav=1000", "at start (.carried-over, log.txt and x.sav.new are not saves)");
     npce_save_limit_set(2048);
+    SPACE_IS(1048, "2,048 less old.sav's 1,000");
     CHECK(npce_save_write("a.sav", b, 1000) == 0, "1,000 + 1,000 = 2,000 of 2,048: written");
+    SPACE_IS(48, "a.sav asked for");
+    LIST_IS("a.sav=1000,old.sav=1000", "a.sav asked for");
     CHECK(npce_save_write("b.sav", b, 49) == -1, "+ 49 = 2,049: refused");
+    SPACE_IS(48, "b.sav refused");
+    LIST_IS("a.sav=1000,old.sav=1000", "b.sav refused");
     CHECK(npce_save_write("b.sav", b, 48) == 0, "+ 48 = 2,048: written");
+    SPACE_IS(0, "the saves fill 2,048");
     CHECK(npce_save_write("a.sav", b, 1001) == -1, "a.sav as 1,001 = 2,049: refused");
     CHECK(npce_save_write("a.sav", b, 900) == 0, "a.sav as 900 = 1,948: written");
+    SPACE_IS(100, "a.sav 900");
+    LIST_IS("a.sav=900,b.sav=48,old.sav=1000", "a.sav written again as 900");
     npce_save_delete("old.sav");
+    SPACE_IS(1100, "old.sav deleted");
+    LIST_IS("a.sav=900,b.sav=48", "old.sav deleted");
     CHECK(npce_save_write("c.sav", b, 1100) == 0, "old.sav deleted, 948 + 1,100 = 2,048: written");
     CHECK(npce_save_write("d.sav", b, 1) == -1, "+ 1 = 2,049: refused");
+    SPACE_IS(0, "c.sav 1,100");
     npce_save_limit_set(131072);
+    SPACE_IS(129024, "131,072 less 2,048");
     CHECK(npce_save_write("big.sav", b, 129024) == 0, "a Memory Base 128's 131,072: 2,048 + 129,024: written");
     CHECK(npce_save_write("d.sav", b, 1) == -1, "+ 1 = 131,073: refused");
+    SPACE_IS(0, "big.sav fills 131,072");
+    LIST_IS("a.sav=900,b.sav=48,big.sav=129024,c.sav=1100", "big.sav (b.sav before it: '.' before 'i')");
     npce_save_limit_set(0);
+    SPACE_IS(UINT32_MAX, "the limit taken off");
     CHECK(npce_save_write("huge.sav", b, 200000) == 0, "no limit: 200,000 more written");
+    LIST_IS("a.sav=900,b.sav=48,big.sav=129024,c.sav=1100,huge.sav=200000", "huge.sav");
     {
         uint8_t back[1001];
         CHECK(npce_save_read("a.sav", back, sizeof back) == 900, "a.sav is the 900 written, not the 1,001 refused");
@@ -427,9 +465,56 @@ static void limit_part(void)
 static void limit2_part(void)
 {
     uint8_t b[4] = { 1, 2, 3, 4 };
+    LIST_IS("a.sav=900,b.sav=48,big.sav=129024,c.sav=1100,huge.sav=200000", "a new run: the folder at start");
     npce_save_limit_set(331073);
+    SPACE_IS(1, "331,073 less 331,072");
     CHECK(npce_save_write("e.sav", b, 1) == 0, "331,072 read at start + 1 = 331,073: written");
     CHECK(npce_save_write("f.sav", b, 1) == -1, "+ 1 more: refused");
+    SPACE_IS(0, "e.sav fills it");
+    LIST_IS("a.sav=900,b.sav=48,big.sav=129024,c.sav=1100,e.sav=1,huge.sav=200000", "e.sav written, f.sav refused");
+    npce_save_limit_set(2048);
+    SPACE_IS(0, "a limit under the saves already there: 0, not less");
+}
+
+/* names: unusual characters, none a Windows file name refuses, and a 127-byte name. In byte order: '#' 0x23, '1' 0x31,
+   'U' 0x55, 'a' 0x61, 'n' 0x6E, 'w' 0x77, '~' 0x7E, then the UTF-8 of u-umlaut, 0xC3 0xBC */
+static char long_name[128];
+static const char *const odd[] = { "with space.sav", "Upper.sav", "\xC3\xBCmlaut-\xC3\x9F.sav", "100%.sav", "a,b;c=d'e",
+                                   "#hash(1)[2]{3}", "~tilde&amp", long_name };
+#define ODD_LIST "#hash(1)[2]{3}=6,100%%.sav=4,Upper.sav=2,a,b;c=d'e=5,%s=8,with space.sav=1,~tilde&amp=7,\xC3\xBCmlaut-\xC3\x9F.sav=3"
+
+static void names_want(char *want, size_t n)
+{
+    memset(long_name, 'n', 123);
+    memcpy(long_name + 123, ".sav", 5);
+    snprintf(want, n, ODD_LIST, long_name);
+}
+
+static void names_part(void)
+{
+    char want[1024], back[16];
+    uint32_t i;
+    names_want(want, sizeof want);
+    LIST_IS("", "a new folder");
+    for (i = 0; i < sizeof odd / sizeof odd[0]; i++)
+        CHECK(npce_save_write(odd[i], "12345678", i + 1) == 0, "%s written", odd[i]);
+    CHECK(npce_save_write("x.sav", "x", 1) == 0, "x.sav written");
+    npce_save_delete("x.sav");
+    LIST_IS(want, "the names asked for, x.sav deleted");
+    CHECK(npce_save_list(8, back, sizeof back, &i) == 8 && back[0] == 0 && i == 0, "past the last: \"\" and 0, 8 saves");
+    printf("list %s\n", list_text());
+}
+
+static void names2_part(void)
+{
+    char want[1024], back[16];
+    uint32_t i;
+    names_want(want, sizeof want);
+    LIST_IS(want, "a new run: the same list from the folder");
+    for (i = 0; i < sizeof odd / sizeof odd[0]; i++)
+        CHECK(npce_save_read(odd[i], back, sizeof back) == (int)i + 1 && !memcmp(back, "12345678", i + 1),
+              "%s read back by its name", odd[i]);
+    printf("list %s\n", list_text());
 }
 
 /* block: the writer is held on a FIFO until the reader thread opens it, 60 updates after the write is asked for */
@@ -479,10 +564,15 @@ static void block_update(void)
         CHECK(npce_save_write("slow.sav", block_data, sizeof block_data) == 0, "slow.sav asked for");
         write_ms = (now_s() - t0) * 1e3;
         CHECK(npce_save_write("after.sav", "after", 6) == 0, "after.sav asked for");
+        npce_save_limit_set(10000);
+        SPACE_IS(5898, "both writes asked for: 10,000 less 4,096 and 6");
+        LIST_IS("after.sav=6,slow.sav=4096", "both writes asked for (slow.sav.new, the FIFO, is not a save)");
     }
     if (u == 30) {
         /* the writer is still held on slow.sav: after.sav, asked for after it, must not be on disk yet */
         after_seen_early = access(after_path, F_OK) == 0;
+        SPACE_IS(5898, "update 30, both writes still waiting");
+        LIST_IS("after.sav=6,slow.sav=4096", "update 30, both writes still waiting");
     }
     if (reader_started && atomic_load(&reader_done) && u > written_at + 61)
         npce_quit();
@@ -557,6 +647,10 @@ static void init(void)
         limit2_part();
     else if (!strcmp(part, "folder"))
         folder_part();
+    else if (!strcmp(part, "names"))
+        names_part();
+    else if (!strcmp(part, "names2"))
+        names2_part();
     else if (!strcmp(part, "asset"))
         asset_part();
 }
