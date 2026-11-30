@@ -39,6 +39,22 @@ int host_mkdir(const char *path)
     return CreateDirectoryA(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+int host_dir_files(const char *dir, void (*fn)(const char *name, uint64_t size, void *ctx), void *ctx)
+{
+    char pat[2 * MAX_PATH + 8];
+    HANDLE h;
+    WIN32_FIND_DATAA fd;
+    snprintf(pat, sizeof pat, "%s\\*", dir);
+    if ((h = FindFirstFileA(pat, &fd)) == INVALID_HANDLE_VALUE)
+        return 0;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+            fn(fd.cFileName, (uint64_t)fd.nFileSizeHigh << 32 | fd.nFileSizeLow, ctx);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return 1;
+}
+
 /* ---- the save folder: the game's own, or the system's (host.h) ---------------------- */
 int host_save_place(const char *want, const char *old, char *out, size_t n, char *note, size_t note_n)
 {

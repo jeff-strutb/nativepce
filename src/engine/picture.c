@@ -12,6 +12,7 @@
  * The objects and texture writes are adapted from nativeshvc's picture.c
  * (same owner and licence). */
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -48,6 +49,8 @@ static uint32_t palette[512];
 static uint32_t pal_lo = 0, pal_hi = 512;
 static uint32_t palette_tex, palette_rows;
 static int last_w = 256, last_h = 240;
+static int last_top, last_rows;     /* the last picture's border above it, and its rows (0: none drawn yet) */
+static int64_t last_uw;             /* its width in the frame's units */
 
 /* ---- changes by line (api.md 3.6): this picture's, in the order made ---- */
 #define WHOLE_LINE INT32_MIN    /* npce_line's: the line from its left edge, its border included */
@@ -713,6 +716,7 @@ void eng_picture_size(int *w, int *h)
 
 void eng_picture_init(void) {}
 
+
 void eng_picture_begin(void)
 {
     memset(&screen, 0, sizeof screen);
@@ -915,6 +919,38 @@ static uint32_t build(int top, int h, int sh)
     return npal;
 }
 
+/* the picture's pixel at (fx, fy) of the last picture's screen, each 0 to 1 across it (api.md 7,
+   npce_window_to_picture): its line, and the column in that line's own pixels from the picture's first, as the line's
+   values stood at that place (its pixel width, left border and width, by line too: api.md 3.6). 0 in the border, above
+   and below the picture, and before any picture. Its rows are the game thread's until the next picture ends */
+int eng_picture_at(double fx, double fy, int32_t *picture_x, int32_t *picture_y)
+{
+    const eng_state *st;
+    const eng_row *row;
+    double u;
+    int64_t col;
+    uint32_t k;
+    int r;
+    if (!last_rows || fx < 0.0 || fy < 0.0 || fx >= 1.0 || fy >= 1.0)
+        return 0;
+    r = (int)(fy * last_rows);
+    u = fx * (double)last_uw;
+    row = &rows[r];
+    for (k = 1; k < row->count && (double)parts[row->first + k].x0 <= u; k++)
+        ;
+    st = &states[parts[row->first + k - 1].state];
+    if (st->width <= 0)
+        return 0;
+    col = (int64_t)floor(u / ENG_UNITS(st->pixel_width)) - st->border_left;
+    if (col < 0 || col >= st->width)
+        return 0;
+    if (picture_x)
+        *picture_x = (int32_t)col;
+    if (picture_y)
+        *picture_y = r - last_top;
+    return 1;
+}
+
 rr_frame *eng_picture_end(void)
 {
     rr_frame *done = &frames[cur];
@@ -976,6 +1012,9 @@ rr_frame *eng_picture_end(void)
     eng_compose(done, &p);
     last_w = p.sw;
     last_h = p.sh;
+    last_top = screen.border_top;
+    last_rows = sh;
+    last_uw = p.uw;
     cur ^= 1;
     /* the frame to fill next was drawn before the one just finished */
     frames[cur].ntexops = 0;

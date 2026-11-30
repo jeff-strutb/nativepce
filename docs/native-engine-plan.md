@@ -2,7 +2,8 @@
 
 **Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 to 5 are built and their checks
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met; stage 7 is built
-and its checks are met (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+and its checks are met; stage 8 is built and its checks are met on macOS and headless, not on the other hosts
+(section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -366,6 +367,23 @@ image and a disc image; no disc image of this project's own was made); any host 
 Provisional rules: README, Sound.
 
 **8. Input and saves.** Every device in scope; saves. *Done when:* the feature check passes on every host.
+
+*Where it stands (2026-11-30):* built, and the feature check passes on macOS (the window host on Metal, as an `.app`)
+and headless; no other host has run it. `input.c` and `files.c`, copied at stage 0, were checked call by call against
+`api.md` 7, 8 and 10 (README, Input and saves). Built: the saves' size limit (`npce_save_limit_set` was declared and not
+defined), counting the folder's files through a new host call; a write that is whole or not made; the replay's pointer
+movement, controller connections and long lines; typed text sampled with the update; `npce_window_to_picture` giving the
+picture's own pixel by line, where it gave the screen's. A pad, six-button pad, multitap and mouse need nothing of their
+own: five twelve-button pads and eight controllers replay as they are. `tests/feature/feature.py` (README, Checks) holds
+the replay to a table worked out by hand, a run's state to be the same under random thread timing, on a busy machine and
+in the window in real time, saves across runs, the limit, a write held on a FIFO while the game runs on, the save
+folders of `api.md` 8's table for headless and macOS, and assets headless and in the bundle; 12 faults planted in the
+engine and one in the game each fail. The 56 COMPARE scenes, `--prove`, `--prove-sound` and `music.py --prove` as at
+stage 7. For the maintainer: `npce_save_write`'s value for a write refused (`api.md` 8 says 0, which is a write
+accepted's); no way for a game to learn a background write's failure; the replay format's gaps (wheel, movement past the
+window's edge, a controller's name). Not run: Windows, Linux, iOS and Android (their input and file code copied and not
+built; the Windows file code compiles with MinGW), a real controller (a DualShock 4 is paired here, not connected), touch,
+the mouse on a device.
 
 **9. Hosts and build.** Copied, so this stage is verification. *Done when:* one test game builds for every
 platform with one command and has been seen on each, or is listed as not seen.

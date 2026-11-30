@@ -32,6 +32,7 @@ void eng_picture_begin(void);           /* draw is about to run */
 struct rr_frame *eng_picture_end(void); /* draw has returned: the frame to draw */
 void eng_picture_size(int *w, int *h);  /* the screen last drawn */
 float eng_picture_aspect(void);
+int eng_picture_at(double fx, double fy, int32_t *picture_x, int32_t *picture_y);   /* window_to_picture's (picture.c) */
 
 /* saves (files.c) */
 void eng_files_start(void);

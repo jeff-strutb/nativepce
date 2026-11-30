@@ -75,6 +75,10 @@ int         host_save_in_game_folder(void);
  * not, puts `old` in out (made) and returns 0. note gets one line saying what
  * happened that a log should keep ("" when nothing). */
 int         host_save_place(const char *want, const char *old, char *out, size_t n, char *note, size_t note_n);
+/* each regular file directly in dir (not a folder, not "." or ".."): fn(name,
+ * its size in bytes, ctx). Returns 0 when dir cannot be read. For the saves'
+ * size limit (files.c), which counts the save folder's files. */
+int         host_dir_files(const char *dir, void (*fn)(const char *name, uint64_t size, void *ctx), void *ctx);
 /* where the program's own files are: a macOS app's Resources, else the
  * executable's folder (PORT_RESDIR overrides) */
 const char *host_resource_dir(void);
@@ -192,7 +196,7 @@ int host_pad_read(int index, host_pad *p);
 /* the window's edges a notch or rounded corners cover, in points (host/ios;
    the others 0) */
 void host_safe_area(float *left, float *top, float *right, float *bottom);
-/* text entry (npce_ext_text_input): on, a touch host with no hardware
+/* text entry (npce_text_input): on, a touch host with no hardware
    keyboard shows the system's on-screen keyboard, its keys sent as
    HOST_EV_KEY, each down then up (letters 'A'-'Z', digits, 0x20, 0x08,
    0x0D); off hides it. The others: nothing (host/ios; any thread) */

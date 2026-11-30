@@ -12,12 +12,12 @@ the Super Nintendo: a game writes against one API and builds for every platform 
 **Licence:** AGPL-3.0 for the engine, its tools, documents and examples. Under `cards/` I claim no ownership of
 the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NOTICE](cards/NOTICE).
 
-## Where it stands (2026-11-29)
+## Where it stands (2026-11-30)
 
 **The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
 changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5), the PSG with the music code
-(stage 6), and ADPCM, the sample voices and the music player (stage 7) are built; input devices and saves are stage 8.
-What is here is stages 0 to 7 of the plan:
+(stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built.
+What is here is stages 0 to 8 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -63,6 +63,15 @@ What is here is stages 0 to 7 of the plan:
   the limits) and `src/engine/music.c` with `decoders.c` (6.6: WAV and FLAC from the game's package, and nothing else,
   decoded on a thread of their own and streamed through a bounded buffer to the mix, which never waits on it). The two
   decoders are in `third_party/` (Sound, below; NOTICE).
+- **Input and saves (stage 8):** `src/engine/input.c` and `src/engine/files.c` (`api.md` 7, 8 and 10's replay), checked
+  against this API and the PC Engine's devices. Every device as the device has it (keys, eight controllers with 16
+  buttons, both sticks and both triggers each, the pointer with its movement, buttons and wheel, ten fingers), which a
+  game maps to its pad, six-button pad, multitap or mouse: none of them needs anything of its own in the engine. The
+  replay (`--input`) gives the pointer's movement and a controller's connections, and typed text is sampled with the
+  update, so all of it replays. `npce_window_to_picture` gives the picture's own pixel, each line in its own pixels.
+  Saves: the size limit (`npce_save_limit_set`, the console's 2,048 or a Memory Base 128's 131,072), counting the save
+  folder's files, and a write that is whole or not made. Assets as before. What was built, what differed and what is
+  left for the maintainer: Input and saves, below.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
   calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
@@ -139,7 +148,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     third_party/             the two sound-file decoders (WAV, FLAC), unmodified, the commit and hashes in its README
     include/npce             the API's header, 1.0
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
-                             music (the sample voices, ADPCM and the music player)
+                             music (the sample voices, ADPCM and the music player), feature (input and saves)
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
@@ -246,6 +255,54 @@ and held, bends voice 0 by voice 1's first step (Hudson: "using channel 2's samp
 - A track's play clears a pause; a call in update u is heard from output sample (u - 1) x rate / update_hz (headless);
   pause, stop and a new play take effect at once, with no ramp; a closed track is freed once not in use.
 - `npce_track_read` gives the frame of the last sample mixed, not counting the device's own latency after the mix.
+
+## Input and saves (stage 8)
+
+The engine reports every device as the device has it (`api.md` 7) and has nothing shaped like the console's pad word,
+ports, select and clear lines, multitap count, mouse protocol, backup memory or card file system. A game maps the
+devices to its own controls: its pad and six-button pad are a controller's buttons (twelve of the sixteen), its
+multitap's five pads five of the eight controllers, its mouse the pointer's movement and buttons. The check plays five
+twelve-button pads and eight controllers at once through the replay: none of it needed anything in the engine.
+
+What `src/engine/input.c` and `files.c` (copied from nativeshvc at stage 0) were found to need, and now do:
+
+- `npce_save_limit_set` was declared and not defined. The limit counts the save folder's files as they will be once
+  every earlier write is done: read at start (all but names beginning with a dot, `log.txt` and half-written `.new`
+  files, the carry-over's own exclusions), then kept by each write and delete. A write that would take the total past
+  the limit is not made and a line says why ("b.sav not written: 49 bytes would make the saves 2049 bytes, past the
+  limit of 2048"); a delete is never refused. Listing the folder is a host's (`host_dir_files`: POSIX and Windows; an
+  app with its own host, `NPCE_HOST=none`, now supplies it too).
+- A write is whole or not made: the writer checks every byte written and the close, and only then renames the new file
+  over the old (in one step on POSIX); before, a write that failed part-way replaced a good save with a short one.
+- The replay gives the pointer's movement, a controller's connections (`seq`), and lines as long as a whole state
+  (8,192 bytes; it was 1,024, and the rest of a longer line was read as a line of its own).
+- Typed text is sampled with the update, as the keys are, so it replays; replayed key presses type as live ones do.
+- `npce_window_to_picture` gave the screen's pixel: over the border it said the picture, and the column was off by the
+  left border and wrong on a line of another pixel width. It now gives the picture's pixel as the last picture drew it:
+  the line, and the column in that line's own pixels from the picture's first (`api.md` 3.6's columns), 0 over the
+  border and before any picture.
+
+Readings where `api.md` is silent, for the maintainer:
+
+- The replay's movement: on the update a line moves the pointer, `dx`, `dy` are the new position less the last line's;
+  0 on the updates after, and 0 when the pointer was not over the window before. A movement past the window's edge
+  (where the mouse moves on and the position stops) cannot be written in the file's format.
+- The replay's `seq` counts a controller coming on in the file; its `id` is 0 and its style generic, and
+  `npce_controller_name` and `_label` give "" for it (no device is there to name).
+- Replayed keys going down in one update type in the order of their codes.
+- `npce_save_write` returns 0 for a write accepted and -1 for one refused, the limit's included, as the code did before.
+  `api.md` 8 and `npce.h` say a write past the limit "returns 0", which is the value of a write accepted: the two cannot
+  both hold, and which one is meant is the maintainer's to say.
+
+Not settled, for the maintainer (no API change made):
+
+- A save's write is reported to the log when it fails, and the game cannot learn it: nothing in the API gives a write's
+  result after `npce_save_write` returns.
+- The replay's format has no wheel, no movement apart from position, and no name for a controller.
+- `npce_key_name(0x12)` is "Option" on every host, where Windows and Linux show Alt: a key's name by platform would be a
+  host's, on hosts not built here.
+- `api.md` 7's `/* seq, id: 6.11 */` and 8's "the behaviour before 6.12" are nativeshvc's version numbers, not this
+  API's.
 
 ## Checks
 
@@ -399,6 +456,41 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   - `--prove` builds the engine from a copy of its source with one fault planted: ADPCM's step 24 as 158 for 157; the loop
     seeking `loop_from + 1`; a decoder losing the last frame of each read. Each must fail; and a decoder giving short reads
     and losing nothing must pass.
+
+- **Input and saves** (stage 8): `tests/feature/feature.py` with `tests/feature/feature.c`, a game whose parts each check
+  one thing against values worked out by hand, headless and, with `--app`, packaged as a macOS app by
+  `tools/npce-build macos tests/feature` (its window shown, its assets in the bundle):
+
+  ```bash
+  python3 tests/feature/feature.py --feature build/stage8-none/tests/feature --app tests/feature/build/macos/feature.app --out build/feature8 --prove
+  ```
+
+  - The replay (`tests/feature/replay.txt`, written by hand): every update's keys held, gone down and gone up, eight
+    controllers' sixteen buttons each (five six-button pads at once), sticks, triggers, `seq`, the pointer's place,
+    movement, buttons and whether it is over the window, the fingers by id, and the text typed, each as `feature.c`
+    tables it for that update; the picture under 13 window pixels (the borders, both pixel widths, both edges of a line).
+    The same file twice writes the same log.
+  - Game state from its updates and input alone: each update's input and the game's state (a world moved by the sticks,
+    triggers and pointer, and the results of 16 jobs) logged; the log of runs with random sleeps in update, draw and each
+    job while every core is kept busy, and of the app's window run in real time (updates caught up in batches), must
+    equal the plain run's byte for byte.
+  - Saves: written in one run and read back byte for byte in the next (70,000 bytes, and 0); a deleted and a
+    never-written save missing; one name written twice ending as the second; the limit refusing exactly the writes
+    tabled (2,048, then 131,072, then none) with one line each saying why, and counting a folder already holding saves
+    and files that are not saves; a write held on a FIFO the check made, `npce_save_write` returning at once and the game
+    running on, the write asked for after it not on disk until it is done; the headless folder `build/<id>/save`
+    whatever the game asks.
+  - Assets: `data.bin` (1,000 bytes) byte for byte read 300 at a time, a file in a folder, a missing file id 0.
+  - The app: the same assets from its bundle; saves in `~/Library/Application Support/<id>`; with
+    `save_in_game_folder`, `<id>-save` beside the `.app` (`npce_save_in_game_folder` 1), the system's saves carried over
+    once and left as they were, nothing written inside the bundle; where beside the `.app` cannot be written, the
+    system's folder and a line saying so; `save` beside a bare executable. The system folder is this check's own id and
+    is removed after.
+  - `--prove` plants, each in a copy of the source: a replayed line taken an update late; controllers 4 to 7 dropped; the
+    pointer's movement across lost; `npce_window_to_picture` ignoring the border; a save written a byte short; a second
+    writer thread; the limit not kept; the folder's saves not counted; `npce_save_write` waiting for the write; an asset
+    read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`. And the game putting
+    `npce_seconds()` into its state, run with sleeps. Each must fail.
 
 ## What has been run
 
@@ -588,3 +680,35 @@ headless); listening to the sound; the hosts' new device rate on iOS, Android, W
 the music player's Android file access (`funopen` over the asset: written, not built); the oracle on Linux or Windows;
 ADPCM in Beetle PCE (it needs the CD unit, so a System Card image and a disc image; no disc image of this project's own
 was made). Every host but macOS and headless.
+
+Stage 8, on macOS (Apple clang 21, Apple M4 Pro), 2026-11-30:
+
+- Built with no warnings: headless with no renderer, with Metal, and the feature check packaged as a macOS app on the
+  window host with Metal (`tools/npce-build macos tests/feature`, a release build). The Windows file code
+  (`host_win32.c`, with `files.c` and `input.c`) compiles with MinGW-w64 with no warnings; it was not linked or run.
+  `tests/link --headless --updates 5` passes on both builds, and fails asked for 0.
+- `tests/feature/feature.py --app ... --prove`: all 41 checks met, headless and in the app.
+  - The replay: 300 updates, every one's input and text as tabled (613 checks a run headless), twice, the logs the same;
+    the 13 window pixels as worked out (the border both sides, above and below, both pixel widths).
+  - Timing: two runs with random sleeps in update, draw and 16 jobs an update, with 14 busy processes on the 14 cores
+    (1.3 to 1.7 s each), and the app's window run (300 updates in 7.15 s, at 60 a second, with its own
+    catching up), each log the same as the plain run's byte for byte.
+  - Saves: 70,000 bytes read back in the next run; the limit's four refusals, each line as tabled; the folder after it
+    as tabled, and in a new run its 331,072 bytes counted at start; the write held on a FIFO: `npce_save_write` returned
+    in 0.002 ms and the game ran 69 updates while the write waited, the write after it not on disk until then.
+  - The app: assets from the bundle; saves in Application Support; `npce-feature-save` beside the `.app` with the flag,
+    carried over once; the fallback with the folder holding the `.app` made read-only, its line printed; `save` beside a
+    bare executable. Nothing left in Application Support after.
+  - Each of the 13 plants failed: the late line (2 checks), the four controllers (2), the lost movement (2), the border
+    (2), the short write (8), the second writer (5), no limit (4), no count of the folder (3), the waiting write (1: 0
+    updates while it waited, 3 s), the short asset (1), the missing asset's handle (1), `<id>-saves` (6), the game's
+    real time (its log differed).
+- The scene suite with `--player` on Metal: 84 scenes, all 56 COMPARE held, 4 DOCUMENT and 24 WITNESS as at stage 7,
+  exit 0; `--prove` and `--prove-sound` exit 0, each plant failing with the same numbers as at stage 7.
+- `tests/music/music.py --prove`: every check met, each plant failing (or, `split`, passing) as at stage 7, exit 0.
+
+Not run at stage 8: Windows, Linux, iOS and Android (their input and file code is copied and unbuilt, but for the
+Windows file code compiled); a real controller (a DualShock 4 is paired with this Mac but was not connected, so no
+controller's buttons, names or labels were read from a device); touch; the mouse on a device (the pointer was
+replayed, not moved); typing on a device (replayed keys typed); the scene suite on Vulkan (the picture's drawing did
+not change; `npce_window_to_picture` reads the CPU's rows).

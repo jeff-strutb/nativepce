@@ -1,7 +1,7 @@
 /* input.c: every keyboard, controller, mouse and touch screen, as each device
  * has it. The engine maps none of it to a game's controls; the game decides.
  * The system thread hands in events; the game thread samples the state once
- * per update, so a recorded run replays exactly. */
+ * per update, typed text with it, so a recorded run replays exactly. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -21,13 +21,15 @@ static float mouse_x, mouse_y, mouse_dx, mouse_dy, wheel_x, wheel_y;
 static int mouse_buttons, mouse_here;
 static struct { int id; float x, y; } touch[16];
 static int touches;
-static char typed[64];
+static char typed[64];         /* typed since the last sample */
 static uint32_t ntyped;
 /* the window's size in pixels the last sample's pointer was put in (the game
    thread's own): the same size maps it to the picture */
 static int sample_w, sample_h, sampled;
 
 /* the game thread's */
+static char text[64];          /* typed, as sampled for the updates so far, until npce_text_read takes it */
+static uint32_t ntext;
 static host_pad pads[CONTROLLERS];
 static int pad_on[CONTROLLERS];
 static uint32_t pad_seq[CONTROLLERS];     /* counts connections and changes of device, per index */
@@ -37,12 +39,26 @@ static FILE *replay;
 static uint64_t replay_next = UINT64_MAX;
 static npce_input replay_line, replay_held;
 static uint32_t replay_keys[8];
+static uint32_t replay_seq[CONTROLLERS];   /* counts each controller coming on in the file */
+#define REPLAY_LINE 8192               /* a whole state: every key, 8 controllers, 10 fingers is about 3,100 */
 
 void eng_input_start(const char *replay_path)
 {
     lock = host_mutex_new();
     if (replay_path && !(replay = fopen(replay_path, "r")))
         fprintf(stderr, "nativepce: cannot read %s\n", replay_path);
+}
+
+/* what types: 'A'-'Z', digits, space, Backspace, Return */
+static int types(int vk) { return vk == 0x20 || vk == 0x08 || vk == 0x0D || (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z'); }
+
+/* on the game thread: n characters typed for this update, after those not yet read */
+static void text_add(const char *c, uint32_t n)
+{
+    if (n > sizeof text - ntext)
+        n = (uint32_t)(sizeof text - ntext);
+    memcpy(text + ntext, c, n);
+    ntext += n;
 }
 
 /* on the system thread */
@@ -58,10 +74,8 @@ void eng_input_event(const host_event *e)
                 key_released[e->vk >> 5] |= 1u << (e->vk & 31);
             key_down[e->vk] = (uint8_t)(e->down != 0);
         }
-        /* what types: 'A'-'Z', digits, space, Backspace, Return */
-        if (e->down && (e->vk == 0x20 || e->vk == 0x08 || e->vk == 0x0D || (e->vk >= '0' && e->vk <= '9') || (e->vk >= 'A' && e->vk <= 'Z')))
-            if (ntyped < sizeof typed)
-                typed[ntyped++] = (char)e->vk;
+        if (e->down && types(e->vk) && ntyped < sizeof typed)
+            typed[ntyped++] = (char)e->vk;
         break;
     case HOST_EV_FOCUS:
         if (!e->down) {
@@ -112,10 +126,15 @@ void eng_input_event(const host_event *e)
    trigger=N,LT,RT, pointer=X,Y[,BUTTONS], touch=ID,X,Y. 0 at the end */
 static int replay_read(void)
 {
-    char line[1024], *c, *w;
+    static char line[REPLAY_LINE];
+    char *c, *w;
     for (;;) {
         if (!fgets(line, sizeof line, replay))
             return 0;
+        if (!strchr(line, '\n') && !feof(replay)) {
+            fprintf(stderr, "nativepce: --input: a line longer than %d characters; the file is read no further\n", REPLAY_LINE - 2);
+            return 0;
+        }
         if ((c = strchr(line, '#')))
             *c = 0;
         c = line;
@@ -172,10 +191,15 @@ static int replay_read(void)
     return 1;
 }
 
-/* the replayed devices for update n */
+/* the replayed devices for update n. A line holds its devices from its update on, so what it changes happens on
+   that update: keys go down or up, a controller comes on (its seq counting up), and the pointer moves from where the
+   last line held it (dx, dy; none when it was not over the window) */
 static void replay_sample(npce_input *in, uint64_t n)
 {
-    int k;
+    npce_input was = replay_held;
+    char typed_now[256];
+    uint32_t c, ntyped_now = 0;
+    int k, moved = 0;
     for (;;) {
         if (replay_next == UINT64_MAX && !replay_read())
             break;
@@ -183,12 +207,27 @@ static void replay_sample(npce_input *in, uint64_t n)
             break;
         replay_held = replay_line;
         replay_next = UINT64_MAX;
+        moved = 1;
     }
     *in = replay_held;
     for (k = 0; k < 8; k++) {
         in->keys_pressed[k] = in->keys[k] & ~replay_keys[k];
         in->keys_released[k] = replay_keys[k] & ~in->keys[k];
         replay_keys[k] = in->keys[k];
+    }
+    /* keys gone down type as a keyboard's do, in the order of their codes (the file has no order within a line) */
+    for (k = 1; k < 256; k++)
+        if (((in->keys_pressed[k >> 5] >> (k & 31)) & 1u) && types(k))
+            typed_now[ntyped_now++] = (char)k;
+    text_add(typed_now, ntyped_now);
+    for (c = 0; c < CONTROLLERS; c++) {
+        if (in->controller[c].on && !was.controller[c].on)
+            replay_seq[c]++;
+        in->controller[c].seq = in->controller[c].on ? replay_seq[c] : 0;
+    }
+    if (moved && in->pointer.inside && was.pointer.inside) {
+        in->pointer.dx = in->pointer.x - was.pointer.x;
+        in->pointer.dy = in->pointer.y - was.pointer.y;
     }
 }
 
@@ -227,6 +266,8 @@ void eng_input_sample(npce_input *in, uint64_t n, int headless)
         }
     }
     host_mutex_lock(lock);
+    text_add(typed, ntyped);
+    ntyped = 0;
     {
         int k;
         for (k = 1; k < 256; k++)
@@ -322,7 +363,7 @@ const char *npce_controller_label(uint32_t c, uint32_t ctl)
 
 int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *picture_y)
 {
-    int ww = 0, wh = 0, sw = 256, sh = 224, vx, vy, vw, vh;
+    int ww = 0, wh = 0, sw = 256, sh = 240, vx, vy, vw, vh;
     if (!eng_on("npce_window_to_picture", ENG_GAME))
         return 0;
     /* the size the pointer was sampled in, so both are of one resize; before any sample, the window's now */
@@ -334,34 +375,28 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
     }
     eng_picture_size(&sw, &sh);
     if (ww <= 0 || wh <= 0) {
-        /* no window: the picture is the window, a pixel for a pixel */
+        /* no window: the screen is the window, a pixel for a pixel */
         vx = vy = 0;
         vw = sw;
         vh = sh;
     } else {
         rr_view(eng_picture_aspect(), ww, wh, &vx, &vy, &vw, &vh);
     }
-    x -= (float)vx;
-    y -= (float)vy;
-    if (x < 0 || y < 0 || x >= (float)vw || y >= (float)vh || vw <= 0 || vh <= 0)
+    if (vw <= 0 || vh <= 0)
         return 0;
-    if (picture_x)
-        *picture_x = (int32_t)(x * (float)sw / (float)vw);
-    if (picture_y)
-        *picture_y = (int32_t)(y * (float)sh / (float)vh);
-    return 1;
+    /* the screen (the picture and its border) fills the view; the picture's own pixels are found by its line */
+    return eng_picture_at(((double)x - vx) / vw, ((double)y - vy) / vh, picture_x, picture_y);
 }
 
+/* what was typed as sampled for the updates so far: the game thread's own, so it replays with the rest */
 uint32_t npce_text_read(char *buffer, uint32_t max)
 {
     uint32_t n;
     if (!eng_on("npce_text_read", ENG_GAME))
         return 0;
-    host_mutex_lock(lock);
-    n = ntyped < max ? ntyped : max;
-    memcpy(buffer, typed, n);
-    memmove(typed, typed + n, ntyped - n);
-    ntyped -= n;
-    host_mutex_unlock(lock);
+    n = ntext < max ? ntext : max;
+    memcpy(buffer, text, n);
+    memmove(text, text + n, ntext - n);
+    ntext -= n;
     return n;
 }

@@ -1,0 +1,629 @@
+/* feature.c: stage 8's feature check (docs/api.md 7, 8 and 10): input replayed by update, the picture under a window
+ * pixel, typed text, saves and the game's packaged files, each held to values worked out by hand. One part a run,
+ * chosen by --part; tests/feature/feature.py runs the parts, compares runs and looks at the files they leave.
+ * Prints "ok ..." or "FAIL ..." for each check and exits 1 on any failure.
+ *
+ *   --part replay    with --input tests/feature/replay.txt: each update's devices and text as tabled below; --log FILE
+ *                    writes each update's input and the game's state, for runs to be compared; --jitter sleeps a
+ *                    random while in update, draw and jobs (thread timing varied); --plant-time puts real time into
+ *                    the state (a game made to depend on timing, to show the comparison fails); --window: the
+ *                    picture's place is checked at the window's centre, not by the headless values
+ *   --part save1     saves written, one deleted, one written twice; --part save2 (a later process) reads them back
+ *   --part limit     the size limit, against a save folder feature.py has filled; --part limit2 the folder at start
+ *   --part block     a save written to a FIFO feature.py made (--fifo PATH), then another (--after PATH): the game runs
+ *                    on while the first waits, and the second is not written before it
+ *   --part folder    one save, and npce_save_in_game_folder (--in-game asks for the game's folder; --expect 0 or 1;
+ *                    --carried TEXT: what the save read before it is written, carried from the system's folder)
+ *   --part asset     the packaged files read back, a missing one reported */
+#include <math.h>
+#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "npce/npce.h"
+
+static int failed, checks;
+#define CHECK(c, ...)                                                                                                   \
+    do {                                                                                                                \
+        checks++;                                                                                                       \
+        if (!(c)) {                                                                                                     \
+            failed = 1;                                                                                                 \
+            printf("FAIL %s:%d: ", part, __LINE__);                                                                     \
+            printf(__VA_ARGS__);                                                                                        \
+            printf("\n");                                                                                               \
+        }                                                                                                               \
+    } while (0)
+
+static const char *part = "", *log_path, *fifo_path, *after_path, *carried;
+static int jitter, plant_time, windowed, in_game, expect_folder = -1;
+static FILE *log_file;
+
+/* ---- time and jitter (the test's own; never the game state's) ---- */
+static double now_s(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+
+static unsigned jitter_state;
+static void jitter_sleep(unsigned max_us)
+{
+    unsigned r;
+    if (!jitter)
+        return;
+    r = __atomic_add_fetch(&jitter_state, 0x9E3779B9u, __ATOMIC_RELAXED);
+    r ^= r >> 15;
+    r *= 0x2C1B3C6Du;
+    r ^= r >> 12;
+    usleep(r % (max_us + 1));
+}
+
+/* ---- the replay: what each update must receive, worked out by hand from tests/feature/replay.txt ---- */
+static void key(npce_input *w, int vk, int held, int pressed, int released)
+{
+    if (held)
+        w->keys[vk >> 5] |= 1u << (vk & 31);
+    if (pressed)
+        w->keys_pressed[vk >> 5] |= 1u << (vk & 31);
+    if (released)
+        w->keys_released[vk >> 5] |= 1u << (vk & 31);
+}
+
+static void ctl(npce_input *w, int c, unsigned buttons, float lx, float ly, float rx, float ry, float lt, float rt, unsigned seq)
+{
+    w->controller[c].on = 1;
+    w->controller[c].buttons = (uint16_t)buttons;
+    w->controller[c].lx = lx;
+    w->controller[c].ly = ly;
+    w->controller[c].rx = rx;
+    w->controller[c].ry = ry;
+    w->controller[c].lt = lt;
+    w->controller[c].rt = rt;
+    w->controller[c].seq = seq;
+}
+
+static void pointer(npce_input *w, float x, float y, float dx, float dy, int buttons)
+{
+    w->pointer.x = x;
+    w->pointer.y = y;
+    w->pointer.dx = dx;
+    w->pointer.dy = dy;
+    w->pointer.buttons = (uint8_t)buttons;
+    w->pointer.inside = 1;
+}
+
+static void finger(npce_input *w, int id, float x, float y)
+{
+    w->touch[w->touches].id = id;
+    w->touch[w->touches].x = x;
+    w->touch[w->touches].y = y;
+    w->touches++;
+}
+
+/* update u's input, and the text typed for it */
+static void want(uint64_t u, npce_input *w, const char **text)
+{
+    memset(w, 0, sizeof *w);
+    *text = "";
+    switch (u) {
+    case 0: /* line 0: Z goes down, and types */
+        key(w, 0x5A, 1, 1, 0);
+        *text = "Z";
+        break;
+    case 1:
+        key(w, 0x5A, 1, 0, 0);
+        break;
+    case 2: /* line 2: Right goes down; eight controllers come on, each its first connection (seq 1) */
+        key(w, 0x5A, 1, 0, 0);
+        key(w, 0x27, 1, 1, 0);
+        ctl(w, 0, 0x0001, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 1, 0x0002, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 2, 0x0004, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 3, 0x0008, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 4, 0x0010, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 5, 0x0FF0, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 6, 0xF000, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 7, 0xFFFF, 0, 0, 0, 0, 0, 0, 1);
+        break;
+    case 3: /* line 3: Z goes up; five six-button pads (0-4 still connected, seq 1), 5-7 gone; the pointer
+               appears at (100, 50) with the left button, no movement (it was not over the window) */
+    case 4:
+        key(w, 0x27, 1, 0, 0);
+        if (u == 3)
+            key(w, 0x5A, 0, 0, 1);
+        ctl(w, 0, 0xF0FF, 0.5f, -0.25f, 1, -1, 0.75f, 0.125f, 1);
+        ctl(w, 1, 0x1001, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 2, 0x2082, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 3, 0x40F0, 0, 0, 0, 0, 0, 0, 1);
+        ctl(w, 4, 0x800C, 0, 0, 0, 0, 0, 0, 1);
+        pointer(w, 100, 50, 0, 0, 1);
+        break;
+    case 5: /* line 5: Right goes up, every controller gone; the pointer moves (3.5, -4) with left and right; two
+               fingers */
+        key(w, 0x27, 0, 0, 1);
+        pointer(w, 103.5f, 46, 3.5f, -4, 3);
+        finger(w, 7, 10, 20);
+        finger(w, 9, 30.25f, 40);
+        break;
+    case 6: /* line 6: the pointer still, no buttons; finger 7 lifted, 9 moved; controller 4 back (its second
+               connection, seq 2) with a stick, 5 back (seq 2) with a trigger */
+        pointer(w, 103.5f, 46, 0, 0, 0);
+        finger(w, 9, 31, 41);
+        ctl(w, 4, 0x0100, -1, 1, 0, 0, 0, 0, 2);
+        ctl(w, 5, 0, 0, 0, 0, 0, 1, 0, 2);
+        break;
+    case 7: /* line 7: Return, H and I go down and type, in the order of their codes */
+    case 8:
+        key(w, 0x0D, 1, u == 7, 0);
+        key(w, 0x48, 1, u == 7, 0);
+        key(w, 0x49, 1, u == 7, 0);
+        if (u == 7)
+            *text = "\rHI";
+        break;
+    case 9: /* line 9: nothing held; the three go up */
+        key(w, 0x0D, 0, 0, 1);
+        key(w, 0x48, 0, 0, 1);
+        key(w, 0x49, 0, 0, 1);
+        break;
+    case 10:
+    case 11:
+        break;
+    default: /* line 12, held to the end: Space (typed once), controller 2's second connection, the pointer still */
+        key(w, 0x20, 1, u == 12, 0);
+        if (u == 12)
+            *text = " ";
+        ctl(w, 2, 0, 0.25f, 0.5f, 0, 0, 0, 0, 2);
+        pointer(w, 10, 10, 0, 0, 4);
+        break;
+    }
+}
+
+static int same_input(const npce_input *a, const npce_input *b, char *why, size_t n)
+{
+    int k;
+    for (k = 0; k < 8; k++)
+        if (a->keys[k] != b->keys[k] || a->keys_pressed[k] != b->keys_pressed[k] || a->keys_released[k] != b->keys_released[k]) {
+            snprintf(why, n, "keys word %d: held %08x pressed %08x released %08x, want %08x %08x %08x", k, a->keys[k],
+                     a->keys_pressed[k], a->keys_released[k], b->keys[k], b->keys_pressed[k], b->keys_released[k]);
+            return 0;
+        }
+    if (a->pointer.x != b->pointer.x || a->pointer.y != b->pointer.y || a->pointer.dx != b->pointer.dx ||
+        a->pointer.dy != b->pointer.dy || a->pointer.wheel_x != b->pointer.wheel_x || a->pointer.wheel_y != b->pointer.wheel_y ||
+        a->pointer.buttons != b->pointer.buttons || a->pointer.inside != b->pointer.inside) {
+        snprintf(why, n, "pointer (%g, %g) moved (%g, %g) buttons %d inside %d, want (%g, %g) (%g, %g) %d %d", a->pointer.x,
+                 a->pointer.y, a->pointer.dx, a->pointer.dy, a->pointer.buttons, a->pointer.inside, b->pointer.x, b->pointer.y,
+                 b->pointer.dx, b->pointer.dy, b->pointer.buttons, b->pointer.inside);
+        return 0;
+    }
+    if (a->touches != b->touches) {
+        snprintf(why, n, "%d fingers, want %d", a->touches, b->touches);
+        return 0;
+    }
+    for (k = 0; k < a->touches; k++)
+        if (a->touch[k].id != b->touch[k].id || a->touch[k].x != b->touch[k].x || a->touch[k].y != b->touch[k].y) {
+            snprintf(why, n, "finger %d: %d (%g, %g), want %d (%g, %g)", k, a->touch[k].id, a->touch[k].x, a->touch[k].y,
+                     b->touch[k].id, b->touch[k].x, b->touch[k].y);
+            return 0;
+        }
+    for (k = 0; k < 8; k++) {
+        const __typeof__(a->controller[0]) *x = &a->controller[k], *y = &b->controller[k];
+        if (x->on != y->on || x->style != y->style || x->buttons != y->buttons || x->lx != y->lx || x->ly != y->ly ||
+            x->rx != y->rx || x->ry != y->ry || x->lt != y->lt || x->rt != y->rt || x->seq != y->seq || x->id != y->id) {
+            snprintf(why, n, "controller %d: on %d style %d buttons %04x sticks (%g, %g) (%g, %g) triggers %g %g seq %u id %llu; "
+                     "want %d %d %04x (%g, %g) (%g, %g) %g %g %u %llu", k, x->on, x->style, x->buttons, x->lx, x->ly, x->rx, x->ry,
+                     x->lt, x->rt, x->seq, (unsigned long long)x->id, y->on, y->style, y->buttons, y->lx, y->ly, y->rx, y->ry,
+                     y->lt, y->rt, y->seq, (unsigned long long)y->id);
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* the game's state: what a game makes of its input, update by update */
+static uint64_t state = 1469598103934665603ull;
+static double world_x, world_y;
+static uint64_t job_sum;
+
+static void fold(const void *p, size_t n)
+{
+    const unsigned char *c = (const unsigned char *)p;
+    while (n--)
+        state = (state ^ *c++) * 1099511628211ull;
+}
+
+static void job(void *context, uint32_t i)
+{
+    uint64_t *out = (uint64_t *)context;
+    jitter_sleep(300);
+    out[i] = (uint64_t)(i + 1) * 2654435761u;
+}
+
+static void replay_update(const npce_input *in)
+{
+    uint64_t u = npce_updates();
+    npce_input w;
+    const char *text;
+    char got[64], why[512];
+    uint32_t nt = npce_text_read(got, sizeof got - 1), c;
+    uint64_t out[16];
+    got[nt] = 0;
+    jitter_sleep(2000);
+    want(u, &w, &text);
+    CHECK(same_input(in, &w, why, sizeof why), "update %llu: %s", (unsigned long long)u, why);
+    CHECK(!strcmp(got, text), "update %llu: typed \"%s\", want \"%s\"", (unsigned long long)u, got, text);
+    /* the game's world, moved by what it reads */
+    for (c = 0; c < 8; c++)
+        if (in->controller[c].on) {
+            world_x += in->controller[c].lx * 3 + in->controller[c].rt;
+            world_y += in->controller[c].ly * 3 - in->controller[c].lt;
+        }
+    world_x += in->pointer.dx;
+    world_y += in->pointer.dy;
+    npce_jobs(job, out, 16);
+    for (c = 0; c < 16; c++)
+        job_sum += out[c] * (u + 1);
+    fold(in, sizeof *in);
+    fold(got, nt);
+    fold(&world_x, sizeof world_x);
+    fold(&world_y, sizeof world_y);
+    fold(&job_sum, sizeof job_sum);
+    if (plant_time) {
+        double t = npce_seconds();
+        fold(&t, sizeof t);     /* PLANT (the game's, by --plant-time): real time in the game's state */
+    }
+    if (log_file) {
+        int k;
+        fprintf(log_file, "%llu keys", (unsigned long long)u);
+        for (k = 0; k < 8; k++)
+            fprintf(log_file, " %x/%x/%x", in->keys[k], in->keys_pressed[k], in->keys_released[k]);
+        fprintf(log_file, " pointer %a %a %a %a %d %d touches %d", in->pointer.x, in->pointer.y, in->pointer.dx, in->pointer.dy,
+                in->pointer.buttons, in->pointer.inside, in->touches);
+        for (k = 0; k < in->touches; k++)
+            fprintf(log_file, " %d:%a,%a", in->touch[k].id, in->touch[k].x, in->touch[k].y);
+        for (k = 0; k < 8; k++)
+            if (in->controller[k].on)
+                fprintf(log_file, " c%d %x %a %a %a %a %a %a s%u", k, in->controller[k].buttons, in->controller[k].lx, in->controller[k].ly,
+                        in->controller[k].rx, in->controller[k].ry, in->controller[k].lt, in->controller[k].rt, in->controller[k].seq);
+        fprintf(log_file, " text %u world %a %a state %016llx\n", nt, world_x, world_y, (unsigned long long)state);
+    }
+}
+
+/* the picture under a window pixel (api.md 7), headless: the screen is the window, a pixel for a pixel. The picture
+   drawn (replay_draw): 256 x 224, borders 8 left, 8 right, 3 above, 13 below (a screen of 272 x 240), its pixels
+   NPCE_PIXEL_256 (4 of the frame's units); from line 100, NPCE_PIXEL_512 (2 units), a left border of 16 and 512
+   pixels a line. Worked out: a window x is 4 units a pixel, so column = floor(4x / units) - border, line = y - 3 */
+static void picture_checks(void)
+{
+    static const struct { float x, y; int in; int32_t px, py; } at[] = {
+        { 8.0f, 3.0f, 1, 0, 0 },          /* the picture's first pixel */
+        { 7.99f, 3.0f, 0, 0, 0 },         /* the left border */
+        { 263.5f, 50.0f, 1, 255, 47 },    /* the last pixel of line 47 */
+        { 264.0f, 50.0f, 0, 0, 0 },       /* the right border */
+        { 100.0f, 2.5f, 0, 0, 0 },        /* the border above */
+        { 100.0f, 227.0f, 0, 0, 0 },      /* the border below: line 224 */
+        { 100.0f, 226.99f, 1, 184, 223 }, /* the last line, NPCE_PIXEL_512: 400 units / 2 - 16 */
+        { 8.0f, 103.0f, 1, 0, 100 },      /* line 100's first pixel: 32 units / 2 - 16 */
+        { 135.75f, 103.0f, 1, 255, 100 }, /* 543 units: 271 - 16 */
+        { 263.9f, 103.0f, 1, 511, 100 },  /* 1,055.6 units: 527 - 16, the line's last pixel */
+        { 264.0f, 103.0f, 0, 0, 0 },      /* 1,056 units: column 512, past the line's width */
+        { -0.5f, 50.0f, 0, 0, 0 },        /* outside the window */
+        { 272.0f, 50.0f, 0, 0, 0 },
+    };
+    size_t i;
+    for (i = 0; i < sizeof at / sizeof at[0]; i++) {
+        int32_t px = -99, py = -99;
+        int r = npce_window_to_picture(at[i].x, at[i].y, &px, &py);
+        if (at[i].in)
+            CHECK(r == 1 && px == at[i].px && py == at[i].py, "window (%g, %g): %d (%d, %d), want 1 (%d, %d)", at[i].x, at[i].y, r,
+                  px, py, at[i].px, at[i].py);
+        else
+            CHECK(r == 0, "window (%g, %g): %d (%d, %d), want 0 (outside the picture)", at[i].x, at[i].y, r, px, py);
+    }
+}
+
+static void replay_draw(void)
+{
+    npce_screen s;
+    memset(&s, 0, sizeof s);
+    s.width = 256;
+    s.height = 224;
+    s.border_left = 8;
+    s.border_right = 8;
+    s.border_top = 3;
+    s.border_bottom = 13;
+    npce_screen_set(&s);
+    npce_line(100, NPCE_LINE_PIXEL_WIDTH, NPCE_PIXEL_512);
+    npce_line(100, NPCE_LINE_BORDER_LEFT, 16);
+    npce_line(100, NPCE_LINE_WIDTH, 512);
+    jitter_sleep(2000);
+}
+
+/* ---- saves ---- */
+static uint8_t pattern(uint32_t i, uint32_t seed) { return (uint8_t)((i * 131u + seed * 7u + (i >> 8)) & 255u); }
+
+static void fill(uint8_t *b, uint32_t n, uint32_t seed)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        b[i] = pattern(i, seed);
+}
+
+static int is_pattern(const uint8_t *b, uint32_t n, uint32_t seed)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        if (b[i] != pattern(i, seed))
+            return 0;
+    return 1;
+}
+
+static void save1(void)
+{
+    static uint8_t a[70000];
+    uint8_t back[16];
+    fill(a, sizeof a, 1);
+    CHECK(npce_save_write("a.sav", a, sizeof a) == 0, "a.sav written");
+    CHECK(npce_save_write("empty.sav", a, 0) == 0, "empty.sav written");
+    CHECK(npce_save_write("order.sav", "first", 6) == 0, "order.sav written first");
+    CHECK(npce_save_write("order.sav", "second", 7) == 0, "order.sav written second");
+    CHECK(npce_save_write("gone.sav", "x", 1) == 0, "gone.sav written");
+    npce_save_delete("gone.sav");
+    CHECK(npce_save_read("gone.sav", back, sizeof back) == -1, "gone.sav reads as missing once deleted");
+    CHECK(npce_save_read("never.sav", back, sizeof back) == -1, "a save never written reads as missing");
+    CHECK(npce_save_in_game_folder() == 0, "headless: npce_save_in_game_folder is 0");
+}
+
+static void save2(void)
+{
+    static uint8_t a[70001];
+    uint8_t back[16];
+    int n;
+    memset(a, 0, sizeof a);
+    n = npce_save_read("a.sav", a, sizeof a);
+    CHECK(n == 70000 && is_pattern(a, 70000, 1), "a.sav read back in a new run: %d bytes, %s", n,
+          n == 70000 && is_pattern(a, 70000, 1) ? "the same" : "different");
+    CHECK(npce_save_read("empty.sav", back, sizeof back) == 0, "empty.sav reads 0 bytes");
+    memset(back, 0, sizeof back);
+    n = npce_save_read("order.sav", back, sizeof back);
+    CHECK(n == 7 && !strcmp((char *)back, "second"), "order.sav ends as the second write: %d \"%s\"", n, (char *)back);
+    CHECK(npce_save_read("gone.sav", back, sizeof back) == -1, "gone.sav still missing in a new run");
+    CHECK(npce_save_read("never.sav", back, sizeof back) == -1, "never.sav missing");
+    n = npce_save_read("a.sav", a, 10);
+    CHECK(n == 10 && is_pattern(a, 10, 1), "a.sav read into 10 bytes: %d", n);
+}
+
+/* the folder feature.py filled: old.sav 1,000 bytes, and .carried-over, log.txt and x.sav.new, which are not saves */
+static void limit_part(void)
+{
+    static uint8_t b[200000];
+    fill(b, sizeof b, 3);
+    npce_save_limit_set(2048);
+    CHECK(npce_save_write("a.sav", b, 1000) == 0, "1,000 + 1,000 = 2,000 of 2,048: written");
+    CHECK(npce_save_write("b.sav", b, 49) == -1, "+ 49 = 2,049: refused");
+    CHECK(npce_save_write("b.sav", b, 48) == 0, "+ 48 = 2,048: written");
+    CHECK(npce_save_write("a.sav", b, 1001) == -1, "a.sav as 1,001 = 2,049: refused");
+    CHECK(npce_save_write("a.sav", b, 900) == 0, "a.sav as 900 = 1,948: written");
+    npce_save_delete("old.sav");
+    CHECK(npce_save_write("c.sav", b, 1100) == 0, "old.sav deleted, 948 + 1,100 = 2,048: written");
+    CHECK(npce_save_write("d.sav", b, 1) == -1, "+ 1 = 2,049: refused");
+    npce_save_limit_set(131072);
+    CHECK(npce_save_write("big.sav", b, 129024) == 0, "a Memory Base 128's 131,072: 2,048 + 129,024: written");
+    CHECK(npce_save_write("d.sav", b, 1) == -1, "+ 1 = 131,073: refused");
+    npce_save_limit_set(0);
+    CHECK(npce_save_write("huge.sav", b, 200000) == 0, "no limit: 200,000 more written");
+    {
+        uint8_t back[1001];
+        CHECK(npce_save_read("a.sav", back, sizeof back) == 900, "a.sav is the 900 written, not the 1,001 refused");
+        CHECK(npce_save_read("d.sav", back, sizeof back) == -1, "d.sav, refused twice, was never written");
+    }
+}
+
+/* a new run: the saves on disk are 900 + 48 + 1,100 + 129,024 + 200,000 = 331,072 bytes */
+static void limit2_part(void)
+{
+    uint8_t b[4] = { 1, 2, 3, 4 };
+    npce_save_limit_set(331073);
+    CHECK(npce_save_write("e.sav", b, 1) == 0, "331,072 read at start + 1 = 331,073: written");
+    CHECK(npce_save_write("f.sav", b, 1) == -1, "+ 1 more: refused");
+}
+
+/* block: the writer is held on a FIFO until the reader thread opens it, 60 updates after the write is asked for */
+static atomic_ullong updates_now;
+static atomic_int reader_done;
+static unsigned long long opened_at, written_at;
+static double write_ms, reader_waited_s;
+static size_t reader_got;
+static int reader_same;
+static uint8_t block_data[4096];
+
+static void *reader(void *arg)
+{
+    double t0 = now_s();
+    FILE *f;
+    uint8_t buf[8192];
+    (void)arg;
+    while (atomic_load(&updates_now) < written_at + 60 && now_s() - t0 < 3.0)
+        usleep(200);
+    opened_at = atomic_load(&updates_now);
+    reader_waited_s = now_s() - t0;
+    if ((f = fopen(fifo_path, "rb"))) {
+        size_t k;
+        while (reader_got < sizeof buf && (k = fread(buf + reader_got, 1, sizeof buf - reader_got, f)) > 0)
+            reader_got += k;
+        fclose(f);
+    }
+    reader_same = reader_got == sizeof block_data && !memcmp(buf, block_data, sizeof block_data);
+    atomic_store(&reader_done, 1);
+    return NULL;
+}
+
+static pthread_t reader_t;
+static int reader_started, after_seen_early = -1;
+
+static void block_update(void)
+{
+    uint64_t u = npce_updates();
+    atomic_store(&updates_now, u);
+    if (u == 1) {
+        double t0;
+        fill(block_data, sizeof block_data, 5);
+        written_at = u;
+        pthread_create(&reader_t, NULL, reader, NULL);
+        reader_started = 1;
+        t0 = now_s();
+        CHECK(npce_save_write("slow.sav", block_data, sizeof block_data) == 0, "slow.sav asked for");
+        write_ms = (now_s() - t0) * 1e3;
+        CHECK(npce_save_write("after.sav", "after", 6) == 0, "after.sav asked for");
+    }
+    if (u == 30) {
+        /* the writer is still held on slow.sav: after.sav, asked for after it, must not be on disk yet */
+        after_seen_early = access(after_path, F_OK) == 0;
+    }
+    if (reader_started && atomic_load(&reader_done) && u > written_at + 61)
+        npce_quit();
+}
+
+static void block_end(void)
+{
+    if (reader_started)
+        pthread_join(reader_t, NULL);
+    printf("     npce_save_write returned in %.3f ms; the write waited %.3f s, through %llu updates the game ran meanwhile\n",
+           write_ms, reader_waited_s, opened_at - written_at);
+    CHECK(write_ms < 5.0, "npce_save_write returned in %.3f ms (under 5 ms)", write_ms);
+    CHECK(opened_at - written_at >= 60, "the game ran %llu updates while the write waited (at least 60)", opened_at - written_at);
+    CHECK(reader_done && reader_same, "the write was taken whole: %zu bytes, %s", reader_got, reader_same ? "the same" : "different");
+    CHECK(after_seen_early == 0, "after.sav not written while slow.sav, asked for first, waited (seen: %d)", after_seen_early);
+}
+
+/* ---- the save folder ---- */
+static void folder_part(void)
+{
+    char back[64];
+    int n;
+    CHECK(npce_save_in_game_folder() == expect_folder, "npce_save_in_game_folder %d, want %d", npce_save_in_game_folder(), expect_folder);
+    memset(back, 0, sizeof back);
+    n = npce_save_read("where.sav", back, sizeof back - 1);
+    if (carried)
+        CHECK(n >= 0 && !strcmp(back, carried), "where.sav before writing: %d \"%s\", want \"%s\"", n, back, carried);
+    CHECK(npce_save_write("where.sav", in_game ? "game" : "system", in_game ? 4 : 6) == 0, "where.sav written");
+}
+
+/* ---- the game's packaged files: data.bin, byte i (i x 37 + 11) mod 256, 1,000 bytes; sub/nested.txt ---- */
+static void asset_part(void)
+{
+    uint8_t b[400];
+    uint32_t got[6], i, total = 0, ok = 1;
+    npce_asset a = npce_asset_open("data.bin");
+    CHECK(a.id != 0, "data.bin opened");
+    for (i = 0; i < 6; i++) {
+        uint32_t k;
+        got[i] = npce_asset_read(a, b, 300);
+        for (k = 0; k < got[i]; k++)
+            if (b[k] != (uint8_t)(((total + k) * 37 + 11) & 255))
+                ok = 0;
+        total += got[i];
+    }
+    CHECK(got[0] == 300 && got[1] == 300 && got[2] == 300 && got[3] == 100 && got[4] == 0 && got[5] == 0,
+          "data.bin read by 300: %u %u %u %u %u %u, want 300 300 300 100 0 0", got[0], got[1], got[2], got[3], got[4], got[5]);
+    CHECK(ok && total == 1000, "data.bin byte for byte: %u bytes, %s", total, ok ? "the same" : "different");
+    npce_asset_close(a);
+    a = npce_asset_open("sub/nested.txt");
+    memset(b, 0, sizeof b);
+    i = npce_asset_read(a, b, sizeof b);
+    CHECK(a.id != 0 && i == 13 && !memcmp(b, "nested asset\n", 13), "sub/nested.txt: id %u, %u bytes", a.id, i);
+    npce_asset_close(a);
+    a = npce_asset_open("missing.bin");
+    CHECK(a.id == 0, "missing.bin: id %u, want 0 (not found)", a.id);
+    CHECK(npce_asset_read(a, b, 10) == 0, "reading the missing file gives 0 bytes");
+}
+
+/* ---- the game ---- */
+static void init(void)
+{
+    if (log_path && !(log_file = fopen(log_path, "w")))
+        printf("FAIL cannot write %s\n", log_path);
+    if (!strcmp(part, "save1"))
+        save1();
+    else if (!strcmp(part, "save2"))
+        save2();
+    else if (!strcmp(part, "limit"))
+        limit_part();
+    else if (!strcmp(part, "limit2"))
+        limit2_part();
+    else if (!strcmp(part, "folder"))
+        folder_part();
+    else if (!strcmp(part, "asset"))
+        asset_part();
+}
+
+static void update(const npce_input *in)
+{
+    if (!strcmp(part, "replay")) {
+        replay_update(in);
+        if (npce_updates() == 2) {
+            if (!windowed) {
+                picture_checks();
+            } else {
+                /* the window's centre is the screen's: 0.5 of 1,088 units is 544, on line 120 - 3 = 117, a line of
+                   NPCE_PIXEL_512 from line 100: column 544 / 2 - 16 = 256 */
+                npce_display d = npce_display_info();
+                int32_t px = -1, py = -1;
+                int r = npce_window_to_picture(d.width / 2.0f, d.height / 2.0f, &px, &py);
+                CHECK(r == 1 && abs(px - 256) <= 1 && abs(py - 117) <= 1, "window %dx%d, its centre: %d (%d, %d), want (256, 117) within 1",
+                      d.width, d.height, r, px, py);
+                CHECK(npce_window_to_picture(-1, -1, NULL, NULL) == 0, "window (-1, -1) is outside the picture");
+            }
+        }
+    } else if (!strcmp(part, "block")) {
+        block_update();
+    }
+}
+
+static void draw(float between)
+{
+    (void)between;
+    if (!strcmp(part, "replay"))
+        replay_draw();
+}
+
+int main(int argc, char **argv)
+{
+    npce_game game = { "feature", "npce-feature", 60, init, update, draw, NULL, 0.0f, 0, { 0, NULL, 0 } };
+    int i, r;
+    for (i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--part") && i + 1 < argc)
+            part = argv[++i];
+        else if (!strcmp(argv[i], "--log") && i + 1 < argc)
+            log_path = argv[++i];
+        else if (!strcmp(argv[i], "--fifo") && i + 1 < argc)
+            fifo_path = argv[++i];
+        else if (!strcmp(argv[i], "--after") && i + 1 < argc)
+            after_path = argv[++i];
+        else if (!strcmp(argv[i], "--carried") && i + 1 < argc)
+            carried = argv[++i];
+        else if (!strcmp(argv[i], "--expect") && i + 1 < argc)
+            expect_folder = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--jitter"))
+            jitter = 1;
+        else if (!strcmp(argv[i], "--plant-time"))
+            plant_time = 1;
+        else if (!strcmp(argv[i], "--window"))
+            windowed = 1;
+        else if (!strcmp(argv[i], "--in-game"))
+            in_game = 1;
+    }
+    jitter_state = (unsigned)(now_s() * 1e6);
+    game.save_in_game_folder = in_game;
+    r = npce_run(&game, argc, argv);
+    if (!strcmp(part, "block"))
+        block_end();
+    if (log_file)
+        fclose(log_file);
+    printf("%s %s: %d checks, npce_run %d\n", failed || r ? "FAIL" : "ok  ", part, checks, r);
+    return failed || r ? 1 : 0;
+}

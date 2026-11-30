@@ -37,6 +37,23 @@ void host_thread_interactive(void)
 
 int host_mkdir(const char *path) { return mkdir(path, 0755) == 0 || errno == EEXIST; }
 
+int host_dir_files(const char *dir, void (*fn)(const char *name, uint64_t size, void *ctx), void *ctx)
+{
+    char path[1500];
+    DIR *d;
+    struct dirent *e;
+    struct stat st;
+    if (!(d = opendir(dir)))
+        return 0;
+    while ((e = readdir(d))) {
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (stat(path, &st) == 0 && S_ISREG(st.st_mode))
+            fn(e->d_name, (uint64_t)st.st_size, ctx);
+    }
+    closedir(d);
+    return 1;
+}
+
 /* ---- the save folder: the game's own, or the system's (host.h) ---------------------- */
 static int skip_carry(const char *name)
 {

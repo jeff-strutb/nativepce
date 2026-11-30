@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+"""Stage 8's feature check (docs/api.md 7, 8 and 10), run headless and, given --app, in the macOS app.
+
+    python3 tests/feature/feature.py --feature build/stage8-none/tests/feature --out build/feature8 [--app PATH.app] [--prove]
+
+--feature: the headless build's check (tests/feature/feature.c). --app: the same game packaged by tools/npce-build macos
+(tests/feature: an .app with assets/ in its Resources), run with its window. Each check prints ok or FAIL; the run exits 1
+on any FAIL. --prove builds the engine with one fault planted in a copy of its source, for each fault, and each must
+fail the check it is planted for.
+
+What each check must give (worked out by hand in feature.c or below):
+- replay: every update's keys, eight controllers, sticks, triggers, pointer (movement too), fingers and typed text
+  as tabled in feature.c; the picture under 13 window pixels; two runs of the same file write the same log
+- timing: the log of a run with random sleeps in update, draw and jobs, under a busy machine, and (--app) of the
+  window's run in real time, the same as the plain run's, byte for byte
+- saves: written in one run, read back byte for byte in the next; a deleted and a never-written save missing; the
+  same name written twice ending as the second; the size limit refusing exactly the writes tabled in feature.c, with
+  a line saying why, counting the folder's saves at start; a write held on a FIFO leaving the game running, and the
+  write after it not done first; the headless save folder build/<id>/save whatever the game asks
+- assets: data.bin byte for byte, sub/nested.txt, a missing file id 0
+- the app (--app): the same assets from its bundle; the save folder ~/Library/Application Support/<id> without the
+  flag; <id>-save beside the .app with it (npce_save_in_game_folder 1), carrying the system's saves over once; the
+  fallback to the system's folder when beside the .app cannot be written; save beside a bare executable
+"""
+import argparse, os, shutil, stat, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.join(ROOT, "tests", "feature")
+REPLAY = os.path.join(HERE, "replay.txt")
+ASSETS = os.path.join(HERE, "assets")
+GAME_ID = "npce-feature"
+SYSTEM_DIR = os.path.expanduser(f"~/Library/Application Support/{GAME_ID}")
+
+failures = []
+
+
+def say(ok, text):
+    print(("ok   " if ok else "FAIL ") + text)
+    if not ok:
+        failures.append(text)
+    return ok
+
+
+def run(exe, args, cwd, env_extra=None, timeout=120):
+    """one run of the check, with a time limit: a run that hangs is killed and fails"""
+    env = dict(os.environ)
+    env.pop("PORT_RESDIR", None)
+    env.pop("PORT_SAVEDIR", None)
+    if env_extra:
+        env.update(env_extra)
+    os.makedirs(cwd, exist_ok=True)
+    try:
+        p = subprocess.run([exe] + args, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        return 124, (e.stdout or b"").decode() if isinstance(e.stdout, bytes) else (e.stdout or ""), "timed out"
+    return p.returncode, p.stdout, p.stderr
+
+
+def game_part(exe, name, args, cwd, label, env_extra=None, timeout=120, show=True):
+    rc, out, err = run(exe, ["--part", name] + args, cwd, env_extra, timeout)
+    lines = [l for l in out.splitlines() if l.strip()]
+    for l in lines:
+        if show and (l.startswith("FAIL") or l.startswith("     ")):
+            print("     " + l.strip())
+    tail = lines[-1] if lines else "(no output)"
+    say(rc == 0, f"{label}: {tail.strip()}" + ("" if rc == 0 else f" (exit {rc}; {err.strip()[-300:]})"))
+    return rc, out, err
+
+
+def headless(args, n):
+    return ["--headless", "--updates", str(n)] + args
+
+
+def save_dir(cwd):
+    return os.path.join(cwd, "build", GAME_ID, "save")
+
+
+def fresh(path):
+    if os.path.lexists(path):
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+
+
+def pattern(n, seed):
+    return bytes(((i * 131 + seed * 7 + (i >> 8)) & 255) for i in range(n))
+
+
+def same_file(a, b):
+    return os.path.exists(a) and os.path.exists(b) and open(a, "rb").read() == open(b, "rb").read()
+
+
+# ---- the checks ----
+
+UPDATES = 300
+
+
+def replay_checks(exe, out):
+    print("\n-- input replay (api.md 7, 10) --")
+    cwd = os.path.join(out, "replay")
+    fresh(cwd)
+    logs = []
+    for k in (1, 2):
+        log = os.path.join(cwd, f"plain{k}.log")
+        game_part(exe, "replay", headless(["--input", REPLAY, "--log", log], UPDATES), cwd, f"replay, run {k}")
+        logs.append(log)
+    say(same_file(logs[0], logs[1]), f"the same file twice: the two logs the same ({UPDATES} updates)")
+    return logs[0]
+
+
+def busy(n):
+    return [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(n)]
+
+
+def timing_checks(exe, out, plain_log, app):
+    print("\n-- game state from the updates and their input alone, under varied thread timing (api.md 1, 7) --")
+    cwd = os.path.join(out, "timing")
+    fresh(cwd)
+    hogs = busy(os.cpu_count() or 4)
+    try:
+        for k in (1, 2):
+            log = os.path.join(cwd, f"jitter{k}.log")
+            t0 = time.time()
+            game_part(exe, "replay", headless(["--input", REPLAY, "--log", log, "--jitter"], UPDATES), cwd,
+                      f"replay with random sleeps in update, draw and jobs, {len(hogs)} busy processes, run {k}")
+            print(f"     ({time.time() - t0:.2f} s)")
+            say(same_file(log, plain_log), f"jittered run {k}: its log the same as the plain run's")
+    finally:
+        for h in hogs:
+            h.kill()
+        for h in hogs:
+            h.wait()
+    if app:
+        log = os.path.join(cwd, "window.log")
+        t0 = time.time()
+        game_part(app_exe(app), "replay", ["--input", REPLAY, "--log", log, "--window", "--updates", str(UPDATES)], cwd,
+                  "replay in the macOS window, in real time", env_extra={"PORT_NOACTIVATE": "1"}, timeout=120)
+        print(f"     ({time.time() - t0:.2f} s at 60 updates a second)")
+        say(same_file(log, plain_log), "the window's run: its log the same as the headless run's")
+
+
+def save_checks(exe, out):
+    print("\n-- saves (api.md 8), headless --")
+    cwd = os.path.join(out, "saves")
+    fresh(cwd)
+    sd = save_dir(cwd)
+    game_part(exe, "save1", headless([], 3), cwd, "save1: written, one deleted, one written twice")
+    game_part(exe, "save2", headless([], 3), cwd, "save2, a new run: read back")
+    names = sorted(os.listdir(sd)) if os.path.isdir(sd) else []
+    a = os.path.join(sd, "a.sav")
+    say(os.path.exists(a) and open(a, "rb").read() == pattern(70000, 1), "a.sav on disk: 70,000 bytes, the pattern")
+    say(names == ["a.sav", "empty.sav", "order.sav"], f"the save folder holds a.sav, empty.sav, order.sav: {names}")
+    say(os.path.exists(os.path.join(sd, "order.sav")) and open(os.path.join(sd, "order.sav"), "rb").read() == b"second\0",
+        "order.sav on disk is the second write")
+
+    print("\n-- the size limit (api.md 8) --")
+    cwd = os.path.join(out, "limit")
+    fresh(cwd)
+    sd = save_dir(cwd)
+    os.makedirs(sd)
+    open(os.path.join(sd, "old.sav"), "wb").write(bytes(1000))
+    open(os.path.join(sd, ".carried-over"), "wb").write(bytes(300))
+    open(os.path.join(sd, "log.txt"), "wb").write(bytes(500))
+    open(os.path.join(sd, "x.sav.new"), "wb").write(bytes(700))
+    rc, so, se = game_part(exe, "limit", headless([], 3), cwd, "limit: 2,048, then 131,072, then none, by the table")
+    want = [
+        "npce_save_write: b.sav not written: 49 bytes would make the saves 2049 bytes, past the limit of 2048",
+        "npce_save_write: a.sav not written: 1001 bytes would make the saves 2049 bytes, past the limit of 2048",
+        "npce_save_write: d.sav not written: 1 bytes would make the saves 2049 bytes, past the limit of 2048",
+        "npce_save_write: d.sav not written: 1 bytes would make the saves 131073 bytes, past the limit of 131072",
+    ]
+    got = [l.replace("nativepce: ", "", 1) for l in se.splitlines() if "not written" in l]
+    say(got == want, "each refusal says why, one line each:" + "".join("\n       " + l for l in got))
+    sizes = {n: os.path.getsize(os.path.join(sd, n)) for n in os.listdir(sd)}
+    want_sizes = {".carried-over": 300, "log.txt": 500, "x.sav.new": 700, "a.sav": 900, "b.sav": 48, "c.sav": 1100,
+                  "big.sav": 129024, "huge.sav": 200000}
+    say(sizes == want_sizes, f"the folder after: {sorted(sizes.items())}")
+    game_part(exe, "limit2", headless([], 3), cwd, "limit2, a new run: the folder's 331,072 bytes counted at start")
+
+    print("\n-- a write off the game's thread, and in order (api.md 8) --")
+    cwd = os.path.join(out, "block")
+    fresh(cwd)
+    sd = save_dir(cwd)
+    os.makedirs(sd)
+    fifo = os.path.join(sd, "slow.sav.new")
+    os.mkfifo(fifo)
+    after = os.path.join(sd, "after.sav")
+    game_part(exe, "block", headless(["--fifo", fifo, "--after", after], 100000), cwd,
+              "block: slow.sav held on a FIFO until the game has run 60 updates more", timeout=60)
+    say(os.path.exists(after) and open(after, "rb").read() == b"after\0", "after.sav written once slow.sav was")
+    slow = os.path.join(sd, "slow.sav")
+    say(os.path.lexists(slow) and stat.S_ISFIFO(os.lstat(slow).st_mode), "slow.sav in place (the FIFO, renamed)")
+
+    print("\n-- the save folder, headless (api.md 8's table: build/<id>/save, the flag ignored) --")
+    cwd = os.path.join(out, "folder")
+    fresh(cwd)
+    game_part(exe, "folder", headless(["--in-game", "--expect", "0"], 3), cwd, "folder with save_in_game_folder 1")
+    say(os.path.exists(os.path.join(save_dir(cwd), "where.sav")), f"where.sav in {os.path.relpath(save_dir(cwd), out)}")
+
+
+def asset_checks(exe, out):
+    print("\n-- the game's packaged files (api.md 8), headless --")
+    cwd = os.path.join(out, "asset")
+    fresh(cwd)
+    game_part(exe, "asset", headless([], 3), cwd, "assets from PORT_RESDIR", env_extra={"PORT_RESDIR": ASSETS})
+
+
+def app_exe(app):
+    return os.path.join(app, "Contents", "MacOS", os.path.splitext(os.path.basename(app))[0])
+
+
+def read(path):
+    return open(path, "rb").read() if os.path.exists(path) else None
+
+
+def app_checks(app, out):
+    print("\n-- the macOS app: assets from its bundle, and its save folders (api.md 8) --")
+    env = {"PORT_NOACTIVATE": "1"}
+    place = os.path.join(out, "app", "place")
+    fresh(os.path.join(out, "app"))
+    os.makedirs(place)
+    shutil.copytree(app, os.path.join(place, "feature.app"), symlinks=True)
+    exe = app_exe(os.path.join(place, "feature.app"))
+    cwd = os.path.join(out, "app", "cwd")
+    game_dir = os.path.join(place, f"{GAME_ID}-save")
+    if os.path.exists(SYSTEM_DIR):
+        shutil.rmtree(SYSTEM_DIR)      # this check's own id: only these runs write there
+    try:
+        game_part(exe, "asset", ["--updates", "3"], cwd, "assets from the .app's Resources", env)
+        game_part(exe, "save1", ["--updates", "3"], cwd, "save1 in the app", env)
+        game_part(exe, "save2", ["--updates", "3"], cwd, "save2 in the app, a new run", env)
+        say(read(os.path.join(SYSTEM_DIR, "a.sav")) == pattern(70000, 1),
+            "a.sav in ~/Library/Application Support/npce-feature")
+        game_part(exe, "folder", ["--updates", "3", "--expect", "0"], cwd, "without the flag", env)
+        say(read(os.path.join(SYSTEM_DIR, "where.sav")) == b"system", "where.sav in the system's folder")
+        game_part(exe, "folder", ["--updates", "3", "--in-game", "--expect", "1", "--carried", "system"], cwd,
+                  "with the flag: the game's folder, the system's save carried over", env)
+        say(read(os.path.join(game_dir, "where.sav")) == b"game", "where.sav in npce-feature-save beside the .app")
+        say(os.path.exists(os.path.join(game_dir, ".carried-over")), ".carried-over left there")
+        say(read(os.path.join(SYSTEM_DIR, "where.sav")) == b"system", "the system's where.sav unchanged")
+        say(not os.path.exists(os.path.join(place, "feature.app", "Contents", "Resources", "where.sav"))
+            and not os.path.exists(os.path.join(place, "feature.app", f"{GAME_ID}-save")), "nothing written inside the .app")
+        game_part(exe, "folder", ["--updates", "3", "--in-game", "--expect", "1", "--carried", "game"], cwd,
+                  "again: carried over once only (the game's own save read)", env)
+        fresh(game_dir)
+        os.chmod(place, 0o555)
+        try:
+            rc, so, se = game_part(exe, "folder", ["--updates", "3", "--in-game", "--expect", "0", "--carried", "system"],
+                                   cwd, "with the flag where beside the .app cannot be written", env)
+        finally:
+            os.chmod(place, 0o755)
+        say("cannot write in" in se and "so saves stay in" in se, "the fallback said so: "
+            + next((l for l in se.splitlines() if "cannot write" in l), "(no line)"))
+        say(read(os.path.join(SYSTEM_DIR, "where.sav")) == b"game" and not os.path.exists(game_dir),
+            "where.sav written in the system's folder instead")
+        bare = os.path.join(place, "bare")
+        os.makedirs(bare)
+        shutil.copy(exe, os.path.join(bare, "feature"))
+        game_part(os.path.join(bare, "feature"), "folder", ["--updates", "3", "--in-game", "--expect", "1", "--carried", "game"],
+                  cwd, "a bare executable with the flag", env)
+        say(read(os.path.join(bare, "save", "where.sav")) == b"game", "where.sav in save beside the bare executable")
+    finally:
+        if os.path.exists(SYSTEM_DIR):
+            shutil.rmtree(SYSTEM_DIR)
+
+
+# ---- faults planted in a copy of the engine ----
+
+def sh(cmd, cwd=None):
+    p = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=900)
+    if p.returncode:
+        raise RuntimeError(f"{' '.join(cmd)}: {p.stderr[-2000:]}")
+    return p.stdout
+
+
+def plant_tree(out, name, patches, app=False):
+    base = os.path.join(out, "plant", name)
+    tree = os.path.join(base, "tree")
+    fresh(base)
+    os.makedirs(tree)
+    for d in ("src", "include", "third_party", "tests", "cmake", "tools"):
+        shutil.copytree(os.path.join(ROOT, d), os.path.join(tree, d), symlinks=True,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "build", "toolchains"))
+    shutil.copy(os.path.join(ROOT, "CMakeLists.txt"), tree)
+    for path, old, new in patches:
+        p = os.path.join(tree, path)
+        s = open(p).read()
+        if s.count(old) != 1:
+            raise RuntimeError(f"plant {name}: '{old}' found {s.count(old)} times in {path}")
+        open(p, "w").write(s.replace(old, new))
+    if app:
+        sh(["sh", os.path.join(tree, "tools", "npce-build"), "macos", os.path.join(tree, "tests", "feature")])
+        return os.path.join(tree, "tests", "feature", "build", "macos", "feature.app")
+    b = os.path.join(base, "build")
+    sh(["cmake", "-S", tree, "-B", b, "-DNPCE_TESTS=ON", "-DCMAKE_BUILD_TYPE=Debug"])
+    sh(["cmake", "--build", b, "--target", "feature", "-j8"])
+    return os.path.join(b, "tests", "feature")
+
+
+def prove(a, out, plain_log):
+    print("\n-- faults planted (each must fail where it is planted) --")
+    global failures
+    D = "src/engine/"
+    plants = [
+        ("replay-late", [(D + "input.c", "        if (replay_next > n)\n            break;",
+                          "        if (replay_next >= n)   /* PLANT: a line one update late */\n            break;")],
+         "each replayed line taken one update late", lambda e, o: replay_checks(e, o)),
+        ("four-controllers", [(D + "input.c", 'sscanf(w, "controller=%u,%x", &n, &b) == 2 && n < CONTROLLERS',
+                               'sscanf(w, "controller=%u,%x", &n, &b) == 2 && n < 4 /* PLANT */')],
+         "controllers 4 to 7 dropped from the replay", lambda e, o: replay_checks(e, o)),
+        ("no-movement", [(D + "input.c", "        in->pointer.dx = in->pointer.x - was.pointer.x;",
+                          "        in->pointer.dx = 0;   /* PLANT: no movement across */")],
+         "the replayed pointer's movement across lost", lambda e, o: replay_checks(e, o)),
+        ("border", [(D + "picture.c", "    col = (int64_t)floor(u / ENG_UNITS(st->pixel_width)) - st->border_left;",
+                     "    col = (int64_t)floor(u / ENG_UNITS(st->pixel_width));   /* PLANT: the border ignored */")],
+         "npce_window_to_picture ignoring the left border", lambda e, o: replay_checks(e, o)),
+        ("short-write", [(D + "files.c", "    ok = fwrite(j->data, 1, j->size, f) == j->size;",
+                          "    ok = fwrite(j->data, 1, j->size ? j->size - 1 : 0, f) == (j->size ? j->size - 1 : 0);   /* PLANT */")],
+         "a save written a byte short", lambda e, o: save_checks(e, o)),
+        ("two-writers", [(D + "files.c", '    writer = host_thread_start(writer_thread, NULL, "npce saves");',
+                          '    host_thread_start(writer_thread, NULL, "npce saves 2");   /* PLANT: a second writer */\n'
+                          '    writer = host_thread_start(writer_thread, NULL, "npce saves");')],
+         "two writer threads, so a later save can be written before an earlier", lambda e, o: save_checks(e, o)),
+        ("no-limit", [(D + "files.c", "    if (limit) {\n        const Saved", "    if (0) {   /* PLANT */\n        const Saved")],
+         "the size limit not kept", lambda e, o: save_checks(e, o)),
+        ("no-scan", [(D + "files.c", "    host_dir_files(host_save_dir(), saved_scan, NULL);\n",
+                      "    /* PLANT: the folder's saves not counted */\n")],
+         "the saves already in the folder not counted", lambda e, o: save_checks(e, o)),
+        ("write-waits", [(D + "files.c", "    if (enqueue(name, data, size, 0) != 0)\n        return -1;\n",
+                          "    if (enqueue(name, data, size, 0) != 0)\n        return -1;\n"
+                          "    host_mutex_lock(lock);   /* PLANT: the game thread waits for the write */\n"
+                          "    while (first || busy)\n        host_cond_wait(idle, lock, HOST_WAIT_FOREVER);\n"
+                          "    host_mutex_unlock(lock);\n")],
+         "npce_save_write waiting for the write", lambda e, o: save_checks(e, o)),
+        ("asset-short", [(D + "files.c", "#define ASSET_READ(a, d, n) ((uint32_t)fread(d, 1, n, a))",
+                          "#define ASSET_READ(a, d, n) ((uint32_t)fread(d, 1, (n) > 1 ? (n) - 1 : (n), a))   /* PLANT */")],
+         "an asset read a byte short each read", lambda e, o: asset_checks(e, o)),
+        ("asset-missing", [(D + "files.c", "    if (!(assets[i] = ASSET_OPEN(full, path)))\n        return r;\n    r.id = (uint32_t)i;",
+                            "    assets[i] = ASSET_OPEN(full, path);\n    r.id = (uint32_t)i;   /* PLANT: a handle even when missing */\n"
+                            "    if (!assets[i])\n        return r;")],
+         "a missing asset given a handle", lambda e, o: asset_checks(e, o)),
+    ]
+    if a.app:
+        plants.append(("app-folder", [("src/host/macos/host_macos.m", '"%s/%s-save"', '"%s/%s-saves" /* PLANT */')],
+                       "the macOS game folder named <id>-saves", "app"))
+    ok = True
+    # the game's own plant: real time in its state, with timing varied
+    saved = failures
+    failures = []
+    pdir = os.path.join(out, "plant", "game-time")
+    fresh(pdir)
+    print("\n[game-time] the game puts npce_seconds() in its state (feature.c --plant-time):")
+    log = os.path.join(pdir, "time.log")
+    run(a.feature, ["--part", "replay"] + headless(["--input", REPLAY, "--log", log, "--jitter", "--plant-time"], UPDATES), pdir)
+    say(same_file(log, plain_log), "its log the same as the plain run's")
+    got, failures = failures, saved
+    print(("ok   " if got else "FAIL ") + f"[game-time] fails, as it must ({len(got)} checks failed)")
+    ok = ok and bool(got)
+    for name, patches, what, fn in plants:
+        if a.plants and name not in a.plants.split(","):
+            continue
+        print(f"\n[{name}] {what}:")
+        saved = failures
+        failures = []
+        try:
+            if fn == "app":
+                app = plant_tree(out, name, patches, app=True)
+                app_checks(app, os.path.join(out, "plant", name, "run"))
+            else:
+                exe = plant_tree(out, name, patches)
+                fn(exe, os.path.join(out, "plant", name, "run"))
+        except RuntimeError as e:
+            failures.append(str(e))
+            print("FAIL " + str(e)[:300])
+        got, failures = failures, saved
+        good = bool(got)
+        print(("ok   " if good else "FAIL ") + f"[{name}] fails, as it must ({len(got)} checks failed)")
+        ok = ok and good
+        if not good:
+            failures.append(f"plant {name}")
+    return ok
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--feature", required=True)
+    ap.add_argument("--app")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--prove", action="store_true")
+    ap.add_argument("--plants", default="", help="with --prove: only these plants (names, by commas)")
+    a = ap.parse_args()
+    a.feature = os.path.abspath(a.feature)
+    a.app = os.path.abspath(a.app) if a.app else None
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    plain = replay_checks(a.feature, out)
+    timing_checks(a.feature, out, plain, a.app)
+    save_checks(a.feature, out)
+    asset_checks(a.feature, out)
+    if a.app:
+        app_checks(a.app, out)
+    clean = not failures
+    if a.prove:
+        prove(a, out, plain)
+    print(f"\n{'ok' if not failures else 'FAIL'}: {len(failures)} failure(s)" + ("" if clean else " in the checks themselves"))
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

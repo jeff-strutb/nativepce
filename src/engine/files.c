@@ -1,6 +1,7 @@
 /* files.c: saves and game data. Saves are the game's own files in its save folder (the
- * system's, or the game's own where it asked and the host can), written off the game's thread; a read waits for earlier writes
- * of the same run. Game data is read from the game's package. */
+ * system's, or the game's own where it asked and the host can), written off the game's thread, in the order written;
+ * a read waits for earlier writes of the same run. Game data is read from the game's package. */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,26 +23,109 @@ static host_cond *wake, *idle;
 static Job *first, *last;
 static int stopping, busy;
 
+/* ---- the size limit (api.md 8): the game thread's own ----
+   The saves are the save folder's files but those the carry-over leaves too (a name beginning with a dot, log.txt,
+   a half-written .new), read once at start; each write and delete then changes the table as the writer will change
+   the folder, so a write is judged by the folder as it will be once every earlier write is done. */
+typedef struct { char name[128]; uint64_t size; } Saved;
+static Saved *saved;
+static uint32_t nsaved, room;
+static uint64_t other_bytes;   /* files whose names no save can have (128 bytes or more) */
+static uint32_t limit;         /* 0: none */
+
+static int not_a_save(const char *name)
+{
+    size_t n = strlen(name);
+    return name[0] == '.' || !strcmp(name, "log.txt") || (n >= 4 && !strcmp(name + n - 4, ".new"));
+}
+
+static Saved *saved_find(const char *name)
+{
+    uint32_t i;
+    for (i = 0; i < nsaved; i++)
+        if (!strcmp(saved[i].name, name))
+            return &saved[i];
+    return NULL;
+}
+
+static void saved_set(const char *name, uint64_t size)
+{
+    Saved *s = saved_find(name);
+    if (!s) {
+        if (nsaved == room) {
+            Saved *more = (Saved *)realloc(saved, (room ? room * 2 : 16) * sizeof *saved);
+            if (!more)
+                return;
+            saved = more;
+            room = room ? room * 2 : 16;
+        }
+        s = &saved[nsaved++];
+        snprintf(s->name, sizeof s->name, "%s", name);
+    }
+    s->size = size;
+}
+
+static void saved_remove(const char *name)
+{
+    Saved *s = saved_find(name);
+    if (s)
+        *s = saved[--nsaved];
+}
+
+static uint64_t saved_total(void)
+{
+    uint64_t t = other_bytes;
+    uint32_t i;
+    for (i = 0; i < nsaved; i++)
+        t += saved[i].size;
+    return t;
+}
+
+static void saved_scan(const char *name, uint64_t size, void *ctx)
+{
+    (void)ctx;
+    if (not_a_save(name))
+        return;
+    if (strlen(name) >= sizeof saved->name)
+        other_bytes += size;
+    else
+        saved_set(name, size);
+}
+
 static void path_of(char *out, size_t n, const char *name) { snprintf(out, n, "%s/%s", host_save_dir(), name); }
 
+/* on the writer thread. A write is whole or not made: the data goes to NAME.new, and only when all of it is written
+   and the file closed does it replace NAME; a failure keeps the save there was and says so in the log */
 static void write_job(const Job *j)
 {
     char path[1400], tmp[1500];
     FILE *f;
+    int ok;
     path_of(path, sizeof path, j->name);
     if (j->del) {
-        remove(path);
+        if (remove(path) != 0 && errno != ENOENT)
+            fprintf(stderr, "nativepce: save %s could not be deleted: %s\n", j->name, strerror(errno));
         return;
     }
     snprintf(tmp, sizeof tmp, "%s.new", path);
     if (!(f = fopen(tmp, "wb"))) {
-        fprintf(stderr, "nativepce: cannot write %s\n", tmp);
+        fprintf(stderr, "nativepce: save %s could not be written (%s: %s); the save before it is kept\n", j->name, tmp,
+                strerror(errno));
         return;
     }
-    fwrite(j->data, 1, j->size, f);
-    fclose(f);
-    remove(path);
-    rename(tmp, path);
+    ok = fwrite(j->data, 1, j->size, f) == j->size;
+    ok = (fclose(f) == 0) && ok;
+    /* POSIX replaces the old file in one step; where rename will not replace (Windows' C library) the old one goes
+       first */
+    if (ok && rename(tmp, path) != 0) {
+        remove(path);
+        ok = rename(tmp, path) == 0;
+    }
+    if (!ok) {
+        fprintf(stderr, "nativepce: save %s could not be written (%s); the save before it is kept\n", j->name,
+                strerror(errno));
+        remove(tmp);
+    }
 }
 
 static void writer_thread(void *arg)
@@ -75,6 +159,7 @@ void eng_files_start(void)
     lock = host_mutex_new();
     wake = host_cond_new();
     idle = host_cond_new();
+    host_dir_files(host_save_dir(), saved_scan, NULL);
     writer = host_thread_start(writer_thread, NULL, "npce saves");
 }
 
@@ -129,14 +214,33 @@ int npce_save_write(const char *name, const void *data, uint32_t size)
     static const char call[] = "npce_save_write";
     if (!eng_on(call, ENG_GAME) || !name_ok(call, name) || (size && !data))
         return -1;
-    return enqueue(name, data, size, 0);
+    if (limit) {
+        const Saved *s = saved_find(name);
+        uint64_t total = saved_total() - (s ? s->size : 0) + size;
+        if (total > limit) {
+            /* not an error in the game's use of the API: a full backup memory refused a file the same way */
+            fprintf(stderr, "nativepce: %s: %s not written: %u bytes would make the saves %llu bytes, past the limit of %u\n",
+                    call, name, size, (unsigned long long)total, limit);
+            return -1;
+        }
+    }
+    if (enqueue(name, data, size, 0) != 0)
+        return -1;
+    saved_set(name, size);
+    return 0;
 }
 
 void npce_save_delete(const char *name)
 {
     static const char call[] = "npce_save_delete";
-    if (eng_on(call, ENG_GAME) && name_ok(call, name))
-        enqueue(name, NULL, 0, 1);
+    if (eng_on(call, ENG_GAME) && name_ok(call, name) && enqueue(name, NULL, 0, 1) == 0)
+        saved_remove(name);
+}
+
+void npce_save_limit_set(uint32_t bytes)
+{
+    if (eng_on("npce_save_limit_set", ENG_GAME))
+        limit = bytes;
 }
 
 int npce_save_read(const char *name, void *data, uint32_t size)

@@ -1,0 +1,12 @@
+# Stage 8's input replay (docs/api.md 7 and 10): each line is an update, then what is held from it on, until the
+# next line. tests/feature/feature.c holds what each update must receive, worked out by hand from these lines.
+0 key=5A
+2 key=5A key=27 controller=0,0001 controller=1,0002 controller=2,0004 controller=3,0008 controller=4,0010 controller=5,0FF0 controller=6,F000 controller=7,FFFF
+# five players' six-button pads, as a game might map them: I-VI on south, east, west, north, LB, RB, select and run on
+# back and menu, the directions on the d-pad (0xF0FF all twelve)
+3 key=27 controller=0,F0FF stick=0,0.5,-0.25,1,-1 trigger=0,0.75,0.125 controller=1,1001 controller=2,2082 controller=3,40F0 controller=4,800C pointer=100,50,1
+5 pointer=103.5,46,3 touch=7,10,20 touch=9,30.25,40
+6 pointer=103.5,46 touch=9,31,41 stick=4,-1,1,0,0 controller=4,0100 trigger=5,1,0
+7 key=49 key=48 key=0D
+9
+12 key=20 stick=2,0.25,0.5,0,0 pointer=10,10,4
