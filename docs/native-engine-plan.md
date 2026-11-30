@@ -126,7 +126,8 @@ And one more:
 | The fader | The music player's and the voices' volume |
 | Pad, 6-button pad, multitap, mouse | Devices as they are; the game maps them |
 | Backup RAM, Memory Base 128 | Native save files (decision C) |
-| Loop, threads, jobs, drawing pipeline, shaders, display, profiling, hosts, build | As nativeshvc has them, copied |
+| Loop, threads, jobs, display, profiling, hosts, build | As nativeshvc has them, copied |
+| The drawing pipeline: images, draw lists, game shaders, meshes, overlays | As nativeshvc has them, but NOT copied and not yet built: in nativeshvc they live in the files that draw the SNES's picture, which were rightly left behind. This plan wrongly listed them as copied and gave them no stage, and stage 15's first real game found them declared and defined nowhere. They are stage 17 |
 
 ## 7. Repository layout
 
@@ -525,6 +526,16 @@ Windows or Linux, the iOS Simulator, Android, a phone. Section 4 (images, draw l
 are declared and not built, so neither example uses them, against the stage's own wish for a draw list or shader as
 `comet` has. Two engine faults were found and fixed (a message sent from `init` refused; a link warning for every
 game with a module), and eleven gaps and awkward calls are listed for the maintainer (README, the examples).
+
+**17. The drawing pipeline** (added 2026-11-30; it should have been a stage from the start). `docs/api.md` section 4
+and the overlays: images, draw lists (triangles, lines, images, with depth and a list's own depth and samples), game
+shaders in the engine's one shading language compiled for every backend, instanced meshes, a draw list or an image in
+a layer's place among the layers and sprites, and overlays, drawn natively into the frame at the window's resolution.
+Brought across from nativeshvc's own, on this engine's picture. *Done when:* nativeshvc's own checks of these
+(`feature.c`, `mesh.c`, `depth.c`, `pixel.c`, against values worked out by hand) are brought across and pass on Metal,
+Vulkan and Direct3D 12; a draw list between this engine's layers and sprites, with a window and a change by line, is
+composed in its place; the 56 COMPARE scenes are unchanged by it; and the examples use it. With it, the rough edges
+stage 15 listed (README) are each settled or put to the maintainer.
 
 **16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles.
 
