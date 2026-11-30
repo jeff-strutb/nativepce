@@ -16,6 +16,8 @@
  *   layer N ENABLED TILES MAP SX SY OUTSIDE PLANES [SX_SUB SY_SUB]
  *   sprite SET X Y W H TILES CELL PALETTE IN_FRONT HFLIP VFLIP PLANES [X_SUB Y_SUB]
  *   sprites_show SET ON
+ *   windows RIGHT1 RIGHT2 R0 R1 R2 R3       npce_windows_set: each region (NPCE_REGION_* order) packed as
+ *                                           NPCE_LINE_REGION's value, hide_first | hide_second << 1 | order << 2
  *   line LINE FIELD VALUE                   npce_line: FIELD as npce_line_field numbers it
  *   line_from LINE COLUMN FIELD VALUE       npce_line_from
  *   psg_balance L R | psg_wave V HEX | psg_period V P | psg_volume V LEVEL L R | psg_mode V MODE
@@ -131,8 +133,8 @@ static void update(const npce_input *in) { (void)in; }
 /* the whole picture, set in draw as a game sets it */
 static void draw(float between)
 {
-    static npce_sprite spr[MAX_SPRITES];
-    int nspr = 0, i;
+    static npce_sprite spr[2][MAX_SPRITES];
+    int nspr[2] = { 0, 0 }, i;
     (void)between;
     for (i = 0; i < nlines; i++) {
         char *sp = strchr(lines_of[i], ' '), cmd[16];
@@ -180,9 +182,12 @@ static void draw(float between)
             npce_layer_set((uint8_t)v[0], &a);
         } else if (!strcmp(cmd, "sprite")) {
             npce_sprite *s;
-            if (nspr == MAX_SPRITES)
+            int set = v[0] & 1;
+            if (v[0] < 0 || v[0] > 1)
+                fail("sprite set");
+            if (nspr[set] == MAX_SPRITES)
                 fail("too many sprites");
-            s = &spr[nspr++];
+            s = &spr[set][nspr[set]++];
             memset(s, 0, sizeof *s);
             s->x = v[1];
             s->y = v[2];
@@ -199,6 +204,18 @@ static void draw(float between)
             s->y_sub = (int16_t)v[13];
         } else if (!strcmp(cmd, "sprites_show")) {
             npce_sprites_show((uint8_t)v[0], (uint8_t)v[1]);
+        } else if (!strcmp(cmd, "windows")) {
+            npce_windows w;
+            int k;
+            memset(&w, 0, sizeof w);
+            w.right[0] = v[0];
+            w.right[1] = v[1];
+            for (k = 0; k < 4; k++) {
+                w.region[k].hide_first = (uint8_t)(v[2 + k] & 1);
+                w.region[k].hide_second = (uint8_t)(v[2 + k] >> 1 & 1);
+                w.region[k].order = (uint8_t)(v[2 + k] >> 2);
+            }
+            npce_windows_set(&w);
         } else if (!strcmp(cmd, "line")) {
             npce_line((uint32_t)v[0], (npce_line_field)v[1], v[2]);
         } else if (!strcmp(cmd, "line_from")) {
@@ -206,7 +223,17 @@ static void draw(float between)
         } else
             fail(cmd);
     }
-    npce_sprites_set(0, spr, (uint32_t)nspr);
+    npce_sprites_set(0, spr[0], (uint32_t)nspr[0]);
+    if (nspr[1])
+        npce_sprites_set(1, spr[1], (uint32_t)nspr[1]);
+    if (getenv("SCENE_EVENTS")) {
+        /* each set's sprite events (api.md 3.4), for a check by hand */
+        int k;
+        for (k = 0; k < 2; k++) {
+            npce_sprite_events e = npce_sprites_events((uint8_t)k);
+            printf("events set %d overflow %d hit %d\n", k, (int)e.overflow_line, (int)e.hit_line);
+        }
+    }
 }
 
 /* the music code: the scene's PSG calls, once, on the audio thread */

@@ -264,7 +264,14 @@ the second's sprites in front of the first's background but behind the first's s
 shows, the border included.
 Docs: [MAC-SGX] "Priority Control" (orders 00 and 11 plain, 01 first's sprites behind, 10 second's sprites between).
 Beetle: `pce/vce.cpp:448-472` (its value 1 is the second's sprites between, value 2 the first's sprites behind).
-**OPEN:** which value is which order: [MAC-SGX] and Beetle PCE give them the other way round.
+**OPEN:** which value is which order: [MAC-SGX] and Beetle PCE give them the other way round. Run (stage 5, `scenes.py`
+`sgx-order-value-0` to `-3`, `sgx-orders-random-1`, `-2`): Beetle PCE's values 0 and 3 show the plain order; its 1 shows,
+pixel for pixel, the picture `api.md`'s `NPCE_ORDER_SECOND_SPRITES_BETWEEN` gives, and its 2 that of
+`NPCE_ORDER_FIRST_SPRITES_BEHIND`, on content of single colours and on random content: its own code's reading, a witness,
+not a second source. **OPEN (found at stage 5):** the border where the second controller is hidden. Beetle PCE shows
+entry 0 in the margins wherever the second is hidden, the first shown or not (its first controller's border counting as
+see-through, `pce/vce.cpp:472`), and entry 256 where the second is shown; [MAC-SGX] gives entry 0 only with both hidden,
+"normally" 256. `api.md` 3.5 says nothing of the border under a region: the engine's stays entry 256.
 
 **S-3. Windows.** Two windows of a 10-bit width each, counted from the left of the line, full height. Regions: neither
 (second byte's high nibble), window 1 alone (second's low), window 2 alone (first's high), both (first's low).
@@ -274,7 +281,9 @@ Docs: [MAC-SGX] "Windows", "Priority Control". Beetle: `pce/vce.cpp:431-448, 896
 the window is not seen; 1,023 is the whole width.
 Docs: [MAC-SGX] "Windows". Beetle: `pce/vce.cpp:436-446, 534-539` (counts from the end of sync, plus 32 or 46).
 **OPEN (timing):** the edge in picture columns depends on the display start. **UNSOURCED:** whether a window under 64
-changes the border ([MAC-SGX] says it was not tested).
+changes the border ([MAC-SGX] says it was not tested). Run (stage 5, `sgx-window-edge-c0`, `-c1`, with the System Card's
+display settings): at the slowest pixel clock Beetle PCE's edge falls at picture column width - 64 exactly ([MAC-SGX]'s
+reading); at the middle clock 14 columns later (its count starts from width + 46 there, + 32 at the others, `pce/vce.cpp:536`).
 
 **S-5. At power on** both regions' bytes are `0x11`: the first controller shown everywhere, the second hidden, no
 windows.

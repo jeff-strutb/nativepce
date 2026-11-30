@@ -35,11 +35,12 @@ static uint32_t ntextures = 1;
 /* ---- this picture's settings: draw sets the whole picture ---- */
 static npce_screen screen;
 static npce_limits limits;
-static npce_layer layer;
-static npce_sprite *sprites;
-static uint32_t nsprites;
-static size_t cap_sprites;
-static int sprites_on = 1;
+static npce_layer layers[2];             /* layer 0, and the SuperGrafx's second (api.md 3.5) */
+static npce_sprite *sprites[2];          /* set 0, and the SuperGrafx's second */
+static uint32_t nsprites[2];
+static size_t cap_sprites[2];
+static int sprites_on[2] = { 1, 1 };
+static npce_windows windows;             /* zeroed: no windows, both sets everywhere, set 0 in front */
 
 /* the palette, kept between pictures: a 9-bit colour, or ENG_RGB | 0xRRGGBB; the entries changed since it was last
    sent, lo to hi - 1 */
@@ -356,8 +357,8 @@ void npce_layer_set(uint8_t n, const npce_layer *l)
 {
     if (!IN_DRAW("npce_layer_set") || !l)
         return;
-    if (n != 0) {
-        eng_report("npce_layer_set", "layer %u: the SuperGrafx's second is stage 5's", n);
+    if (n > 1) {
+        eng_report("npce_layer_set", "layer %u: 0 the console's, 1 the SuperGrafx's second", n);
         return;
     }
     if (l->image.id || l->draw_list.id) {
@@ -369,7 +370,7 @@ void npce_layer_set(uint8_t n, const npce_layer *l)
         eng_report("npce_layer_set", "tiles %u (of 8 x 8 tiles), map %u, planes %u", l->tiles.id, l->map.id, l->planes);
         return;
     }
-    layer = *l;
+    layers[n] = *l;
 }
 
 void npce_sprites_set(uint8_t set, const npce_sprite *list, uint32_t count)
@@ -378,8 +379,8 @@ void npce_sprites_set(uint8_t set, const npce_sprite *list, uint32_t count)
     uint32_t i;
     if (!IN_DRAW(call))
         return;
-    if (set != 0) {
-        eng_report(call, "set %u: the SuperGrafx's second is stage 5's", set);
+    if (set > 1) {
+        eng_report(call, "set %u: 0 the console's, 1 the SuperGrafx's second", set);
         return;
     }
     if ((count && !list) || count > MAX_SPRITES) {
@@ -395,21 +396,46 @@ void npce_sprites_set(uint8_t set, const npce_sprite *list, uint32_t count)
             return;
         }
     }
-    sprites = (npce_sprite *)grow(sprites, &cap_sprites, count + 1, sizeof *sprites);
+    sprites[set] = (npce_sprite *)grow(sprites[set], &cap_sprites[set], count + 1, sizeof *sprites[set]);
     if (count)
-        memcpy(sprites, list, count * sizeof *sprites);
-    nsprites = count;
+        memcpy(sprites[set], list, count * sizeof *sprites[set]);
+    nsprites[set] = count;
 }
 
 void npce_sprites_show(uint8_t set, uint8_t on)
 {
     if (!IN_DRAW("npce_sprites_show"))
         return;
-    if (set != 0) {
-        eng_report("npce_sprites_show", "set %u: the SuperGrafx's second is stage 5's", set);
+    if (set > 1) {
+        eng_report("npce_sprites_show", "set %u: 0 the console's, 1 the SuperGrafx's second", set);
         return;
     }
-    sprites_on = on != 0;
+    sprites_on[set] = on != 0;
+}
+
+/* a region as npce_line's NPCE_LINE_REGION value packs it: hide_first | hide_second << 1 | order << 2 */
+static uint8_t region_pack(const npce_region *r)
+{
+    return (uint8_t)((r->hide_first != 0) | (r->hide_second != 0) << 1 | r->order << 2);
+}
+
+void npce_windows_set(const npce_windows *w)
+{
+    static const char call[] = "npce_windows_set";
+    int k;
+    if (!IN_DRAW(call) || !w)
+        return;
+    for (k = 0; k < 2; k++)
+        if (w->right[k] < 0 || w->right[k] > MAX_SIDE) {
+            eng_report(call, "window %d ends at column %d", k + 1, (int)w->right[k]);
+            return;
+        }
+    for (k = 0; k < 4; k++)
+        if (w->region[k].order > NPCE_ORDER_FIRST_SPRITES_BEHIND) {
+            eng_report(call, "region %d, order %u", k, w->region[k].order);
+            return;
+        }
+    windows = *w;
 }
 
 /* ---- changes by line (api.md 3.6) ---- */
@@ -418,30 +444,21 @@ void npce_sprites_show(uint8_t set, uint8_t on)
 static int line_field_ok(const char *call, uint32_t line, int field, int32_t v)
 {
     int base = field >= NPCE_LINE_PALETTE ? NPCE_LINE_PALETTE : field < NPCE_LINE_WIDTH ? field & ~1 : field;
-    int which = field < NPCE_LINE_WIDTH ? field & 1 : 0;
     switch (base) {
     case NPCE_LINE_SCROLL_X: case NPCE_LINE_SCROLL_Y: case NPCE_LINE_LAYER_ON: case NPCE_LINE_SCROLL_X_SUB:
     case NPCE_LINE_SCROLL_Y_SUB:
-        if (which) {
-            eng_report(call, "line %u, field %d: the SuperGrafx's second layer is stage 5's", line, field);
-            return 0;
-        }
         if ((base == NPCE_LINE_SCROLL_X_SUB || base == NPCE_LINE_SCROLL_Y_SUB) && (v < -32768 || v > 32767)) {
             eng_report(call, "line %u, field %d: a fraction of %d 256ths", line, field, (int)v);
             return 0;
         }
         return 1;
     case NPCE_LINE_PLANES:
-        if (which || v < NPCE_PLANES_ALL || v > NPCE_PLANES_23) {
+        if (v < NPCE_PLANES_ALL || v > NPCE_PLANES_23) {
             eng_report(call, "line %u, field %d, planes %d", line, field, (int)v);
             return 0;
         }
         return 1;
     case NPCE_LINE_SPRITES_ON:
-        if (which) {
-            eng_report(call, "line %u, field %d: the SuperGrafx's second set is stage 5's", line, field);
-            return 0;
-        }
         return 1;
     case NPCE_LINE_WIDTH: case NPCE_LINE_BORDER_LEFT:
         if (v < 0 || v > MAX_SIDE) {
@@ -466,9 +483,20 @@ static int line_field_ok(const char *call, uint32_t line, int field, int32_t v)
             return 1;
         break;
     default:
-        if (field >= NPCE_LINE_WINDOW_RIGHT && field < NPCE_LINE_REGION + 4) {
-            eng_report(call, "line %u, field %d: the SuperGrafx's windows and regions are stage 5's", line, field);
-            return 0;
+        if (field == NPCE_LINE_WINDOW_RIGHT || field == NPCE_LINE_WINDOW_RIGHT + 1) {
+            if (v < 0 || v > MAX_SIDE) {
+                eng_report(call, "line %u, window %d ends at column %d", line, field - NPCE_LINE_WINDOW_RIGHT + 1, (int)v);
+                return 0;
+            }
+            return 1;
+        }
+        if (field >= NPCE_LINE_REGION && field < NPCE_LINE_REGION + 4) {
+            if (v < 0 || v > 15 || (v >> 2) > NPCE_ORDER_FIRST_SPRITES_BEHIND) {
+                eng_report(call, "line %u, region %d: %d (hide_first | hide_second << 1 | order << 2)", line,
+                           field - NPCE_LINE_REGION, (int)v);
+                return 0;
+            }
+            return 1;
         }
         break;
     }
@@ -610,34 +638,38 @@ npce_sprite_events npce_sprites_events(uint8_t set)
     static eng_cells cl;
     npce_sprite_events ev = { -1, -1 };
     int w = pic_w(), h = pic_h(), y;
-    uint32_t i;
+    uint32_t i, n;
+    const npce_sprite *list;
     if (!eng_on("npce_sprites_events", ENG_GAME))
         return ev;
-    if (set != 0) {
-        eng_report("npce_sprites_events", "set %u: the SuperGrafx's second is stage 5's", set);
+    if (set > 1) {
+        eng_report("npce_sprites_events", "set %u: 0 the console's, 1 the SuperGrafx's second", set);
         return ev;
     }
-    if (!nsprites)
+    /* each set is its own controller's, with its own limit and its own first sprite (S-1) */
+    list = sprites[set];
+    n = nsprites[set];
+    if (!n)
         return ev;
     /* the console's limit, 16 cells a line, whatever npce_limits says: overflow is the first line on which it left
        a cell of a sprite out */
-    eng_sprite_cells(&cl, sprites, nsprites, h, 16);
+    eng_sprite_cells(&cl, list, n, h, 16);
     for (y = 0; y < h && ev.overflow_line < 0; y++) {
         uint32_t want = 0;
-        for (i = 0; i < nsprites; i++)
-            if (sprites[i].y <= y && y < sprites[i].y + (int)sprites[i].height)
-                want += sprites[i].width / 16u;
+        for (i = 0; i < n; i++)
+            if (list[i].y <= y && y < list[i].y + (int)list[i].height)
+                want += list[i].width / 16u;
         if (want > 16)
             ev.overflow_line = y;
     }
     /* the first line on which a texel (not 0) of the first sprite fell on another kept sprite's texel (not 0),
        within the picture */
     {
-        const npce_sprite *a = &sprites[0];
+        const npce_sprite *a = &list[0];
         for (y = a->y < 0 ? 0 : a->y; y < h && y < a->y + (int)a->height && ev.hit_line < 0; y++) {
             int ka = cl.kept[cl.start[0] + (size_t)(y - a->y)];
-            for (i = 1; i < nsprites && ev.hit_line < 0; i++) {
-                const npce_sprite *b = &sprites[i];
+            for (i = 1; i < n && ev.hit_line < 0; i++) {
+                const npce_sprite *b = &list[i];
                 int kb, x0, x1, x;
                 if (y < b->y || y >= b->y + (int)b->height)
                     continue;
@@ -685,25 +717,30 @@ void eng_picture_begin(void)
 {
     memset(&screen, 0, sizeof screen);
     memset(&limits, 0, sizeof limits);
-    memset(&layer, 0, sizeof layer);
-    nsprites = 0;
-    sprites_on = 1;
+    memset(layers, 0, sizeof layers);
+    memset(&windows, 0, sizeof windows);
+    nsprites[0] = nsprites[1] = 0;
+    sprites_on[0] = sprites_on[1] = 1;
     nchanges = 0;
 }
 
 static void inspect(FILE *f)
 {
-    uint32_t k;
+    uint32_t k, n;
     fprintf(f, "picture\n  screen %d x %d pixel width %u grey %u blank %u border %d %d %d %d aspect %g\n", screen.width,
             screen.height, screen.pixel_width, screen.grey, screen.blank, screen.border_left, screen.border_right,
             screen.border_top, screen.border_bottom, (double)screen.aspect);
     fprintf(f, "  limits cells %u clip %u\n", limits.sprite_cells_per_line, limits.sprites_clip);
-    fprintf(f, "  layer enabled %u tiles %u map %u scroll %d,%d sub %d,%d outside %u planes %u\n", layer.enabled, layer.tiles.id,
-            layer.map.id, layer.scroll_x, layer.scroll_y, layer.scroll_x_sub, layer.scroll_y_sub, layer.outside, layer.planes);
+    for (k = 0; k < 2; k++)
+        fprintf(f, "  layer %u enabled %u tiles %u map %u scroll %d,%d sub %d,%d outside %u planes %u\n", k, layers[k].enabled,
+                layers[k].tiles.id, layers[k].map.id, layers[k].scroll_x, layers[k].scroll_y, layers[k].scroll_x_sub,
+                layers[k].scroll_y_sub, layers[k].outside, layers[k].planes);
+    fprintf(f, "  windows right %d %d regions %u %u %u %u\n", windows.right[0], windows.right[1], region_pack(&windows.region[0]),
+            region_pack(&windows.region[1]), region_pack(&windows.region[2]), region_pack(&windows.region[3]));
     fprintf(f, "  palette");
     for (k = 0; k < 512; k++)
         fprintf(f, "%s%03x", k % 16 ? " " : "\n    ", palette[k]);
-    fprintf(f, "\n  sprites %u shown %d\n", nsprites, sprites_on);
+    fprintf(f, "\n  sprites %u %u shown %d %d\n", nsprites[0], nsprites[1], sprites_on[0], sprites_on[1]);
     fprintf(f, "  line changes %zu\n", nchanges);
     for (k = 0; k < nchanges; k++)
         if (changes[k].column == WHOLE_LINE)
@@ -711,10 +748,12 @@ static void inspect(FILE *f)
         else
             fprintf(f, "    line %u from %d field %d value %d\n", changes[k].line, (int)changes[k].column, changes[k].field,
                     (int)changes[k].value);
-    for (k = 0; k < nsprites; k++)
-        fprintf(f, "    %u at %d,%d size %ux%u tiles %u cell %u palette %u front %u flips %u%u planes %u\n", k, sprites[k].x,
-                sprites[k].y, sprites[k].width, sprites[k].height, sprites[k].tiles.id, sprites[k].cell, sprites[k].palette,
-                sprites[k].in_front, sprites[k].hflip, sprites[k].vflip, sprites[k].planes);
+    for (n = 0; n < 2; n++)
+        for (k = 0; k < nsprites[n]; k++) {
+            const npce_sprite *q = &sprites[n][k];
+            fprintf(f, "    set %u %u at %d,%d size %ux%u tiles %u cell %u palette %u front %u flips %u%u planes %u\n", n, k, q->x,
+                    q->y, q->width, q->height, q->tiles.id, q->cell, q->palette, q->in_front, q->hflip, q->vflip, q->planes);
+        }
     fflush(f);
 }
 
@@ -748,15 +787,30 @@ static void apply(eng_state *n, uint32_t *pal, const Change *c, int *pal_changed
         *pal_changed = 1;
         return;
     }
+    if (f >= NPCE_LINE_WINDOW_RIGHT && f < NPCE_LINE_WINDOW_RIGHT + 2) {
+        n->win[f - NPCE_LINE_WINDOW_RIGHT] = v;
+        return;
+    }
+    if (f >= NPCE_LINE_REGION && f < NPCE_LINE_REGION + 4) {
+        n->region[f - NPCE_LINE_REGION] = (uint8_t)v;
+        return;
+    }
+    if (f < NPCE_LINE_WIDTH) {
+        int k = f & 1;          /* the layer or set */
+        switch (f & ~1) {
+        case NPCE_LINE_SCROLL_X: n->scroll_x[k] = v; break;
+        /* V-5, as api.md 3.6 keeps it: from line n the layer shows its row v + 1, and the lines after the rows after */
+        case NPCE_LINE_SCROLL_Y: n->row0[k] = (int32_t)((int64_t)v + 1 - (int64_t)c->line); break;
+        case NPCE_LINE_LAYER_ON: n->layer_on[k] = v != 0; break;
+        case NPCE_LINE_SPRITES_ON: n->sprites_on[k] = v != 0; break;
+        case NPCE_LINE_SCROLL_X_SUB: n->scroll_x_sub[k] = (int16_t)v; break;
+        case NPCE_LINE_SCROLL_Y_SUB: n->scroll_y_sub[k] = (int16_t)v; break;
+        case NPCE_LINE_PLANES: n->planes[k] = (uint8_t)v; break;
+        default: break;
+        }
+        return;
+    }
     switch (f) {
-    case NPCE_LINE_SCROLL_X: n->scroll_x = v; break;
-    /* V-5, as api.md 3.6 keeps it: from line n the layer shows its row v + 1, and the lines after the rows after */
-    case NPCE_LINE_SCROLL_Y: n->row0 = (int32_t)((int64_t)v + 1 - (int64_t)c->line); break;
-    case NPCE_LINE_LAYER_ON: n->layer_on = v != 0; break;
-    case NPCE_LINE_SPRITES_ON: n->sprites_on = v != 0; break;
-    case NPCE_LINE_SCROLL_X_SUB: n->scroll_x_sub = (int16_t)v; break;
-    case NPCE_LINE_SCROLL_Y_SUB: n->scroll_y_sub = (int16_t)v; break;
-    case NPCE_LINE_PLANES: n->planes = (uint8_t)v; break;
     case NPCE_LINE_WIDTH: n->width = v; break;
     case NPCE_LINE_PIXEL_WIDTH: n->pixel_width = (uint8_t)v; break;
     case NPCE_LINE_BORDER_LEFT: n->border_left = v; break;
@@ -778,13 +832,18 @@ static uint32_t build(int top, int h, int sh)
     uint32_t npal = 1, cur_pal[512];
     int r;
     memset(&n, 0, sizeof n);
-    n.scroll_x = layer.scroll_x;
-    n.row0 = layer.scroll_y;
-    n.scroll_x_sub = layer.scroll_x_sub;
-    n.scroll_y_sub = layer.scroll_y_sub;
-    n.layer_on = layer.enabled != 0;
-    n.planes = layer.planes;
-    n.sprites_on = (uint8_t)sprites_on;
+    for (r = 0; r < 2; r++) {
+        n.scroll_x[r] = layers[r].scroll_x;
+        n.row0[r] = layers[r].scroll_y;
+        n.scroll_x_sub[r] = layers[r].scroll_x_sub;
+        n.scroll_y_sub[r] = layers[r].scroll_y_sub;
+        n.layer_on[r] = layers[r].enabled != 0;
+        n.planes[r] = layers[r].planes;
+        n.sprites_on[r] = (uint8_t)sprites_on[r];
+        n.win[r] = windows.right[r];
+    }
+    for (r = 0; r < 4; r++)
+        n.region[r] = region_pack(&windows.region[r]);
     n.pixel_width = screen.pixel_width;
     n.width = pic_w();
     n.border_left = screen.border_left;
@@ -902,9 +961,11 @@ rr_frame *eng_picture_end(void)
     p.uw = sw * ENG_UNITS(screen.pixel_width);
     p.blank = screen.blank != 0;
     p.limits = limits;
-    p.layer = layer;
-    p.sprites = sprites;
-    p.nsprites = nsprites;
+    for (k = 0; k < 2; k++) {
+        p.layer[k] = layers[k];
+        p.sprites[k] = sprites[k];
+        p.nsprites[k] = nsprites[k];
+    }
     p.rows = rows;
     p.parts = parts;
     p.states = states;

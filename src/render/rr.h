@@ -123,8 +123,10 @@ enum { RR_CULL_NONE, RR_CULL_BACK, RR_CULL_FRONT };
 /* stencil, with the draw's masks and reference:
    EQUAL     drawn where (stencil & read_mask) == ref
    EQUAL_INC the same, and where drawn or hidden by depth, stencil + 1 under write_mask
-   SET       stencil = ref under write_mask */
-enum { RR_STENCIL_OFF, RR_STENCIL_EQUAL, RR_STENCIL_EQUAL_INC, RR_STENCIL_SET, RR_STENCILS };
+   SET       stencil = ref under write_mask
+   EQUAL_SET drawn where (stencil & read_mask) == (ref & read_mask), and where drawn (not hidden by depth),
+             stencil = ref under write_mask; kept where hidden by depth */
+enum { RR_STENCIL_OFF, RR_STENCIL_EQUAL, RR_STENCIL_EQUAL_INC, RR_STENCIL_SET, RR_STENCIL_EQUAL_SET, RR_STENCILS };
 enum { RR_SPACE_VIEW, RR_SPACE_TARGET };
 
 /* a draw's uniform block: 256 bytes. f[0] is the backend's: the target's

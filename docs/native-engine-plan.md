@@ -1,6 +1,6 @@
 # NativePCE: architecture and plan
 
-**Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 and 4 are built and their checks
+**Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 to 5 are built and their checks
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12 (section 9). Decisions 1 to 4 (section 2) and A to C and
 E to I (section 10) are settled. Decision D is open and blocks stage 6.**
 
@@ -262,6 +262,33 @@ border (`npce.h`'s "the backdrop's colour"; V-16 OPEN, Beetle PCE agrees); a cha
 picture take the palette as the picture ended.
 
 **5. SuperGrafx.** The second layer and sprite set, the two windows, the order. *Done when:* its scenes match.
+
+*Where it stands (2026-11-29):* built (`api.md` 3.5 and its fields of 3.6): layer 1 and sprite set 1 with all that 3.3
+and 3.4 give set 0 (each set its own line limit and `npce_sprites_events`), `npce_windows_set`, the windows' edges and
+the regions by line. The design was put to the maintainer and approved (2026-11-29), and `api.md` 3's drawing table now
+says it: the order `NPCE_ORDER_FIRST_FRONT` is depth alone, set 1 in a band behind set 0, so a PC Engine picture draws
+as before; the other two cannot be drawn by depth (each makes a cycle of what is in front of what), so a picture using
+one is drawn by stencil: each set first into depth and stencil only, recording what wins in it, then each set's layer
+and sprites in colour where its set wins under the region's order. That is one renderer stencil mode more
+(`RR_STENCIL_EQUAL_SET`, `rr.h`): on Metal and Vulkan it is built and run; on Direct3D 12 it is written and has not been
+built or run. Windows and regions are rectangles from the window edges that each draw is kept to. Cost, in one pass: a
+PC Engine picture the same draws as before; a SuperGrafx one with the plain order set 1's draws and one stencil-only
+rectangle more; with another order each set's layer and sprites drawn twice and up to five stencil-only rectangles.
+The oracle runs a ROM named `.sgx` in the core's SuperGrafx mode (`--sgx`, checked from a mark the ROM writes in a RAM
+bank only that mode keeps apart). Scenes (`scenes.py --list`: 68, 48 COMPARE, 3 DOCUMENT, 17 WITNESS): on Metal and
+Vulkan all 48 COMPARE match (the 36 before, and 12 of the SuperGrafx: the second set alone and over its own layer, both
+sets in the plain order, set 0's texel 0 showing set 1, two layouts of windows and regions with every hide flag, the
+power-on state, set 1's scroll and sprites by line, a window's edge and a region by line, the orders' scene at values
+0 and 3, a non-plain order where one set is hidden); the engine's three orders each draw the picture `api.md`'s
+definition gives; `--prove` fails on a ROM, on scene files, on a window's edge 32 columns off and on each order played
+wrong. Recorded (WITNESS): Beetle PCE's value 1 is `_SECOND_SPRITES_BETWEEN` and 2 `_FIRST_SPRITES_BEHIND` pixel for
+pixel, against [MAC-SGX] (S-2 stays OPEN); a window's edge at width - 64 at the slowest clock, 14 columns later at the
+middle one (S-4); each controller its own limit of 16 sprites. Found: Beetle PCE shows entry 0 in the margins wherever
+set 1 is hidden, where [MAC-SGX] says only with both hidden (S-2, OPEN): the SuperGrafx scenes record the margins and
+hold the picture. Readings chosen where the API is silent, for the maintainer: a set's sprites in an order are its
+sprites that win in it (a sprite behind its own layer's texel is that layer); `_FIRST_SPRITES_BEHIND` moves only set 0's
+sprites behind set 1's layer, set 0's sprites staying in front of set 1's (Beetle PCE agrees); columns outside the picture
+are in neither window; the border stays entry 256 whatever the regions hide. Not run: Direct3D 12.
 
 **6. PSG.** Voices, waves, noise, LFO, balance, DDA; the music code's tick. *Done when:* given the same voice
 calls, the output meets decision D's standard against the oracle.

@@ -6,7 +6,7 @@
  * core the user names, runs it, and records what it shows and plays. It is a
  * check, outside the engine (tests/), never linked into it.
  *
- *   oracle --core DYLIB --rom ROM.pce --frames N --out DIR [--shot F,F...] [--sound FILE] [--ram FILE]
+ *   oracle --core DYLIB --rom ROM.pce --frames N --out DIR [--shot F,F...] [--sound FILE] [--ram FILE] [--sgx]
  *
  * The core is not committed and not downloaded: the user builds it from
  * source and passes its path (README.md, "Checks").
@@ -16,8 +16,16 @@
  * own size (with the options below, 280 x 243 at the slowest pixel clock,
  * 375 at the middle one, 560 at the fastest), its own 8-bit levels. Nothing
  * is scaled or filtered. --sound: every sample the core gives, raw 16-bit
- * stereo, left first, at the core's rate (44,100 Hz). --ram: the console's
- * 8 KB of work RAM after the last frame.
+ * stereo, left first, at the core's rate (44,100 Hz). --ram: the work RAM
+ * the core gives after the last frame, as many bytes as it says it has.
+ *
+ * --sgx: the ROM is a SuperGrafx card. The core takes a card named .sgx as one (and has no option for it here), so the
+ * ROM's name must end in .sgx; without --sgx a ROM named .sgx is refused, so that no scene runs in a mode it did not
+ * ask for. After the run the mode is checked from the ROM's own mark (tests/scenes/pcetest.s): $5A written at the start
+ * of RAM bank $F9, which the core keeps apart from bank $F8 only in its SuperGrafx mode (its 32 KB there, 8 KB
+ * mirrored on a PC Engine: pce.cpp), so the byte 8 KB into its work RAM is $5A then and 0 otherwise; the run fails if
+ * the mark is not as asked. The core's work RAM size it reports is the same in both modes, so it says nothing. (The
+ * core also takes the SuperGrafx's sound generator revision in that mode, which no picture depends on.)
  *
  * The options are fixed, so a run repeats exactly: the horizontal overscan
  * shown (the border on either side of a picture is in the shot), lines 0 to
@@ -184,6 +192,8 @@ int main(int argc, char **argv)
 {
     const char *corepath = NULL, *rom = NULL, *out = ".", *shots = "", *ram_path = NULL;
     long frames = 0, n;
+    int sgx = 0;
+    size_t rl;
     struct retro_game_info gi;
     void *core;
     int i;
@@ -194,15 +204,19 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out = argv[++i];
         else if (!strcmp(argv[i], "--shot") && i + 1 < argc) shots = argv[++i];
         else if (!strcmp(argv[i], "--ram") && i + 1 < argc) ram_path = argv[++i];
+        else if (!strcmp(argv[i], "--sgx")) sgx = 1;
         else if (!strcmp(argv[i], "--sound") && i + 1 < argc) {
             if (!(sound_f = fopen(argv[++i], "wb")))
                 die("cannot write ", argv[i]);
         } else
-            die("usage: oracle --core DYLIB --rom ROM.pce --frames N --out DIR [--shot F,F...] [--sound FILE] [--ram FILE]",
-                NULL);
+            die("usage: oracle --core DYLIB --rom ROM.pce --frames N --out DIR [--shot F,F...] [--sound FILE] [--ram FILE] "
+                "[--sgx]", NULL);
     }
     if (!corepath || !rom || frames <= 0)
         die("--core, --rom and --frames are needed", NULL);
+    rl = strlen(rom);
+    if (sgx != (rl > 4 && !strcmp(rom + rl - 4, ".sgx")))
+        die(sgx ? "--sgx needs a ROM named .sgx: " : "a ROM named .sgx is a SuperGrafx card: give --sgx for ", rom);
     snprintf(sysdir, sizeof sysdir, "%s", out);
     core = dlopen(corepath, RTLD_NOW | RTLD_LOCAL);
     if (!core)
@@ -231,6 +245,7 @@ int main(int argc, char **argv)
     gi.path = rom;
     if (!p_load_game(&gi))
         die("the core did not load ", rom);
+
     for (n = 1; n <= frames; n++) {
         char key[32], buf[4096];
         p_run();
@@ -243,6 +258,16 @@ int main(int argc, char **argv)
         die("the core did not hand over one picture a frame", NULL);
     if (sound_f)
         fclose(sound_f);
+    {
+        uint8_t *m = (uint8_t *)p_get_memory_data(MEMORY_SYSTEM_RAM);
+        size_t sz = p_get_memory_size(MEMORY_SYSTEM_RAM);
+        int mark = m && sz > 0x2000 && m[0x2000] == 0x5A;
+        if (mark != sgx) {
+            fprintf(stderr, "oracle: the core %s in its SuperGrafx mode, where %s was asked for (RAM bank $F9's mark %s)\n",
+                    mark ? "ran" : "did not run", sgx ? "it" : "the PC Engine", mark ? "kept" : "not kept");
+            exit(1);
+        }
+    }
     if (ram_path) {
         uint8_t *m = (uint8_t *)p_get_memory_data(MEMORY_SYSTEM_RAM);
         size_t sz = p_get_memory_size(MEMORY_SYSTEM_RAM);

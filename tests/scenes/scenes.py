@@ -32,6 +32,9 @@ import compare as cmp
 CC65 = os.environ.get("NPCE_CC65", os.path.join(TOP, "tools", "toolchains", "cc65"))
 FRAMES = 60                     # the frame shot: the set-up is long done and the picture has been steady for many
 SHOT2 = 59                      # a frame before it, which must be the same (the picture is steady)
+# a SuperGrafx scene sets up two controllers' 64 KB each (cleared, then filled), which in the largest scenes runs past
+# frame 59 (sgx-second-alone's last step ran between frames 45 and 60, by the step pointer in --ram): twice as long
+FRAMES_SGX, SHOT2_SGX = 120, 119
 
 # ---- the console's side: the VDC's registers, the VCE's ports, where a scene puts things ----
 
@@ -67,8 +70,42 @@ PLACE = {
 
 # ---- the engine's side: npce_line_field and npce_planes, as include/npce/npce.h numbers them ----
 PLANES_ALL, PLANES_01, PLANES_23 = 0, 1, 2
-L_SCROLL_X, L_SCROLL_Y, L_LAYER_ON, L_SPRITES_ON, L_PLANES = 0, 2, 4, 6, 12
+L_SCROLL_X, L_SCROLL_Y, L_LAYER_ON, L_SPRITES_ON, L_PLANES = 0, 2, 4, 6, 12     # + layer or set
 L_WIDTH, L_PIXEL_WIDTH, L_GREY, L_BORDER_LEFT, L_BLANK, L_PALETTE = 16, 17, 18, 19, 20, 1024
+L_WINDOW_RIGHT, L_REGION = 24, 28                                               # + window, + region
+OUTSIDE, IN_1, IN_2, IN_BOTH = 0, 1, 2, 3                                       # NPCE_REGION_*
+FIRST_FRONT, SECOND_SPRITES_BETWEEN, FIRST_SPRITES_BEHIND = 0, 1, 2             # NPCE_ORDER_*
+ORDER_NAMES = {FIRST_FRONT: "FIRST_FRONT", SECOND_SPRITES_BETWEEN: "SECOND_SPRITES_BETWEEN",
+               FIRST_SPRITES_BEHIND: "FIRST_SPRITES_BEHIND"}
+
+# ---- the SuperGrafx (hardware-rules.md section 4), the core in its SuperGrafx mode for a ROM named .sgx ----
+# The priority controller's ports ([MAC-SGX] "Priority Control", "Windows"): $0008 the regions "window 2 only" (bits 7-4)
+# and "both" (3-0), $0009 "neither" (7-4) and "window 1 only" (3-0); $000A-$000B window 1's width, $000C-$000D window 2's.
+# A region's four bits: bit 0 the first controller shown, bit 1 the second, bits 2-3 the order (S-2).
+VPC_PRIO_A, VPC_PRIO_B, VPC_WIN1, VPC_WIN2 = 0x0008, 0x0009, 0x000A, 0x000C
+# Which order value is which is OPEN (S-2): [MAC-SGX] and Beetle PCE agree only that 0 and 3 are the plain order, set 0
+# (the first controller) in front of set 1, which is NPCE_ORDER_FIRST_FRONT
+PLAIN_VALUES = (0, 3)
+# A window's width counts from the physical line's left, the display beginning at 64 ([MAC-SGX], S-4): the reading the
+# scenes give the engine is right = width - 64 (below 64 no window). Where the edge falls in picture columns hangs on the
+# display start (S-4, OPEN), so a COMPARE scene holds no column within WINDOW_MARGIN of a window's edge by that reading;
+# the edge itself is a WITNESS (sgx-window-edge-c0, -c1)
+WINDOW_DISPLAY_START = 64
+WINDOW_MARGIN = 24
+# what a controller of a scene holds: the attributes the description methods fill, by controller
+CHIP_ATTRS = ("vram", "mwr", "bg_on", "spr_on", "layer", "sprites", "scroll", "map_size", "bg_count", "cell_count", "cr",
+              "spr_planes")
+MISSING = object()
+
+
+def right_of(width):
+    """the engine's npce_windows.right for a window's width as the console counts it: S-4's reading, above"""
+    return width - WINDOW_DISPLAY_START if width >= WINDOW_DISPLAY_START else 0
+
+
+def region_value(bits, order):
+    """an npce_region as NPCE_LINE_REGION packs it, from the console's four bits and the engine's order"""
+    return (0 if bits & 1 else 1) | (0 if bits & 2 else 2) | order << 2
 
 # Changes by line. A scene's change "from line n" (the engine's npce_line(n, ...)) is made on the console by a raster
 # compare of 64 + n - 1 and its handler (pcetest.s): the reading of [MAC-PCE] (the count is 64 at the display's first
@@ -86,8 +123,16 @@ def grb9_hex(words):
 class Scene:
     """One scene: the test ROM's steps and data, and the engine's scene file, built side by side"""
 
-    def __init__(self, name, kind, rules, clock=0, height=240, seed=None, note=""):
+    def __init__(self, name, kind, rules, clock=0, height=240, seed=None, note="", sgx=False):
         self.name, self.kind, self.rules, self.note = name, kind, rules, note
+        self.sgx = sgx                  # the ROM named .sgx: the core in its SuperGrafx mode, two controllers
+        self._chip, self._saved = 0, {}
+        self.vpc = None                 # the priority controller's set-up (None: as at power on, S-5)
+        self.engine_windows = None      # npce_windows_set's, as the scene file gives it
+        self.win_widths = None          # the windows' widths as the console counts them
+        self.order_scene = None         # an orders scene's sprites (order_content), for its reading
+        self.order_twins = False        # the engine played with each of its three orders, each held to order_model
+        self.engine_orders_witness = False  # a WITNESS: which of the engine's three orders draws the oracle's picture
         self.r = random.Random(seed if seed is not None else name)
         self.clock, self.height = clock, height
         self.steps = bytearray()
@@ -108,6 +153,46 @@ class Scene:
         self.doc_pixel = None           # and what each differing pixel there must be: f(oracle rgb, engine rgb)
         self.twin = None                # an engine-only twin scene and the rows it must equal (api.md's rule, held)
         self.cols = None                # f(engine line): the capture's columns held on it, from 0 (None: all)
+
+    # -- which controller the description is of (the SuperGrafx's: 0 the first, 1 the second) --
+    def chip(self, k):
+        if k == self._chip:
+            return
+        self._saved[self._chip] = {a: getattr(self, a, MISSING) for a in CHIP_ATTRS}
+        new = self._saved.get(k) or dict(vram={}, mwr=0, bg_on=False, spr_on=False, layer=None, sprites=[],
+                                         cr=0x0008 if k == 0 else 0, spr_planes=PLANES_ALL)
+        for a in CHIP_ATTRS:
+            v = new.get(a, MISSING)
+            if v is MISSING:
+                if a in self.__dict__:
+                    delattr(self, a)
+            else:
+                setattr(self, a, v)
+        self._chip = k
+
+    def chip_state(self, k):
+        """controller k's attributes, as a dict"""
+        if k == self._chip:
+            return {a: getattr(self, a, MISSING) for a in CHIP_ATTRS}
+        return self._saved.get(k, {})
+
+    def ids(self):
+        """the scene file's tile sets and map for this controller: its layer's tiles, its sprites' cells, its map"""
+        return 1 + 2 * self._chip, 2 + 2 * self._chip, 1 + self._chip
+
+    def windows(self, w1, w2, regions):
+        """the priority controller (S-2, S-3): the windows' widths in the console's counting (S-4) and each region's four
+        bits, as {NPCE region: (bits, the engine's order)}: the engine's hide flags are the bits' 0 and 1, its order the
+        one given, which for a plain value (PLAIN_VALUES) must be FIRST_FRONT"""
+        for k, (bits, order) in regions.items():
+            if bits >> 2 in PLAIN_VALUES and order != FIRST_FRONT:
+                raise ValueError(f"{self.name}: region {k}: a plain value with order {order}")
+        nib = {k: v[0] for k, v in regions.items()}
+        self.vpc = {VPC_PRIO_A: nib[IN_2] << 4 | nib[IN_BOTH], VPC_PRIO_B: nib[OUTSIDE] << 4 | nib[IN_1],
+                    VPC_WIN1: w1 & 255, VPC_WIN1 + 1: w1 >> 8 & 3, VPC_WIN2: w2 & 255, VPC_WIN2 + 1: w2 >> 8 & 3}
+        self.engine_windows = ([right_of(w1), right_of(w2)],
+                               [region_value(*regions[k]) for k in (OUTSIDE, IN_1, IN_2, IN_BOTH)])
+        self.win_widths = (w1, w2)
 
     # -- the ROM's steps --
     def vdc(self, reg, v):
@@ -147,7 +232,7 @@ class Scene:
                 data += planar8(tex)
         self.bg_count = count
         self.vram_write(BG_TILE0 * 16, data)
-        self.lines.append(f"tiles 1 8 {BG_TILE0 + count} {BG_TILE0} {count} {bytes(data).hex()}")
+        self.lines.append(f"tiles {self.ids()[0]} 8 {BG_TILE0 + count} {BG_TILE0} {count} {bytes(data).hex()}")
         return data
 
     def bg_map(self, w, h, entries=None, palettes=range(16), wcode=None):
@@ -159,7 +244,7 @@ class Scene:
         wc = codes[w] if wcode is None else wcode
         self.mwr = (self.mwr & ~0x70) | wc << 4 | (1 if h == 64 else 0) << 6
         self.vram_write(BAT_AT, b"".join(e.to_bytes(2, "little") for e in entries))
-        self.lines.append(f"map 1 {w} {h} {grb9_hex(entries)}")
+        self.lines.append(f"map {self.ids()[2]} {w} {h} {grb9_hex(entries)}")
         self.map_size = (w, h)
         return entries
 
@@ -176,7 +261,7 @@ class Scene:
                 tex = [[0 if self.r.random() < zero else self.r.randrange(1, 16) for _ in range(16)] for _ in range(16)]
                 cells += planar16(tex)
         self.vram_write(SPR_CELL0 * 64, cells)
-        self.lines.append(f"tiles 2 16 {SPR_CELL0 + count} {SPR_CELL0} {count} {bytes(cells).hex()}")
+        self.lines.append(f"tiles {self.ids()[1]} 16 {SPR_CELL0 + count} {SPR_CELL0} {count} {bytes(cells).hex()}")
         self.cell_count = count
 
     def sprite(self, x, y, w=16, h=16, cell=SPR_CELL0, pal=0, front=1, hf=0, vf=0, hcode=None, plane_bit=0):
@@ -186,7 +271,8 @@ class Scene:
         attr = pal | front << 7 | (1 if w == 32 else 0) << 8 | hf << 11 | hc << 12 | vf << 15
         self.sprites.append((y & 0x3FF, x & 0x3FF, (cell & 0x3FF) << 1 | plane_bit, attr))
         eh = {0: 16, 1: 32, 2: 64, 3: 64}[hc]          # V-10 SETTLED: the third height shows 64
-        self.lines.append(f"sprite 0 {x - 32} {y - 64} {w} {eh} 2 {cell} {pal} {front} {hf} {vf} {self.spr_planes}")
+        self.lines.append(f"sprite {self._chip} {x - 32} {y - 64} {w} {eh} {self.ids()[1]} {cell} {pal} {front} {hf} {vf} "
+                          f"{self.spr_planes}")
 
     spr_planes = PLANES_ALL
 
@@ -242,6 +328,18 @@ class Scene:
     def boundaries(self):
         return sorted(self.entries)
 
+    def edges_at(self, y):
+        """the engine's window edges (npce_windows.right, 0 none) on picture line y, its changes by line taken"""
+        if not self.engine_windows:
+            return []
+        r = list(self.engine_windows[0])
+        for n in self.boundaries():
+            if n <= y:
+                for e in self.entries[n][1]:
+                    if e[0] in (L_WINDOW_RIGHT, L_WINDOW_RIGHT + 1):
+                        r[e[0] - L_WINDOW_RIGHT] = e[1]
+        return [v for v in r if v > 0]
+
     def witness_lines(self):
         """the picture lines around each change that are not held"""
         out = set()
@@ -252,18 +350,34 @@ class Scene:
             out.update(range(n - WITNESS_BEFORE, n + WITNESS_AFTER))
         return sorted(y for y in out if 0 <= y < self.height)
 
-    def cr_start(self):
+    def cr_start(self, k=0):
         """CR as the picture starts: bit 3 the vertical blank (the ROM's waits, and with changes by line its interrupt),
-        bit 2 the raster compare's interrupt where the scene has changes by line"""
-        return self.cr | (0x04 if self.entries else 0) | (0x80 if self.bg_on else 0) | (0x40 if self.spr_on else 0)
+        bit 2 the raster compare's interrupt where the scene has changes by line; the SuperGrafx's second controller
+        with no interrupt (both share IRQ1, [MAC-SGX] "Miscellaneous"), only its layer and sprites on"""
+        c = self.chip_state(k)
+        if k == 1:
+            return (0x80 if c["bg_on"] else 0) | (0x40 if c["spr_on"] else 0)
+        return c["cr"] | (0x04 if self.entries else 0) | (0x80 if c["bg_on"] else 0) | (0x40 if c["spr_on"] else 0)
 
     def line_table(self, clk, scroll, cr0):
         """lines.inc: at the vertical blank every value a change touches put back as the picture starts, then each
-        change's writes, at the raster compare 64 + n - 1 (pcetest.s)"""
-        start = {BXR: scroll[0], BYR: scroll[1], CR: cr0, MWR: self.mwr, HSR: clk["hsr"], HDR: clk["hdr"]}
+        change's writes, at the raster compare 64 + n - 1 (pcetest.s). ('vdc2', r, v) is the SuperGrafx's second
+        controller's register, ('poke', a, v) a byte to the I/O page (the priority controller's ports)"""
+        c0 = self.chip_state(0)
+        start = {BXR: scroll[0], BYR: scroll[1], CR: cr0, MWR: c0["mwr"], HSR: clk["hsr"], HDR: clk["hdr"]}
+        if self.sgx:
+            c1 = self.chip_state(1)
+            sc1 = c1.get("scroll", MISSING)
+            sc1 = (0, 0) if sc1 is MISSING else sc1
+            start2 = {BXR: sc1[0], BYR: sc1[1], CR: self.cr_start(1), MWR: c1["mwr"], HSR: clk["hsr"], HDR: clk["hdr"]}
+            vpc = self.vpc or {VPC_PRIO_A: 0x11, VPC_PRIO_B: 0x11, VPC_WIN1: 0, VPC_WIN1 + 1: 0, VPC_WIN2: 0, VPC_WIN2 + 1: 0}
         def op(w):
             if w[0] == "vdc":
                 return bytes([1, w[1], w[2] & 255, w[2] >> 8 & 255])
+            if w[0] == "vdc2":
+                return bytes([2, w[1], w[2] & 255, w[2] >> 8 & 255])
+            if w[0] == "poke":
+                return bytes([4, w[1] & 255, w[1] >> 8, w[2]])
             if w[0] == "vce":
                 return bytes([4, VCE_CONTROL & 255, VCE_CONTROL >> 8, w[1]])
             return bytes([7, w[1] & 255, w[1] >> 8, w[2] & 255, w[2] >> 8])
@@ -281,6 +395,10 @@ class Scene:
                 seen.add(key)
                 if w[0] == "vdc":
                     back += op(("vdc", w[1], start[w[1]]))
+                elif w[0] == "vdc2":
+                    back += op(("vdc2", w[1], start2[w[1]]))
+                elif w[0] == "poke":
+                    back += op(("poke", w[1], vpc[w[1]]))
                 elif w[0] == "vce":
                     back += op(("vce", (clk["vce"] | (0x80 if getattr(self, "grey", 0) else 0)) ^ getattr(self, "vce_xor", 0)))
                 else:
@@ -302,37 +420,60 @@ class Scene:
 
     def _build(self, outdir, plant, s):
         clk, ht = CLOCKS[self.clock], HEIGHTS[self.height]
+        chips = (0, 1) if self.sgx else (0,)
+        here = self._chip
+        self.chip(0)
         self.steps = bytearray()
-        # the set-up: display off (both off: burst, so video memory is free, V-16), then the settings
-        self.vdc(CR, 0x0008)
-        self.vdc(MWR, self.mwr)
-        self.vdc(HSR, clk["hsr"]); self.vdc(HDR, clk["hdr"])
-        self.vdc(VPR, ht["vpr"]); self.vdc(VDW, ht["vdw"]); self.vdc(VCR, ht["vcr"])
+        # the set-up: display off (both off: burst, so video memory is free, V-16), then the settings; on the
+        # SuperGrafx, each controller's alike (one encoder clocks both, S-1), op 08 choosing which is written
+        for k in chips:
+            c = self.chip_state(k)
+            if self.sgx:
+                self.steps += bytes([8, 0x10 * k])
+            self.vdc(CR, 0x0008 if k == 0 else 0)
+            self.vdc(MWR, c["mwr"])
+            self.vdc(HSR, clk["hsr"]); self.vdc(HDR, clk["hdr"])
+            self.vdc(VPR, ht["vpr"]); self.vdc(VDW, ht["vdw"]); self.vdc(VCR, ht["vcr"])
         self.poke(VCE_CONTROL, (clk["vce"] | (0x80 if getattr(self, "grey", 0) else 0)) ^ getattr(self, "vce_xor", 0))
         self.wait(2)                    # MWR's access settings are taken at a vertical blank (V-7)
-        self.vdc(MAWR, 0); self.fill(0x8000, 0, 0)                          # all of video memory 0
+        for k in chips:
+            c = self.chip_state(k)
+            if self.sgx:
+                self.steps += bytes([8, 0x10 * k])
+            self.vdc(MAWR, 0); self.fill(0x8000, 0, 0)                      # all of video memory 0
+            vram = dict(c["vram"])
+            if c["sprites"]:
+                vram[SAT_AT] = b"".join(v.to_bytes(2, "little") for e in c["sprites"] for v in e)
+            if plant and k == 0:
+                # one texel of the tile at the picture's top left: plane 0 of its first row, leftmost texel
+                first = vram[BAT_AT][0] | vram[BAT_AT][1] << 8
+                at = (first & 0xFFF) * 16 - BG_TILE0 * 16
+                tiles = bytearray(vram[BG_TILE0 * 16])
+                tiles[at * 2] ^= 0x80
+                vram[BG_TILE0 * 16] = bytes(tiles)
+            for addr in sorted(vram):
+                self.vdc(MAWR, addr)
+                self.stream(vram[addr], 0)
+            sc = c.get("scroll", MISSING)
+            sc = (0, 0) if sc is MISSING else sc
+            self.vdc(BXR, sc[0]); self.vdc(BYR, sc[1])
+            self.vdc(DCR, 0x0010)       # the sprite table copied at every vertical blank (V-21, SETTLED bit 4)
+            self.vdc(SATB, SAT_AT)
+        if self.sgx:
+            self.steps += bytes([8, 0])
         self.poke(VCE_ADDR_LO, 0); self.poke(VCE_ADDR_HI, 0); self.fill(512, 0, 1)   # every colour 0
-        vram = dict(self.vram)
-        if self.sprites:
-            vram[SAT_AT] = b"".join(v.to_bytes(2, "little") for e in self.sprites for v in e)
-        if plant:
-            # one texel of the tile at the picture's top left: plane 0 of its first row, leftmost texel
-            first = vram[BAT_AT][0] | vram[BAT_AT][1] << 8
-            at = (first & 0xFFF) * 16 - BG_TILE0 * 16
-            tiles = bytearray(vram[BG_TILE0 * 16])
-            tiles[at * 2] ^= 0x80
-            vram[BG_TILE0 * 16] = bytes(tiles)
-        for addr in sorted(vram):
-            self.vdc(MAWR, addr)
-            self.stream(vram[addr], 0)
         self.poke(VCE_ADDR_LO, 0); self.poke(VCE_ADDR_HI, 0)
         self.stream(b"".join(c.to_bytes(2, "little") for c in self.palette), 1)
+        if self.vpc:
+            for addr in sorted(self.vpc):
+                self.poke(addr, self.vpc[addr])
         scroll = getattr(self, "scroll", (0, 0))
-        self.vdc(BXR, scroll[0]); self.vdc(BYR, scroll[1])
-        self.vdc(DCR, 0x0010)           # the sprite table copied at every vertical blank (V-21, SETTLED bit 4)
-        self.vdc(SATB, SAT_AT)
         self.steps += s                 # the scene's own steps (sound)
-        cr0 = self.cr_start()
+        cr0 = self.cr_start(0)
+        if self.sgx:
+            self.steps += bytes([8, 0x10])
+            self.vdc(CR, self.cr_start(1))
+            self.steps += bytes([8, 0])
         self.vdc(CR, cr0)
         if self.entries:
             self.steps += b"\7"        # the line table from the next picture on
@@ -348,7 +489,7 @@ class Scene:
         data = bytes(self.data) + b"\xFF" * (-len(self.data) % 0x2000)
         with open(os.path.join(outdir, "data.bin"), "wb") as f:
             f.write(data)
-        rom = os.path.join(outdir, self.name + ".pce")
+        rom = os.path.join(outdir, self.name + (".sgx" if self.sgx else ".pce"))
         obj = os.path.join(outdir, "pcetest.o")
         run([os.path.join(CC65, "ca65"), "-I", outdir, "--bin-include-dir", outdir, "-o", obj, os.path.join(HERE, "pcetest.s")])
         run([os.path.join(CC65, "ld65"), "-C", os.path.join(HERE, "pcetest.cfg"), "-o", rom, obj])
@@ -356,16 +497,24 @@ class Scene:
             raise RuntimeError(f"{self.name}: {len(self.steps)} bytes of steps do not fit in bank 0")
         # the engine's scene file
         w, h, left, top = PLACE.get((self.clock, self.height), (clk["width"], self.height, 0, 0))
+        on = any(self.chip_state(k)["bg_on"] or self.chip_state(k)["spr_on"] for k in chips)
         out = [f"# {self.name}: {self.kind} {' '.join(self.rules)}",
                f"screen {clk['width']} {self.height} {clk['pixel_width']} {getattr(self, 'grey', 0)} "
-               f"{0 if (self.bg_on or self.spr_on) else 1} {left} {w - clk['width'] - left} {top} {h - self.height - top}",
+               f"{0 if on else 1} {left} {w - clk['width'] - left} {top} {h - self.height - top}",
                "limits 16 1",
                f"palette 0 {grb9_hex(self.palette)}"]
         out += self.lines
-        if self.layer:
-            (sx, sy), planes = self.layer
-            out.append(f"layer 0 1 1 1 {sx} {sy} 0 {planes}")
-        out.append(f"sprites_show 0 {int(self.spr_on)}")
+        for k in chips:
+            c = self.chip_state(k)
+            if c["layer"]:
+                (sx, sy), planes = c["layer"]
+                out.append(f"layer {k} 1 {1 + 2 * k} {1 + k} {sx} {sy} 0 {planes}")
+        # the power-on state (S-5): only the first controller shown; the engine's set 1 is simply never given
+        for k in chips if self.vpc else (0,):
+            out.append(f"sprites_show {k} {int(self.chip_state(k)['spr_on'])}")
+        if self.engine_windows:
+            (r0, r1), regs = self.engine_windows
+            out.append(f"windows {r0} {r1} {' '.join(str(v) for v in regs)}")
         for n in self.boundaries():
             for e in self.entries[n][1]:
                 if len(e) == 2:
@@ -373,10 +522,21 @@ class Scene:
                 else:
                     out.append(f"line_from {e[3]} {e[2]} {e[0]} {e[1]}")
         out += self.sound
+        if self.sgx and not self.vpc:
+            # at power on the second controller is hidden (S-5): the engine is given none of it
+            out = [l for l in out if not second_of(l)]
         scene = os.path.join(outdir, self.name + ".scene")
         with open(scene, "w") as f:
             f.write("\n".join(out) + "\n")
+        self.chip(here)
         return rom, scene
+
+
+def second_of(line):
+    """whether a scene file's line is of the second controller: its tile sets 3 and 4, map 2, layer 1, sprite set 1"""
+    f = line.split()
+    return (f[0] in ("sprite", "layer", "sprites_show") and f[1] == "1") or (f[0] == "tiles" and f[1] in ("3", "4")) or \
+        (f[0] == "map" and f[1] == "2")
 
 
 def planar8(tex):
@@ -431,7 +591,7 @@ def entry_of(scene, c):
 
 # ---- the scenes ----
 
-def base(name, kind, rules, **k):
+def base(name, kind, rules, **k):  # sgx=True: the SuperGrafx
     s = Scene(name, kind, rules, **k)
     s.random_palette()
     return s
@@ -756,11 +916,319 @@ def scenes():
                "psg_volume 0 31 15 15", "psg_mode 0 1"]
     s.analyse = analyse_sound
     out.append(s)
+    return out + sgx_scenes()
+
+
+# ---- the SuperGrafx (stage 5): the core in its SuperGrafx mode, a ROM named .sgx ----
+
+def solid8(c):
+    """an 8 x 8 tile every texel c, in the console's planar format"""
+    return planar8([[c] * 8] * 8)
+
+
+def flat_layer(s, pal, scroll=(0, 0)):
+    """the controller's layer one colour: every tile texel 1 of palette `pal` (entry 16 pal + 1)"""
+    s.bg_tiles(1, data=solid8(1)); s.bg_map(32, 32, entries=[BG_TILE0 | pal << 12] * 1024); s.bg(scroll=scroll)
+
+
+def sgx_scenes():
+    out = []
+
+    # -- WITNESS: where a window's edge falls (S-4, OPEN: it hangs on the display start). Each controller's layer one
+    # colour; window 1 at 64 + 100, window 2 at 64 + 180 by the console's count: in both, the first shown; in window 2
+    # only, the second; in neither, both hidden (entry 0, S-2, the border too by [MAC-SGX]). Recorded: the columns
+    # each colour covers on a line, the margins' colour included --
+    for clock in (0, 1):
+        s = base(f"sgx-window-edge-c{clock}", "WITNESS", ["S-3", "S-4", "S-2"], clock=clock, sgx=True,
+                 note="windows at 64 + 100 and 64 + 180: the picture columns Beetle PCE's edges fall at, and the margins' "
+                      "colour where both are hidden (S-4 OPEN; S-2's border; the engine's reading 100 and 180)")
+        s.palette[0], s.palette[256], s.palette[1], s.palette[17] = 0o070, 0o707, 0o700, 0o007
+        flat_layer(s, 0)
+        s.chip(1)
+        flat_layer(s, 1)
+        s.chip(0)
+        s.windows(64 + 100, 64 + 180, {IN_BOTH: (0b0001, FIRST_FRONT), IN_2: (0b0010, FIRST_FRONT),
+                                       IN_1: (0b0011, FIRST_FRONT), OUTSIDE: (0b0000, FIRST_FRONT)})
+        s.analyse = analyse_runs(120)
+        out.append(s)
+
+    plain = {k: (0b0011, FIRST_FRONT) for k in (OUTSIDE, IN_1, IN_2, IN_BOTH)}     # both shown, value 0, everywhere
+
+    s = base("sgx-second-alone", "COMPARE", ["S-1", "V-1", "V-2", "V-4", "V-10", "V-13", "V-14", "V-15"], sgx=True,
+             note="the first controller off, the second's layer and sprites (sizes, flips, cells, in front and behind) "
+                  "alone, both shown everywhere: the engine's set 1 alone")
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(37, 11))
+    s.spr_cells(64)
+    s.random_sprites(28, [(16, 16), (32, 16), (16, 32), (32, 32), (16, 64), (32, 64)], flips=True, cell_bits=True)
+    s.chip(0)
+    s.windows(0, 0, plain)
+    out.append(s)
+
+    s = base("sgx-second-priority", "COMPARE", ["S-1", "V-15", "V-7"], sgx=True,
+             note="the second's sprites over its own layer half see-through, a behind sprite first over a later in-front "
+                  "one, its layer in four colours: V-15 and V-7 within set 1; the first controller off")
+    s.chip(1)
+    s.bg_tiles(128, zero=0.5); s.bg_map(32, 32); s.bg(scroll=(5, 3), planes=PLANES_23)
+    s.mwr |= 0x03 | 1 << 7
+    s.spr_cells(64, zero=0.2)
+    for k in range(8):
+        x, y = 40 + 50 * (k % 4), 80 + 70 * (k // 4)
+        s.sprite(x, y, 32, 32, SPR_CELL0 + 4 * k, pal=k, front=0)
+        s.sprite(x + 8, y + 8, 32, 32, SPR_CELL0 + 32 + 4 * k, pal=8 + k, front=1)
+    s.random_sprites(12, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(0, 0, plain)
+    out.append(s)
+
+    s = base("sgx-both-plain", "COMPARE", ["S-1", "S-2", "V-15", "C-2"], sgx=True,
+             note="both controllers' layers and sprites, value 0 everywhere (plain in both readings): set 0 in front of set "
+                  "1, each set's own priority within it, the line limit each set's own")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+    s.spr_cells(64, zero=0.3); s.random_sprites(24, [(16, 16), (32, 32), (32, 64)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(100, 50))
+    s.spr_cells(64, zero=0.3); s.random_sprites(24, [(16, 16), (32, 32), (32, 64)])
+    s.chip(0)
+    s.windows(0, 0, plain)
+    out.append(s)
+
+    s = base("sgx-texel-0", "COMPARE", ["S-2", "C-3"], sgx=True,
+             note="the first's layer mostly texel 0 and no sprites over the second's layer and sprites, value 3 everywhere "
+                  "(plain in both readings): set 1 shows wherever set 0's texel is 0")
+    s.bg_tiles(128, zero=0.75); s.bg_map(32, 32); s.bg(scroll=(3, 1))
+    s.chip(1)
+    s.bg_tiles(128, zero=0.1); s.bg_map(32, 32); s.bg(scroll=(60, 20))
+    s.spr_cells(32, zero=0.3); s.random_sprites(16, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(0, 0, {k: (0b1111, FIRST_FRONT) for k in (OUTSIDE, IN_1, IN_2, IN_BOTH)})
+    out.append(s)
+
+    s = base("sgx-windows-a", "COMPARE", ["S-3", "S-2", "S-4"], sgx=True,
+             note="window 1 to 96, window 2 to 176 (the engine's reading of S-4): in both the first alone, in window 2 "
+                  "only the second alone, outside both; held away from each edge by 24 columns")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+    s.spr_cells(64, zero=0.3); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg(scroll=(30, 70))
+    s.spr_cells(64, zero=0.3); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(64 + 96, 64 + 176, {IN_BOTH: (0b0001, FIRST_FRONT), IN_2: (0b0010, FIRST_FRONT),
+                                  IN_1: (0b0000, FIRST_FRONT), OUTSIDE: (0b0011, FIRST_FRONT)})
+    out.append(s)
+
+    s = base("sgx-windows-b", "COMPARE", ["S-3", "S-2", "S-4"], sgx=True,
+             note="window 1 to 200, window 2 to 60: in both, both shown at value 3; in window 1 only, both hidden (the "
+                  "backdrop, S-2); outside, the second alone; held away from each edge by 24 columns")
+    s.palette[0] = 0o070
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(1, 2))
+    s.spr_cells(64, zero=0.3); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(200, 9))
+    s.spr_cells(64, zero=0.3); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(64 + 200, 64 + 60, {IN_BOTH: (0b1111, FIRST_FRONT), IN_1: (0b0000, FIRST_FRONT),
+                                  IN_2: (0b0001, FIRST_FRONT), OUTSIDE: (0b0010, FIRST_FRONT)})
+    out.append(s)
+
+    s = base("sgx-power-on", "COMPARE", ["S-5", "S-1"], sgx=True,
+             note="both controllers filled, the priority controller as at power on (the second hidden, no windows): the "
+                  "engine given set 0 alone, as a game that never sets set 1")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+    s.spr_cells(64, zero=0.3); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.0); s.bg_map(32, 32); s.bg()
+    s.spr_cells(32, zero=0.0); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.chip(0)
+    out.append(s)
+
+    s = base("sgx-line-second", "COMPARE", ["S-1", "V-5", "V-16", "V-23"], sgx=True,
+             note="the second's horizontal scroll from three lines and its sprites off from line 90 to 169, under the "
+                  "first's layer half see-through: held rows match")
+    s.bg_tiles(128, zero=0.5); s.bg_map(32, 32); s.bg(scroll=(3, 3))
+    s.chip(1)
+    s.bg_tiles(128, zero=0.2); s.bg_map(64, 32); s.bg(scroll=(17, 9))
+    s.spr_cells(32); s.random_sprites(16, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(0, 0, plain)
+    for n, v in ((50, 300), (120, 1000), (190, 5)):
+        s.at(n, [("vdc2", BXR, v)], [(L_SCROLL_X + 1, v)])
+    s.at(90, [("vdc2", CR, 0x80)], [(L_SPRITES_ON + 1, 0)])
+    s.at(170, [("vdc2", CR, 0xC0)], [(L_SPRITES_ON + 1, 1)])
+    out.append(s)
+
+    s = base("sgx-line-windows", "COMPARE", ["S-3", "S-4", "V-23"], sgx=True,
+             note="window 1 from 96 to 160 from line 80 and back to 96 from line 160; the region outside both from both "
+                  "shown to the second alone from line 120: held rows match, away from each edge by 24 columns")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+    s.spr_cells(64, zero=0.3); s.random_sprites(16, [(16, 16), (32, 32)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg(scroll=(30, 70))
+    s.spr_cells(64, zero=0.3); s.random_sprites(16, [(16, 16), (32, 32)])
+    s.chip(0)
+    s.windows(64 + 96, 0, {IN_BOTH: (0b0000, FIRST_FRONT), IN_2: (0b0000, FIRST_FRONT),
+                           IN_1: (0b0001, FIRST_FRONT), OUTSIDE: (0b0011, FIRST_FRONT)})
+    s.at(80, [("poke", VPC_WIN1, (64 + 160) & 255), ("poke", VPC_WIN1 + 1, (64 + 160) >> 8)], [(L_WINDOW_RIGHT, 160)])
+    s.at(160, [("poke", VPC_WIN1, (64 + 96) & 255), ("poke", VPC_WIN1 + 1, (64 + 96) >> 8)], [(L_WINDOW_RIGHT, 96)])
+    s.at(120, [("poke", VPC_PRIO_B, 0b0010 << 4 | 0b0001)], [(L_REGION + OUTSIDE, region_value(0b0010, FIRST_FRONT))])
+    out.append(s)
+
+    s = base("sgx-line-limit-sets", "WITNESS", ["S-1", "V-18"], sgx=True,
+             note="20 sprites of 16 on the same lines in each controller: how many of each Beetle PCE shows (the limit "
+                  "each controller's own, S-1; its count OPEN in its numbers, V-18)")
+    s.palette[0] = 0
+    s.spr_cells(1, cells=planar16([[1] * 16] * 16))
+    for k in range(20):
+        s.sprite(32 + 12 * k, 100, 16, 16, SPR_CELL0, pal=1)
+    s.chip(1)
+    s.spr_cells(1, cells=planar16([[1] * 16] * 16))
+    for k in range(20):
+        s.sprite(32 + 12 * k, 140, 16, 16, SPR_CELL0, pal=2)
+    s.chip(0)
+    s.palette[256 + 17], s.palette[256 + 33] = 0o700, 0o007
+    s.windows(0, 0, plain)
+    s.analyse = analyse_line_limit_sets
+    out.append(s)
+
+    s = base("sgx-orders-one-shown", "COMPARE", ["S-2", "S-3", "V-15"], sgx=True,
+             note="both sets' layers and sprites; window 1 to 96, window 2 to 176: in both, the first alone at value 1; in "
+                  "window 2 only, the second alone at value 2; outside, both at value 0. With one set hidden a region's "
+                  "order changes nothing, in either reading of S-2, so this is settled; but the engine draws the whole "
+                  "picture by its stencil orders (another order than FIRST_FRONT in it), so it holds them on plain content")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+    s.spr_cells(64, zero=0.3); s.random_sprites(24, [(16, 16), (32, 32), (32, 64)])
+    s.chip(1)
+    s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(100, 50))
+    s.spr_cells(64, zero=0.3); s.random_sprites(24, [(16, 16), (32, 32), (32, 64)])
+    s.chip(0)
+    s.windows(64 + 96, 64 + 176, {IN_BOTH: (0b0101, SECOND_SPRITES_BETWEEN), IN_2: (0b1010, FIRST_SPRITES_BEHIND),
+                                  IN_1: (0b0000, FIRST_FRONT), OUTSIDE: (0b0011, FIRST_FRONT)})
+    out.append(s)
+
+    for v in (1, 2):
+        s = base(f"sgx-orders-random-{v}", "WITNESS", ["S-2", "S-1", "V-15"], seed="sgx-orders-random", sgx=True,
+                 note=f"both sets' layers half see-through and many sprites in front and behind, value {v} everywhere: "
+                      f"which of the engine's three orders draws the picture Beetle PCE shows (recorded, not judged)")
+        s.bg_tiles(128, zero=0.5); s.bg_map(32, 32); s.bg(scroll=(9, 4))
+        s.spr_cells(64, zero=0.3); s.random_sprites(28, [(16, 16), (32, 32), (32, 64)])
+        s.chip(1)
+        s.bg_tiles(128, zero=0.5); s.bg_map(64, 32); s.bg(scroll=(100, 50))
+        s.spr_cells(64, zero=0.3); s.random_sprites(28, [(16, 16), (32, 32), (32, 64)])
+        s.chip(0)
+        s.windows(0, 0, {k: (0b0011 | v << 2, SECOND_SPRITES_BETWEEN) for k in (OUTSIDE, IN_1, IN_2, IN_BOTH)})
+        s.engine_orders_witness = True
+        out.append(s)
+
+    # -- the orders (S-2): which console value gives which is OPEN, so each value's picture is recorded against the
+    # three the API defines, worked out from the definitions (order_model); the engine is held, for each of its three
+    # orders, to the picture its definition gives, on value 0's scene (plain in both readings, so also held to the
+    # oracle) --
+    for v in (0, 1, 2, 3):
+        plain_v = v in PLAIN_VALUES
+        s = base(f"sgx-order-value-{v}", "COMPARE" if plain_v else "WITNESS", ["S-2", "S-1", "V-15"], seed="sgx-order",
+                 sgx=True,
+                 note=(f"value {v} everywhere: " + ("plain in both readings, held to the oracle; the engine's three orders "
+                                                     "each held to the picture the API's definition gives" if v == 0 else
+                                                     "plain in both readings, held to the oracle" if plain_v else
+                                                     "which of the API's three orders' pictures Beetle PCE shows")))
+        order_content(s)
+        s.windows(0, 0, {k: (0b0011 | v << 2, FIRST_FRONT if plain_v else SECOND_SPRITES_BETWEEN)
+                         for k in (OUTSIDE, IN_1, IN_2, IN_BOTH)})
+        s.analyse = analyse_orders
+        if v == 0:
+            s.order_twins = True
+        out.append(s)
     return out
+
+
+# The orders' scene: each set's layer one colour over part of the picture and see-through over the rest, and sprites,
+# one colour each by set and priority, at spots that between them hold every pairing of what each set shows there
+# (its sprite in front, behind, or none, over its layer's colour or texel 0), so the three orders' pictures differ
+ORDER_SPOTS = [("f", None), ("b", None), (None, "f"), (None, "b"), ("f", "f"), ("f", "b"), ("b", "f"), ("b", "b")]
+ORDER_PAL = {(0, "f"): 1, (0, "b"): 2, (1, "f"): 3, (1, "b"): 4}
+
+
+def order_content(s):
+    """set 0's layer: the picture's left half colour entry 1; set 1's: its top half entry 17. Each quadrant has the
+    eight spots of ORDER_SPOTS, two rows of four, 16 x 16 sprites, set 1's 8 pixels right and down of set 0's"""
+    s.palette[0] = 0o000
+    s.palette[1], s.palette[17] = 0o700, 0o070
+    for (k, pr), p in ORDER_PAL.items():
+        s.palette[256 + 16 * p + 1] = [0o007, 0o707, 0o077, 0o777][p - 1]
+    half0 = [(BG_TILE0 + (1 if x < 16 else 0)) for y in range(32) for x in range(32)]
+    half1 = [(BG_TILE0 + (1 if y < 15 else 0)) | 1 << 12 for y in range(32) for x in range(32)]
+    sprites = {0: [], 1: []}
+    for qx in (0, 128):
+        for qy in (0, 120):
+            for i, (a, b) in enumerate(ORDER_SPOTS):
+                x, y = qx + 8 + 30 * (i % 4), qy + 24 + 48 * (i // 4)
+                if a:
+                    sprites[0].append((x, y, a))
+                if b:
+                    sprites[1].append((x + 8, y + 8, b))
+    s.order_scene = sprites
+    for k, half in ((0, half0), (1, half1)):
+        s.chip(k)
+        s.bg_tiles(2, data=bytes(32) + solid8(1)); s.bg_map(32, 32, entries=half); s.bg()
+        s.spr_cells(1, cells=planar16([[1] * 16] * 16))
+        for (x, y, pr) in sprites[k]:
+            s.sprite(32 + x, 64 + y, 16, 16, SPR_CELL0, pal=ORDER_PAL[(k, pr)], front=1 if pr == "f" else 0)
+    s.chip(0)
+
+
+def order_model(s, order):
+    """the picture (256 x 240, each pixel its 9-bit colour) that the API's definition of `order` gives the orders'
+    scene: each set's own priority first (V-15: its sprite in front over its layer, behind only over texel 0), then, by
+    what each set shows (a sprite, its layer, nothing): FIRST_FRONT set 0's over set 1's; SECOND_SPRITES_BETWEEN set
+    1's sprites over set 0's layer, under set 0's sprites; FIRST_SPRITES_BEHIND set 0's sprites under set 1's layer,
+    and otherwise as FIRST_FRONT (the reading of the definition: only the pair it names changes)"""
+    def what(k, x, y):
+        layer = (x < 128) if k == 0 else (y < 120)
+        spr = None
+        for (sx, sy, pr) in s.order_scene[k]:
+            if sx <= x < sx + 16 and sy <= y < sy + 16:
+                spr = pr
+                break
+        if spr == "f" or (spr == "b" and not layer):
+            return "S", 256 + 16 * ORDER_PAL[(k, spr)] + 1
+        if layer:
+            return "L", 1 if k == 0 else 17
+        return None, 0
+    pic = []
+    for y in range(240):
+        row = []
+        for x in range(256):
+            (ta, ea), (tb, eb) = what(0, x, y), what(1, x, y)
+            first = ta is not None
+            if order == SECOND_SPRITES_BETWEEN and ta == "L" and tb == "S":
+                first = False
+            if order == FIRST_SPRITES_BEHIND and ta == "S" and tb == "L":
+                first = False
+            row.append(s.palette[ea if first else eb])
+        pic.append(row)
+    return pic
+
+
+def model_rows_against(s, ppm_path, levels, pic):
+    """the picture's pixels of a capture that differ from a model's: (count, first (x, y) or None)"""
+    w, h, rows = cmp.rows_9bit(ppm_path, levels)
+    clk = CLOCKS[s.clock]
+    _, _, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    n, first = 0, None
+    for y in range(240):
+        r = rows[top + y]
+        for x in range(256):
+            if r[3 * (left + x):3 * (left + x) + 3] != steps9(pic[y][x]):
+                n += 1
+                first = first or (x, y)
+    return n, first
 
 
 PLANT = "tiles-map"             # --prove plants one texel in this scene's ROM
 LINE_PLANT = "line-scroll-x"    # and with --player a fault by line in this scene's file: its first change's value + 3
+WINDOW_PLANT = "sgx-windows-a"  # and a SuperGrafx fault in a scene file: window 1's edge 32 columns on (past the margin)
+ORDER_PLANT = "sgx-order-value-0"   # and its orders played wrong: FIRST_FRONT drawn as FIRST_SPRITES_BEHIND, against
+                                    # the oracle and against its definition; SECOND_SPRITES_BETWEEN as FIRST_FRONT
 
 
 # ---- the readings of WITNESS and DOCUMENT scenes ----
@@ -821,6 +1289,40 @@ def analyse_grey(s, ppm, ctx):
     grey = all(px[k] == px[k + 1] == px[k + 2] for k in range(0, len(px), 3))
     levels = sorted({px[k] for k in range(0, len(px), 3)})
     return f"every pixel grey: {grey}; {len(levels)} levels seen, from {levels[0]} to {levels[-1]}"
+
+
+def analyse_runs(line):
+    """the colours along a picture line, as runs of capture columns (and picture columns) and the entries they are"""
+    def f(s, ppm, ctx):
+        clk = CLOCKS[s.clock]
+        w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+        runs, x0 = [], 0
+        for x in range(1, ppm[0] + 1):
+            if x == ppm[0] or pixel(ppm, x, top + line) != pixel(ppm, x0, top + line):
+                c = pixel(ppm, x0, top + line)
+                runs.append(f"x {x0}-{x - 1} (columns {x0 - left} to {x - 1 - left}) entry {entry_of(s, c)}")
+                x0 = x
+        return f"line {line}: " + "; ".join(runs)
+    return f
+
+
+def analyse_orders(s, ppm, ctx):
+    """which of the API's three orders' pictures the oracle shows, in the picture's pixels"""
+    res = []
+    for o in (FIRST_FRONT, SECOND_SPRITES_BETWEEN, FIRST_SPRITES_BEHIND):
+        n, first = model_rows_against(s, ctx["path"], cmp.BEETLE_LEVELS, order_model(s, o))
+        res.append(f"{ORDER_NAMES[o]}: " + ("the same picture" if not n else f"{n} pixels differ, the first at {first}"))
+    return "against the API's orders: " + "; ".join(res)
+
+
+def analyse_line_limit_sets(s, ppm, ctx):
+    clk = CLOCKS[s.clock]
+    w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    res = []
+    for k, (line, e) in enumerate(((100, 256 + 17), (140, 256 + 33))):
+        shown = [i for i in range(20) if pixel(ppm, left + 12 * i + 6, top + line - 64 + 4) == rgb(s.palette[e])]
+        res.append(f"set {k}: {len(shown)} of 20 seen, the first {len(shown)}: {shown == list(range(len(shown)))}")
+    return "; ".join(res)
 
 
 def analyse_against(other):
@@ -907,7 +1409,6 @@ NO_SCENE = {
     "C-6": "pixel shape: not in a capture at the console's size",
     "C-10": "retired: smears from writing colours during the display",
     "C-11": "retired: composite blending",
-    "S-1..S-5": "SuperGrafx: needs the core in its SuperGrafx mode (a ROM named .sgx); stage 5",
     "P-4, P-6..P-10": "the PSG beyond one tone: decision D is open (stage 6)",
     "A-1..A-8": "ADPCM: needs the CD unit, which in Beetle PCE needs a System Card image and a disc image (stage 7)",
     "I-1..I-6": "input: not a picture (stage 8)",
@@ -935,9 +1436,28 @@ def judge_lines(s, oracle, shot):
         if why:
             fails.append(f"{what}: {why}")
         return why is None
-    check([(r, r) for r in margins], "the margins")
+    if not s.sgx:
+        check([(r, r) for r in margins], "the margins")
+    else:
+        # the margins on the SuperGrafx: Beetle PCE shows entry 0 there wherever the second controller is hidden, where
+        # [MAC-SGX] gives entry 0 only with both hidden (S-2, OPEN): recorded, not held
+        mr = [r for r in range(h) if not top <= r < top + s.height]
+        side = [x for x in range(w) if not left <= x < left + clk["width"]]
+        why = cmp.compare_rows_9bit(oracle, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS,
+                                    [(r, r) for r in mr] + [(top + y, top + y, [x for x in range(w) if x not in side])
+                                                            for y in range(s.height)])
+        notes.append("the margins (not held, S-2 OPEN): " + ("the same" if not why else why))
+    def skip_cols(y):
+        """the capture's columns not held on picture line y: the SuperGrafx's margins, and WINDOW_MARGIN either side
+        of each window's edge"""
+        if not s.sgx:
+            return None
+        out = [x for x in range(w) if not left <= x < left + clk["width"]]
+        for r in s.edges_at(y):
+            out += range(left + r - WINDOW_MARGIN, left + r + WINDOW_MARGIN)
+        return out
     def pair(ya, yb):
-        n = s.cols(yb - top) if s.cols else None
+        n = s.cols(yb - top) if s.cols else skip_cols(yb - top)
         return (ya, yb) if n is None else (ya, yb, n)
     if not s.shift:
         check([pair(top + y, top + y) for y in held_lines], "the rows held")
@@ -1018,13 +1538,80 @@ def run_twin(a, s, od, shot, oracle, size):
         f"the oracle equals the engine's twin ({what})"
 
 
+def run_orders_witness(a, s, od, size, oracle):
+    """a WITNESS: the scene on the engine with each of its three orders everywhere, each picture's pixels against the
+    oracle's (the picture's own, not its margins): recorded, with no verdict (S-2 OPEN)"""
+    _, scene = s.build(os.path.join(od, "orders"))
+    with open(scene) as f:
+        text = f.read().split("\n")
+    k = next(i for i, l in enumerate(text) if l.startswith("windows "))
+    clk = CLOCKS[s.clock]
+    w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    res = []
+    for o in (FIRST_FRONT, SECOND_SPRITES_BETWEEN, FIRST_SPRITES_BEHIND):
+        f_ = text[k].split()
+        f_[3:7] = [str(region_value(0b0011, o))] * 4
+        text[k] = " ".join(f_)
+        td = os.path.join(od, "orders", ORDER_NAMES[o])
+        os.makedirs(td, exist_ok=True)
+        sc = os.path.join(td, "order.scene")
+        with open(sc, "w") as f:
+            f.write("\n".join(text))
+        shot = os.path.join(td, "000000.ppm")
+        if os.path.exists(shot):
+            os.remove(shot)
+        env = dict(os.environ, RR_SIZE=size, SCENE_ASPECT="-1")
+        run([a.player, "--headless", "--updates", "1", "--scene", sc, "--shots", td], env=env)
+        side = [x for x in range(w) if not left <= x < left + clk["width"]]
+        why = cmp.compare_rows_9bit(oracle, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS,
+                                    [(top + y, top + y, side) for y in range(s.height)])
+        res.append(f"{ORDER_NAMES[o]} " + ("the same picture" if not why else why.split(";")[1].strip()))
+    return "the engine's orders against the oracle (recorded): " + ", ".join(res)
+
+
+def run_order_twins(a, s, od, size, plant=None):
+    """the orders' scene on the engine with each of its three orders everywhere, each picture held to the one its
+    definition gives (order_model): the API's own rule, held on the engine alone. `plant`: (order, the order played in
+    its place), a fault on the engine's side that must fail"""
+    _, scene = s.build(os.path.join(od, "orders"))
+    with open(scene) as f:
+        text = f.read().split("\n")
+    k = next(i for i, l in enumerate(text) if l.startswith("windows "))
+    res = []
+    for o in (FIRST_FRONT, SECOND_SPRITES_BETWEEN, FIRST_SPRITES_BEHIND):
+        played = plant[1] if plant and plant[0] == o else o
+        f_ = text[k].split()
+        f_[3:7] = [str(region_value(0b0011, played))] * 4
+        text[k] = " ".join(f_)
+        td = os.path.join(od, "orders", ORDER_NAMES[o])
+        os.makedirs(td, exist_ok=True)
+        sc = os.path.join(td, "order.scene")
+        with open(sc, "w") as f:
+            f.write("\n".join(text))
+        shot = os.path.join(td, "000000.ppm")
+        if os.path.exists(shot):
+            os.remove(shot)
+        env = dict(os.environ, RR_SIZE=size, SCENE_ASPECT="-1")
+        run([a.player, "--headless", "--updates", "1", "--scene", sc, "--shots", td], env=env)
+        if not os.path.exists(shot):
+            res.append(f"FAIL {ORDER_NAMES[o]}: no picture")
+            continue
+        n, first = model_rows_against(s, shot, cmp.ENGINE_LEVELS, order_model(s, o))
+        res.append(f"{ORDER_NAMES[o]} " + ("as its definition gives" if not n else
+                                            f"FAIL against its definition: {n} pixels differ, the first at {first}"))
+    return "the engine's orders: " + ", ".join(res)
+
+
 def run_oracle(a, rom, od, tag):
     d = os.path.join(od, tag)
     os.makedirs(d, exist_ok=True)
     sound = os.path.join(d, "sound.raw")
-    run([a.oracle, "--core", a.core, "--rom", rom, "--frames", str(FRAMES), "--shot", f"{SHOT2},{FRAMES}",
-         "--out", d, "--sound", sound])
-    return os.path.join(d, f"frame_{FRAMES}.ppm"), os.path.join(d, f"frame_{SHOT2}.ppm"), sound
+    sgx = rom.endswith(".sgx")
+    frames, shot2 = (FRAMES_SGX, SHOT2_SGX) if sgx else (FRAMES, SHOT2)
+    ram = os.path.join(d, "ram.bin")
+    run([a.oracle, "--core", a.core, "--rom", rom, "--frames", str(frames), "--shot", f"{shot2},{frames}",
+         "--out", d, "--sound", sound, "--ram", ram] + (["--sgx"] if sgx else []))
+    return os.path.join(d, f"frame_{frames}.ppm"), os.path.join(d, f"frame_{shot2}.ppm"), sound
 
 
 def main():
@@ -1122,6 +1709,69 @@ def main():
                     print(f"{'FAIL' if why else 'same'} {LINE_PLANT}, '{planted_line}' planted in its scene file: "
                           f"{why or 'no difference found'}")
                     ok = ok and bool(why)
+            # SuperGrafx faults on the engine's side: a window's edge, a region's order
+            s = next(x for x in all_ if x.name == WINDOW_PLANT)
+            wd = os.path.join(od, "window")
+            rom, scene = s.build(wd)
+            oracle, _, _ = run_oracle(a, rom, wd, "run")
+            with open(scene) as f:
+                text = f.read().split("\n")
+            k = next(i for i, l in enumerate(text) if l.startswith("windows "))
+            f_ = text[k].split()
+            f_[1] = str(int(f_[1]) + 32)
+            planted_line = " ".join(f_)
+            text[k] = planted_line
+            planted_scene = os.path.join(wd, WINDOW_PLANT + "-planted.scene")
+            with open(planted_scene, "w") as f:
+                f.write("\n".join(text))
+            w, h, _ = cmp.read_ppm(oracle)
+            env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            for tag, sc in (("clean", scene), ("planted", planted_scene)):
+                sd = os.path.join(wd, tag)
+                os.makedirs(sd, exist_ok=True)
+                shot = os.path.join(sd, "000000.ppm")
+                if os.path.exists(shot):
+                    os.remove(shot)
+                run([a.player, "--headless", "--updates", "1", "--scene", sc, "--shots", sd], env=env)
+                why = judge_lines(s, oracle, shot)[0] if os.path.exists(shot) else "no picture"
+                if tag == "clean":
+                    print(f"{'FAIL' if why else 'same'} {WINDOW_PLANT}, its scene file on the engine: {why or 'holds'}")
+                    ok = ok and not why
+                else:
+                    print(f"{'FAIL' if why else 'same'} {WINDOW_PLANT}, '{planted_line}' planted in its scene file: "
+                          f"{why or 'no difference found'}")
+                    ok = ok and bool(why)
+            s = next(x for x in all_ if x.name == ORDER_PLANT)
+            xd = os.path.join(od, "order")
+            rom, scene = s.build(xd)
+            oracle, _, _ = run_oracle(a, rom, xd, "run")
+            with open(scene) as f:
+                text = f.read().split("\n")
+            k = next(i for i, l in enumerate(text) if l.startswith("windows "))
+            f_ = text[k].split()
+            f_[3:7] = [str(region_value(0b0011, FIRST_SPRITES_BEHIND))] * 4
+            text[k] = " ".join(f_)
+            planted_scene = os.path.join(xd, ORDER_PLANT + "-planted.scene")
+            with open(planted_scene, "w") as f:
+                f.write("\n".join(text))
+            w, h, _ = cmp.read_ppm(oracle)
+            env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            sd = os.path.join(xd, "planted")
+            os.makedirs(sd, exist_ok=True)
+            shot = os.path.join(sd, "000000.ppm")
+            if os.path.exists(shot):
+                os.remove(shot)
+            run([a.player, "--headless", "--updates", "1", "--scene", planted_scene, "--shots", sd], env=env)
+            why = judge_lines(s, oracle, shot)[0] if os.path.exists(shot) else "no picture"
+            print(f"{'FAIL' if why else 'same'} {ORDER_PLANT}, every region's order FIRST_SPRITES_BEHIND in its scene file, "
+                  f"against the oracle: {why or 'no difference found'}")
+            ok = ok and bool(why)
+            for plant in ((FIRST_FRONT, FIRST_SPRITES_BEHIND), (SECOND_SPRITES_BETWEEN, FIRST_FRONT)):
+                t = run_order_twins(a, s, os.path.join(xd, f"twins-{plant[0]}"), f"{w}x{h}", plant=plant)
+                bad_o = f"{ORDER_NAMES[plant[0]]} FAIL" in t
+                print(f"{'FAIL' if bad_o else 'same'} {ORDER_PLANT}, {ORDER_NAMES[plant[0]]} played as "
+                      f"{ORDER_NAMES[plant[1]]}, against its definition: {t}")
+                ok = ok and bad_o
         print("(prove: the planted scene must fail" + (", and the clean one on the engine match)" if a.player else ")"))
         return 0 if ok else 1
     bad = 0
@@ -1142,11 +1792,17 @@ def main():
             bad += 1
             status.append(f"two runs differ: {same}")
         if steady:
-            status.append(f"frames {SHOT2} and {FRAMES} differ: {steady}")
+            status.append(f"the last two frames differ: {steady}")
+        with open(os.path.join(os.path.dirname(p1), "ram.bin"), "rb") as f:
+            if f.read()[0x16] != 0xA5:
+                bad += 1
+                status.append("the ROM had not run all its steps by the last frame")
         reading = ""
         if s.analyse:
             reading = s.analyse(s, ppm, dict(ctx, path=p1, sound=snd1))
         engine = "engine not run (no --player)" if not a.player else "engine not run (WITNESS)"
+        if a.player and s.engine_orders_witness:
+            engine = run_orders_witness(a, s, od, f"{ppm[0]}x{ppm[1]}", p1)
         if a.player and s.kind != "WITNESS":
             w, h = ppm[0], ppm[1]
             env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
@@ -1163,13 +1819,18 @@ def main():
                 # in the console's 9-bit colours: the two makers' levels for a 3-bit step differ by choice, not by rule
                 # (hardware-rules.md C-1, UNSOURCED; the engine's is OPEN for the maintainer)
                 why = cmp.compare_9bit(p1, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS)
-                if s.entries:
+                if s.entries or s.sgx:
                     why, lread = judge_lines(s, p1, shot)
                     reading = lread + ("; " + reading if reading else "")
                     if s.twin:
                         t = run_twin(a, s, od, shot, p1, f"{w}x{h}")
                         reading += "; " + t
                         if t.startswith("FAIL") or t.startswith("the twin made"):
+                            why = (why + "; " if why else "") + t
+                    if s.order_twins:
+                        t = run_order_twins(a, s, od, f"{w}x{h}")
+                        reading += "; " + t
+                        if "FAIL" in t:
                             why = (why + "; " if why else "") + t
                 if s.entries and s.kind == "DOCUMENT":
                     engine = f"FAIL: {why}" if why else "holds the rows held and the document's lines as it says"

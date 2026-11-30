@@ -85,10 +85,12 @@ natively on the GPU, at the window's own resolution, with nothing emulated and n
 | Capability | Drawn as |
 |---|---|
 | Layers (the background, and the SuperGrafx's second) | An instance for each 8 x 8 texels of a tile the screen shows, placed by the scroll, its map entry read by the vertex stage, its texels from the tile set's texture; blank tiles (every texel 0) are not drawn and solid and mixed tiles are drawn apart, as nativeshvc's, so a layer's cost follows what its tiles hold |
-| Sprites | An instance each, in pieces where the line limit cuts one; the first in the list to show a pixel keeps it, by a stencil bit |
+| Sprites | An instance each, in pieces where the line limit cuts one; the first in the list to show a pixel keeps it, by a stencil bit (each set's in turn) |
 | Images as layers, draw lists | A quad; the list's own triangles and lines |
-| Priorities: a sprite in front of or behind its layer, the two sets' order | Depth and the depth test alone: nearest a sprite in front of its layer, then the layer, then a sprite behind it, then the backdrop. A sprite behind shows where the layer's texel is 0, the layer drawing nothing there |
-| The SuperGrafx's windows and regions | Stencil bits, set from rectangles made from the window edges |
+| Priorities within a set: a sprite in front of or behind its layer | Depth and the depth test: nearest a sprite in front of its layer, then the layer, then a sprite behind it, then the backdrop. A sprite behind shows where the layer's texel is 0, the layer drawing nothing there |
+| The two sets' order, `NPCE_ORDER_FIRST_FRONT` in every region (every PC Engine picture) | Depth alone: set 1's draws in a band behind all of set 0's |
+| The two sets' order, another order in any region | Depth cannot give it: the other two orders put one set's layer between the other's sprites and its own, a cycle no fixed depth a draw holds. Each set is drawn first into depth and stencil only, its sprites then its layer, to record what wins in it at each sample (its sprite or its layer: two stencil bits a set); then each set's layer and sprites are drawn in colour, each draw passing only where its set's winner is its kind and the other set's winner is one the region's order puts it in front of, a single stencil equality. Each set's layer and sprites are drawn twice, with up to five stencil-only rectangles; one pass |
+| The SuperGrafx's windows and regions | Rectangles made from the window edges: each row's strip is cut at them into its regions, and each draw is kept to the regions where its set is shown, with that region's order |
 | The backdrop and the border | A rectangle of entry 0 over the picture at the farthest depth, and rectangles of entry 256 outside each line's picture |
 | Pixel widths | The quads' width: a pixel of `NPCE_PIXEL_341` is three quarters as wide on the window as one of `_256` |
 | Grey | Done where a layer's colour is written, by the stated rule (`hardware-rules.md` C-8) |

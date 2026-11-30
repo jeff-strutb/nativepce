@@ -3,10 +3,19 @@
 and checked for what strips must never show (docs/native-engine-plan.md, stage 4). No oracle: this is the engine's
 own drawing at the window's resolution, which the scenes compare at the console's size only.
 
-  look.py --player PLAYER --out DIR [--size WxH ...] [--plant blue|red]
+  look.py --player PLAYER --out DIR [--size WxH ...] [--sgx] [--plant blue|red|seam]
 
 --plant shows each check able to fail: `blue` gives the strip from line 40 a vertical fraction (NPCE_LINE_SCROLL_Y_SUB
-128), so half of a blue row is shown there by right; `red` moves the sprite 3 pixels left of where the check looks.
+128), so half of a blue row is shown there by right; `red` moves the sprite 3 pixels left of where the check looks;
+`seam` (with --sgx) puts a region one picture column wide that hides both sets at window 1's edge.
+
+--sgx (stage 5) adds the SuperGrafx's second layer, one colour (entry 17, a green of its own, neither red nor blue)
+behind the first, and a window: window 1 covers columns 0 to 29, then from line 60 0 to 30 and from line 160 0 to 49,
+by line (the sprite, at 60, stays outside it); in it the first set is hidden, so the second shows; outside it both
+show, the first in front, at NPCE_ORDER_SECOND_SPRITES_BETWEEN, so the picture is drawn by the engine's stencil orders
+(the second set has no sprites, so the order shows the same as the first's in front). Its check: no pixel outside
+the blank lines 228 to 231 is the backdrop (red), whatever the window size: a seam at a window's edge, or between
+strips, would show the backdrop through both sets.
 
 The scene (its colours chosen so each fault has a colour of its own; GRB 9-bit, C-1):
   - the layer: solid tiles, light green (entry 1) and dark green (2) in blocks of five tile rows, each block with a
@@ -49,7 +58,7 @@ def planar16(tex):
     return bytes(out)
 
 
-def scene_text(plant=None):
+def scene_text(plant=None, sgx=False):
     tiles = b"".join(planar8([[c] * 8] * 8) for c in (0, 1, 2, 3))
     # the map: 32 x 64 tiles, tile rows in sixes: blue, then five of a block (light, dark by turn)
     words = []
@@ -85,6 +94,18 @@ def scene_text(plant=None):
     out.append(f"line 140 {L_LAYER_ON} 1")
     out += [f"line 200 {L_PIXEL_WIDTH} 1", f"line 200 {L_WIDTH} 352", f"line 200 {L_BORDER_LEFT} 2",
             f"line 228 {L_BLANK} 1", f"line 232 {L_BLANK} 0"]
+    if sgx:
+        pal[17] = 0o600
+        out[3] = "palette 0 " + b"".join(c.to_bytes(2, "little") for c in pal).hex()
+        out += [f"tiles 3 8 1 0 1 {planar8([[1] * 8] * 8).hex()}",
+                "map 2 32 32 " + (((1 << 12) | 0).to_bytes(2, "little") * 1024).hex(),
+                "layer 1 1 3 2 0 0 0 0"]
+        # regions packed hide_first | hide_second << 1 | order << 2: in window 1 alone, the first hidden
+        if plant == "seam":
+            out.append("windows 30 31 4 1 3 1")       # window 2 one column past window 1: that column hides both
+        else:
+            out.append("windows 30 0 4 1 0 0")
+        out += ["line 60 24 31", "line 160 24 50"] + (["line 60 25 32", "line 160 25 51"] if plant == "seam" else [])
     return "\n".join(out) + "\n"
 
 
@@ -102,13 +123,14 @@ def main():
     ap.add_argument("--player", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--size", action="append", default=[])
-    ap.add_argument("--plant", choices=["blue", "red"])
+    ap.add_argument("--plant", choices=["blue", "red", "seam"])
+    ap.add_argument("--sgx", action="store_true")
     a = ap.parse_args()
     sizes = a.size or ["1280x960", "1000x777"]
     os.makedirs(a.out, exist_ok=True)
     scene = os.path.join(a.out, "look.scene")
     with open(scene, "w") as f:
-        f.write(scene_text(a.plant))
+        f.write(scene_text(a.plant, a.sgx))
     bad = 0
     for size in sizes:
         d = os.path.join(a.out, size)
@@ -140,10 +162,18 @@ def main():
         iy = range(int(fy0) + 2, int(fy0 + sh * sy) - 1)
         red = [(xx, yy) for yy in iy for xx in ix if px[(yy * w + xx) * 3] > 0]
         cut = by0 + (TOP + 120) * sy
+        seam = ""
+        if a.sgx:
+            # the backdrop (red, entry 0: 0o070 is red 7) anywhere but the blank lines and the window pixel either side
+            b0, b1 = by0 + (TOP + 228) * sy - 1, by0 + (TOP + 232) * sy + 1
+            back = [(xx, yy) for yy in range(by0, by1) if not b0 <= yy <= b1 for xx in range(bx0, bx1)
+                    if px[(yy * w + xx) * 3:(yy * w + xx) * 3 + 3] == bytes([255, 0, 0])]
+            seam = f"; the backdrop outside the blank lines (a seam): {len(back)}{' at ' + str(back[:4]) if back else ''}"
+            bad += bool(back)
         print(f"{size}: shown {bx1 - bx0} x {by1 - by0} at ({bx0}, {by0}), {sx:.3f} x {sy:.3f} a pixel; "
               f"blue pixels (a row a strip does not show) {len(blue)}{' at ' + str(blue[:4]) if blue else ''}; "
               f"red pixels inside the sprite, across its strips' edge at window row {cut:.2f}: {len(red)}"
-              f"{' at ' + str(red[:4]) if red else ''}")
+              f"{' at ' + str(red[:4]) if red else ''}{seam}")
         bad += bool(blue) + bool(red)
     return 1 if bad else 0
 

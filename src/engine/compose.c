@@ -48,9 +48,13 @@
 #include "picture.h"
 #include "shaders/programs.h"
 
-#define DEPTH_FRONT 0.25f       /* a sprite in front of the layer */
-#define DEPTH_LAYER 0.5f
-#define DEPTH_BEHIND 0.75f      /* a sprite behind it */
+/* by set. Where every region's order is NPCE_ORDER_FIRST_FRONT (every PC Engine picture), the order is depth alone:
+   set 1's band farther, all of set 1 behind all of set 0. Where one is not, depth only settles each set's own priority
+   (V-15), and set 1's band is nearer, so that each set's drawing to find what wins in it is not hidden by the other's
+   (MODE_RESOLVE, below) */
+static const float DEPTH_FRONT[2][2] = { { 0.25f, 0.8f }, { 0.25f, 0.1f } };    /* a sprite in front of its layer */
+static const float DEPTH_LAYER[2][2] = { { 0.5f, 0.85f }, { 0.5f, 0.15f } };
+static const float DEPTH_BEHIND[2][2] = { { 0.75f, 0.9f }, { 0.75f, 0.2f } };   /* a sprite behind it */
 #define DEPTH_BACK 1.0f         /* the backdrop and the border: the target's clear depth, which "nearer or equal" passes */
 #define PIECE_WORDS 11
 
@@ -249,43 +253,172 @@ static void fills_draw(void)
     nfills = 0;
 }
 
-/* ---- the layer ---- */
-static int layer_valid;
+/* ---- the windows and regions (api.md 3.5) ---- */
+static int SET;                 /* the set (layer and sprites) the strips are being found and drawn for */
+
+static int same_windows(const eng_state *a, const eng_state *b)
+{
+    return a->win[0] == b->win[0] && a->win[1] == b->win[1] && !memcmp(a->region, b->region, sizeof a->region);
+}
+
+/* the parts of [x0, x1) of a row (in the frame's units) in which SET is shown: each window covers the line's picture
+   columns 0 to win[w] - 1, so a row is at most three regions, both windows, the wider alone, neither; columns outside
+   the picture are in neither window. Returns the count, the parts' edges in a[k], b[k] and the region's value (its
+   hide flags and order) in reg[k]; neighbouring parts of the same value are one */
+static int shown_parts(const eng_state *s, int x0, int x1, int *a, int *b, uint8_t *reg)
+{
+    int un = units_of(s), cut[4], nc = 0, k, n = 0;
+    int64_t e;
+    cut[nc++] = x0;
+    for (k = 0; k < 2; k++)
+        if (s->win[k] > 0) {
+            e = (int64_t)s->border_left * un + (int64_t)s->win[k] * un;
+            if (e > x0 && e < x1)
+                cut[nc++] = (int)e;
+        }
+    e = (int64_t)s->border_left * un;
+    if (e > x0 && e < x1)
+        cut[nc++] = (int)e;
+    /* in order */
+    for (k = 1; k < nc; k++) {
+        int v = cut[k], j = k;
+        while (j > 0 && cut[j - 1] > v) {
+            cut[j] = cut[j - 1];
+            j--;
+        }
+        cut[j] = v;
+    }
+    for (k = 0; k < nc; k++) {
+        int p0 = cut[k], p1 = k + 1 < nc ? cut[k + 1] : x1, w, in = 0;
+        int64_t col;
+        if (p1 <= p0)
+            continue;
+        col = ((int64_t)p0 - (int64_t)s->border_left * un) / un;      /* the picture column the part begins in */
+        if (p0 >= (int64_t)s->border_left * un)
+            for (w = 0; w < 2; w++)
+                if (col < s->win[w])
+                    in |= 1 << w;
+        if (s->region[in] & (1 << SET))
+            continue;           /* hidden there (hide_first, hide_second) */
+        if (n && b[n - 1] == p0 && reg[n - 1] == s->region[in])
+            b[n - 1] = p1;
+        else {
+            a[n] = p0;
+            b[n] = p1;
+            reg[n] = s->region[in];
+            n++;
+        }
+    }
+    return n;
+}
+
+/* ---- how a set's draws are made: the three modes, and the stencil (api.md 3.5) ----
+   MODE_DEPTH    every region's order NPCE_ORDER_FIRST_FRONT: the colour, the order by depth alone; a sprite keeps
+                 the pixel for its set by SB_SPRITE (EQUAL_INC), taken afresh for set 1
+   MODE_RESOLVE  another order somewhere: each set drawn into depth and stencil alone, its sprites first, to record
+                 what wins in it (V-15) at each sample: SB_SPRITE where a sprite of the set has a texel (the first of
+                 them keeps it), then SB_LAYER where the layer is drawn, not hidden by depth (EQUAL_SET), so where it is
+                 not under a sprite in front of it; then SB_SPRITE_WON where a sprite has the pixel and the layer does
+                 not (a rectangle, EQUAL_SET), and SB_SPRITE cleared (SET)
+   MODE_COLOUR   then each set's colour, depth off, each draw passing only where its set's winner is its kind and the
+                 other set's winner is one the region's order puts it in front of: a single stencil equality each */
+enum { MODE_DEPTH, MODE_RESOLVE, MODE_COLOUR };
+static int MODE, GENERAL;
+#define SB_SPRITE_WON(set) ((set) ? SB_SPRITE_WON_1 : SB_SPRITE_WON_0)
+#define SB_LAYER(set) ((set) ? SB_LAYER_1 : SB_LAYER_0)
+
+/* where the other set's winner lets a set's sprites (kind 0) or layer (kind 1) show, by the region's order: the bits of
+   the other set's winners that must be 0 (FIRST_FRONT: set 0's anything over set 1's; SECOND_SPRITES_BETWEEN: set 1's
+   sprites over set 0's layer, under its sprites; FIRST_SPRITES_BEHIND: set 0's sprites under set 1's layer, the rest
+   as FIRST_FRONT, api.md 3.5) */
+static uint8_t order_mask(int set, int kind, int order)
+{
+    if (set == 0) {
+        if (order == NPCE_ORDER_SECOND_SPRITES_BETWEEN && kind == 1)
+            return SB_SPRITE_WON_1;                 /* set 0's layer: not where set 1's sprite won */
+        if (order == NPCE_ORDER_FIRST_SPRITES_BEHIND && kind == 0)
+            return SB_LAYER_1;                      /* set 0's sprites: not where set 1's layer won */
+        return 0;
+    }
+    if (order == NPCE_ORDER_SECOND_SPRITES_BETWEEN && kind == 0)
+        return SB_SPRITE_WON_0;                     /* set 1's sprites: only where set 0's sprite did not win */
+    if (order == NPCE_ORDER_FIRST_SPRITES_BEHIND && kind == 1)
+        return SB_LAYER_0;                          /* set 1's layer: only where set 0's layer did not win */
+    return SB_SPRITE_WON_0 | SB_LAYER_0;            /* only where set 0 shows nothing */
+}
+
+/* a draw of SET's sprites (kind 0) or layer (kind 1) in a region of value `reg`, as the mode makes it */
+static void draw_state(rr_cmd *d, int kind, uint8_t reg)
+{
+    uint8_t m;
+    switch (MODE) {
+    case MODE_DEPTH:
+        if (kind == 0) {
+            d->stencil = RR_STENCIL_EQUAL_INC;
+            d->ref = 0;
+            d->read_mask = d->write_mask = SB_SPRITE;
+        }
+        return;
+    case MODE_RESOLVE:
+        d->blend = RR_BLEND_NOCOLOUR;
+        if (kind == 0) {
+            d->stencil = RR_STENCIL_EQUAL_INC;
+            d->ref = 0;
+            d->read_mask = d->write_mask = SB_SPRITE;
+        } else {
+            d->stencil = RR_STENCIL_EQUAL_SET;
+            d->ref = d->write_mask = SB_LAYER(SET);
+            d->read_mask = 0;
+        }
+        return;
+    default:
+        d->depth = RR_DEPTH_OFF;
+        m = order_mask(SET, kind, reg >> 2);
+        if (kind == 0) {
+            d->stencil = RR_STENCIL_EQUAL_INC;
+            d->read_mask = (uint8_t)(SB_SPRITE | SB_SPRITE_WON(SET) | m);
+            d->ref = SB_SPRITE_WON(SET);
+            d->write_mask = SB_SPRITE;
+        } else {
+            d->stencil = RR_STENCIL_EQUAL;
+            d->read_mask = (uint8_t)(SB_LAYER(SET) | m);
+            d->ref = SB_LAYER(SET);
+        }
+        return;
+    }
+}
+
+/* ---- the layers ---- */
+static int layer_valid[2];
 
 static int layer_on(const eng_state *s)
 {
     int l, r;
     span_of(s, &l, &r);
-    return layer_valid && s->layer_on && !s->blank && l < r;
+    return layer_valid[SET] && s->layer_on[SET] && !s->blank && l < r;
 }
 
 static int eq_layer(const eng_state *a, const eng_state *b)
 {
-    int on = layer_on(a);
+    int on = layer_on(a), k = SET;
     if (on != layer_on(b))
         return 0;
-    return !on || (a->scroll_x == b->scroll_x && a->row0 == b->row0 && a->scroll_x_sub == b->scroll_x_sub &&
-                   a->scroll_y_sub == b->scroll_y_sub && a->planes == b->planes && a->pixel_width == b->pixel_width &&
-                   a->pal == b->pal && same_span(a, b));
+    return !on || (a->scroll_x[k] == b->scroll_x[k] && a->row0[k] == b->row0[k] && a->scroll_x_sub[k] == b->scroll_x_sub[k] &&
+                   a->scroll_y_sub[k] == b->scroll_y_sub[k] && a->planes[k] == b->planes[k] &&
+                   a->pixel_width == b->pixel_width && a->pal == b->pal && same_span(a, b) && same_windows(a, b));
 }
 
-static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
+/* the layer's tiles over one rectangle of a strip, in the frame's units */
+static void layer_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_t reg)
 {
-    const npce_layer *l = &P->layer;
+    const npce_layer *l = &P->layer[SET];
     const eng_tiles *t = &eng_tiles_of[l->tiles.id];
     const eng_map *m = &eng_maps_of[l->map.id];
-    int sl, sr, un = units_of(s), c0, c1, r0, r1, pass;
-    double ox = (double)s->scroll_x + (double)s->scroll_x_sub / 256.0, oy = (double)s->row0 + (double)s->scroll_y_sub / 256.0;
-    if (!layer_on(s))
-        return;
+    int sl, sr, un = units_of(s), c0, c1, r0, r1, pass, k = SET;
+    double ox = (double)s->scroll_x[k] + (double)s->scroll_x_sub[k] / 256.0;
+    double oy = (double)s->row0[k] + (double)s->scroll_y_sub[k] / 256.0;
     span_of(s, &sl, &sr);
-    if (x0 < sl)
-        x0 = sl;
-    if (x1 > sr)
-        x1 = sr;
-    if (x1 <= x0)
-        return;
-    /* the map's tiles over the strip: the layer's pixel at the strip's corners, in its own pixels and rows */
+    /* the map's tiles over the rectangle: the layer's pixel at its corners, in its own pixels and rows */
     c0 = (int)floor((ox + (double)(x0 - sl) / un) / 8.0);
     c1 = (int)floor((ox + (double)(x1 - sl) / un) / 8.0);
     r0 = (int)floor((oy + (double)(y0 - P->top)) / 8.0);
@@ -293,12 +426,12 @@ static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
     for (pass = 0; pass < 2; pass++) {
         rr_uniform *u;
         rr_cmd *d;
-        int all = s->planes == NPCE_PLANES_ALL;
+        int all = s->planes[k] == NPCE_PLANES_ALL;
         if (pass == 0 && !all)
             continue;           /* two planes: no tile is solid for certain, all drawn by tiles */
         d = draw(pass == 0 ? P_TILES_SOLID : P_TILES, &u);
         rect_of(u, (float)x0, (float)y0, (float)x1, (float)y1);
-        u->f[3][0] = DEPTH_LAYER;
+        u->f[3][0] = DEPTH_LAYER[GENERAL][k];
         u->f[4][0] = (float)ox;
         u->f[4][1] = (float)oy;
         u->f[4][2] = (float)sl;
@@ -311,7 +444,7 @@ static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
         u->i[1][0] = (int32_t)m->w;
         u->i[1][1] = (int32_t)m->h;
         u->i[1][2] = l->outside != 0;
-        u->i[1][3] = s->planes;
+        u->i[1][3] = s->planes[k];
         u->i[2][0] = (int32_t)t->tpp;
         u->i[2][1] = (int32_t)t->cols;
         u->i[2][2] = (int32_t)t->count;
@@ -321,7 +454,26 @@ static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
         d->tex[4] = (int32_t)m->tex;
         d->tex[5] = (int32_t)t->cls_tex;
         d->instances = (uint32_t)((c1 - c0 + 1) * (r1 - r0 + 1));
+        draw_state(d, 1, reg);
     }
+}
+
+static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
+{
+    int sl, sr, a[4], b[4], n, k;
+    uint8_t reg[4];
+    if (!layer_on(s))
+        return;
+    span_of(s, &sl, &sr);
+    if (x0 < sl)
+        x0 = sl;
+    if (x1 > sr)
+        x1 = sr;
+    if (x1 <= x0)
+        return;
+    n = shown_parts(s, x0, x1, a, b, reg);
+    for (k = 0; k < n; k++)
+        layer_rect(s, a[k], y0, b[k], y1, reg[k]);
 }
 
 /* ---- sprites ---- */
@@ -329,8 +481,8 @@ static eng_cells cells;
 static uint32_t *pieces;
 static size_t npieces, cap_pieces;
 typedef struct { size_t first, count; uint32_t tiles; } Run;
-static Run *runs;
-static size_t nruns, cap_runs;
+static Run *runs[2];
+static size_t nruns[2], cap_runs[2], pieces_set[2];     /* pieces_set: a set's pieces */
 static uint32_t pieces_at;
 
 /* the sprite's first cell, the bits the console's sizes replace cleared (V-13): bit 0 at 32 wide, bit 1 at 32 high,
@@ -372,15 +524,18 @@ static void piece_add(const npce_sprite *s, int k0, int k1, int cols)
     w[10] = (uint32_t)(int32_t)s->y_sub;
 }
 
-/* the pieces, once a picture: each sprite's rows that run on keeping the same columns, in the list's order, in runs
-   of sprites from one tile set, so that drawn run after run the first to show a pixel keeps it */
-static void sprite_pieces(void)
+/* a set's pieces, once a picture: each sprite's rows that run on keeping the same columns, in the list's order, in runs
+   of sprites from one tile set, so that drawn run after run the first to show a pixel keeps it. Each set has its own
+   line limit (S-1: each controller its own) */
+static void sprite_pieces(int set)
 {
+    const npce_sprite *list = P->sprites[set];
     uint32_t i;
-    npieces = nruns = 0;
-    eng_sprite_cells(&cells, P->sprites, P->nsprites, P->h, P->limits.sprite_cells_per_line);
-    for (i = 0; i < P->nsprites; i++) {
-        const npce_sprite *s = &P->sprites[i];
+    size_t at = npieces;
+    nruns[set] = 0;
+    eng_sprite_cells(&cells, list, P->nsprites[set], P->h, P->limits.sprite_cells_per_line);
+    for (i = 0; i < P->nsprites[set]; i++) {
+        const npce_sprite *s = &list[i];
         const int32_t *kept = cells.kept + cells.start[i];
         size_t before = npieces;
         int k, k0 = 0;
@@ -391,26 +546,24 @@ static void sprite_pieces(void)
             }
         if (npieces == before)
             continue;
-        if (!nruns || runs[nruns - 1].tiles != s->tiles.id) {
-            runs = (Run *)grow(runs, &cap_runs, nruns + 1, sizeof *runs);
-            runs[nruns].first = before;
-            runs[nruns].count = 0;
-            runs[nruns].tiles = s->tiles.id;
-            nruns++;
+        if (!nruns[set] || runs[set][nruns[set] - 1].tiles != s->tiles.id) {
+            Run *r;
+            runs[set] = (Run *)grow(runs[set], &cap_runs[set], nruns[set] + 1, sizeof *runs[set]);
+            r = &runs[set][nruns[set]++];
+            r->first = before;
+            r->count = 0;
+            r->tiles = s->tiles.id;
         }
-        runs[nruns - 1].count += npieces - before;
+        runs[set][nruns[set] - 1].count += npieces - before;
     }
-    if (npieces) {
-        pieces_at = words(npieces * PIECE_WORDS);
-        memcpy(&F->data[pieces_at], pieces, npieces * PIECE_WORDS * 4);
-    }
+    pieces_set[set] = npieces - at;
 }
 
 static int sprites_on(const eng_state *s)
 {
     int l, r;
     span_of(s, &l, &r);
-    return npieces && s->sprites_on && !s->blank && !P->blank && (!P->limits.sprites_clip || l < r);
+    return pieces_set[SET] && s->sprites_on[SET] && !s->blank && !P->blank && (!P->limits.sprites_clip || l < r);
 }
 
 static int eq_sprites(const eng_state *a, const eng_state *b)
@@ -420,7 +573,7 @@ static int eq_sprites(const eng_state *a, const eng_state *b)
         return 0;
     if (!on)
         return 1;
-    if (a->pixel_width != b->pixel_width || a->border_left != b->border_left || a->pal != b->pal)
+    if (a->pixel_width != b->pixel_width || a->border_left != b->border_left || a->pal != b->pal || !same_windows(a, b))
         return 0;
     return !P->limits.sprites_clip || same_span(a, b);
 }
@@ -428,7 +581,8 @@ static int eq_sprites(const eng_state *a, const eng_state *b)
 static void emit_sprites(const eng_state *s, int x0, int y0, int x1, int y1)
 {
     size_t k;
-    int sl, sr;
+    int sl, sr, a[4], b[4], n, j;
+    uint8_t reg[4];
     if (!sprites_on(s))
         return;
     span_of(s, &sl, &sr);
@@ -441,36 +595,57 @@ static void emit_sprites(const eng_state *s, int x0, int y0, int x1, int y1)
         if (x1 <= x0)
             return;
     }
-    for (k = 0; k < nruns; k++) {
-        const eng_tiles *t = &eng_tiles_of[runs[k].tiles];
-        rr_uniform *u;
-        rr_cmd *d = draw(P_SPRITES, &u);
-        rect_of(u, (float)x0, (float)y0, (float)x1, (float)y1);
-        u->f[3][0] = DEPTH_FRONT;
-        u->f[3][1] = DEPTH_BEHIND;
-        u->f[4][0] = (float)(s->border_left * units_of(s));
-        u->f[4][1] = (float)P->top;
-        u->f[4][2] = (float)units_of(s);
-        u->i[0][0] = (int32_t)(pieces_at + runs[k].first * PIECE_WORDS);
-        u->i[0][1] = (int32_t)t->cols;
-        u->i[0][2] = (int32_t)t->tpp;
-        u->i[0][3] = (int32_t)t->count;
-        u->i[7][0] = s->pal;
-        d->tex[3] = (int32_t)t->tex;
-        d->instances = (uint32_t)runs[k].count;
-        /* the first sprite to show a pixel keeps it, in front of the layer or behind it */
-        d->stencil = RR_STENCIL_EQUAL_INC;
-        d->ref = 0;
-        d->read_mask = SB_SPRITE;
-        d->write_mask = SB_SPRITE;
-    }
+    n = shown_parts(s, x0, x1, a, b, reg);
+    for (j = 0; j < n; j++)
+        for (k = 0; k < nruns[SET]; k++) {
+            const eng_tiles *t = &eng_tiles_of[runs[SET][k].tiles];
+            rr_uniform *u;
+            rr_cmd *d = draw(P_SPRITES, &u);
+            rect_of(u, (float)a[j], (float)y0, (float)b[j], (float)y1);
+            u->f[3][0] = DEPTH_FRONT[GENERAL][SET];
+            u->f[3][1] = DEPTH_BEHIND[GENERAL][SET];
+            u->f[4][0] = (float)(s->border_left * units_of(s));
+            u->f[4][1] = (float)P->top;
+            u->f[4][2] = (float)units_of(s);
+            u->i[0][0] = (int32_t)(pieces_at + runs[SET][k].first * PIECE_WORDS);
+            u->i[0][1] = (int32_t)t->cols;
+            u->i[0][2] = (int32_t)t->tpp;
+            u->i[0][3] = (int32_t)t->count;
+            u->i[7][0] = s->pal;
+            d->tex[3] = (int32_t)t->tex;
+            d->instances = (uint32_t)runs[SET][k].count;
+            /* the first sprite of the set to show a pixel keeps it, in front of the layer or behind it */
+            draw_state(d, 0, reg[j]);
+        }
+}
+
+/* a stencil-only rectangle over the whole frame: where (stencil & read) == (ref & read), the bits under `mask` set to
+   `ref` (read 0: everywhere); nothing else changed */
+static void stencil_rect(uint8_t ref, uint8_t read, uint8_t mask)
+{
+    rr_uniform *u;
+    rr_cmd *d;
+    uint32_t at = words(FILL_WORDS), *w = &F->data[at];
+    float r[4] = { 0.0f, 0.0f, (float)P->uw, (float)P->sh };
+    memcpy(w, r, sizeof r);
+    w[4] = 0;
+    w[5] = 0;
+    d = draw(P_FILL, &u);
+    u->i[0][0] = (int32_t)at;
+    u->f[3][0] = DEPTH_BACK;
+    d->blend = RR_BLEND_NOCOLOUR;
+    d->depth = RR_DEPTH_OFF;
+    d->stencil = read ? RR_STENCIL_EQUAL_SET : RR_STENCIL_SET;
+    d->ref = ref;
+    d->read_mask = read;
+    d->write_mask = mask;
 }
 
 /* ---- the picture ---- */
 void eng_compose(rr_frame *f, const eng_picture *p)
 {
     rr_pass *ps;
-    const npce_layer *l = &p->layer;
+    int k;
     F = f;
     P = p;
     f->data_words = f->nuniforms = f->npasses = f->ncmds = 0;
@@ -479,17 +654,81 @@ void eng_compose(rr_frame *f, const eng_picture *p)
     memset(ps, 0, sizeof *ps);
     ps->target = RR_TARGET_WINDOW;
     ps->first = 0;
-    layer_valid = l->tiles.id && l->tiles.id < eng_ntiles && eng_tiles_of[l->tiles.id].size == 8 && l->map.id &&
-                  l->map.id < eng_nmaps;
+    for (k = 0; k < 2; k++) {
+        const npce_layer *l = &p->layer[k];
+        layer_valid[k] = l->tiles.id && l->tiles.id < eng_ntiles && eng_tiles_of[l->tiles.id].size == 8 && l->map.id &&
+                         l->map.id < eng_nmaps;
+    }
     nfills = 0;
-    /* front to back, so what is hidden is not shaded. No result hangs on the order but the sprites' own, which the
-       stencil keeps: every draw has a depth of its own, and each capability's strips are apart */
-    if (!p->blank && p->nsprites)
-        sprite_pieces();
-    else
-        npieces = nruns = 0;
-    strips(eq_sprites, emit_sprites);
-    strips(eq_layer, emit_layer);
+    npieces = 0;
+    for (k = 0; k < 2; k++) {
+        nruns[k] = pieces_set[k] = 0;
+        if (!p->blank && p->nsprites[k])
+            sprite_pieces(k);
+    }
+    if (npieces) {
+        pieces_at = words(npieces * PIECE_WORDS);
+        memcpy(&F->data[pieces_at], pieces, npieces * PIECE_WORDS * 4);
+    }
+    /* another order than FIRST_FRONT anywhere in the picture */
+    GENERAL = 0;
+    if (layer_valid[1] || pieces_set[1]) {
+        int r;
+        for (r = 0; r < p->sh && !GENERAL; r++) {
+            uint32_t i;
+            for (i = 0; i < p->rows[r].count && !GENERAL; i++) {
+                const eng_state *st = &p->states[p->parts[p->rows[r].first + i].state];
+                for (k = 0; k < 4; k++)
+                    if (st->region[k] >> 2)
+                        GENERAL = 1;
+            }
+        }
+    }
+    if (!GENERAL) {
+        /* front to back, so what is hidden is not shaded. Every draw has a depth of its own, set 1's all behind set
+           0's, and each capability's strips are apart, so no result hangs on the order of the draws but the sprites'
+           own within a set, which the stencil keeps: set 1's sprites take the bit afresh, once set 0's have been drawn */
+        MODE = MODE_DEPTH;
+        SET = 0;
+        strips(eq_sprites, emit_sprites);
+        strips(eq_layer, emit_layer);
+        if (pieces_set[1]) {
+            if (pieces_set[0])
+                stencil_rect(0, 0, SB_SPRITE);
+            SET = 1;
+            strips(eq_sprites, emit_sprites);
+        }
+        SET = 1;
+        if (layer_valid[1])
+            strips(eq_layer, emit_layer);
+    } else {
+        /* what wins in each set, into depth and stencil: its sprites before its layer, so that the layer is drawn
+           (and marks SB_LAYER) only where no sprite in front of it is */
+        MODE = MODE_RESOLVE;
+        for (k = 0; k < 2; k++) {
+            SET = k;
+            strips(eq_sprites, emit_sprites);
+            if (layer_valid[k])
+                strips(eq_layer, emit_layer);
+            if (pieces_set[k]) {
+                stencil_rect(SB_SPRITE | SB_SPRITE_WON(k), SB_SPRITE | SB_LAYER(k), SB_SPRITE_WON(k));
+                stencil_rect(0, 0, SB_SPRITE);
+            }
+        }
+        /* then each set's colour where its winner shows under the region's order; the sprites keep the order of their
+           list again by SB_SPRITE, taken afresh for each set */
+        MODE = MODE_COLOUR;
+        SET = 0;
+        if (layer_valid[0])
+            strips(eq_layer, emit_layer);
+        strips(eq_sprites, emit_sprites);
+        if (pieces_set[0] && pieces_set[1])
+            stencil_rect(0, 0, SB_SPRITE);
+        SET = 1;
+        strips(eq_sprites, emit_sprites);
+        if (layer_valid[1])
+            strips(eq_layer, emit_layer);
+    }
     strips(eq_edges, emit_edges);
     fills_draw();
     f->passes[0].count = f->ncmds;

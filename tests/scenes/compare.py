@@ -131,8 +131,8 @@ def row_diff(ra, rb):
 
 
 def compare_rows_9bit(a, levels_a, b, levels_b, pairs):
-    """None when each pair (row of a, row of b[, the columns compared, from 0]) is the same in 9-bit colour; else what
-    differs, first first"""
+    """None when each pair (row of a, row of b[, the columns compared, from 0, or a list of the columns not held]) is the
+    same in 9-bit colour; else what differs, first first"""
     wa, ha, ra = rows_9bit(a, levels_a)
     wb, hb, rb = rows_9bit(b, levels_b, 0xFF)       # no level: a sentinel of each picture's own, never equal
     if (wa, ha) != (wb, hb):
@@ -142,7 +142,16 @@ def compare_rows_9bit(a, levels_a, b, levels_b, pairs):
         ya, yb = pair[0], pair[1]
         if not (0 <= ya < ha and 0 <= yb < hb):
             continue
-        xa, xb = (ra[ya], rb[yb]) if len(pair) < 3 else (ra[ya][:3 * pair[2]], rb[yb][:3 * pair[2]])
+        if len(pair) < 3:
+            xa, xb = ra[ya], rb[yb]
+        elif isinstance(pair[2], int):
+            xa, xb = ra[ya][:3 * pair[2]], rb[yb][:3 * pair[2]]
+        else:                                       # columns not held on this row: the same on both sides
+            xa, xb = bytearray(ra[ya]), bytearray(rb[yb])
+            for x in pair[2]:
+                if 0 <= x < wa:
+                    xa[3 * x:3 * x + 3] = xb[3 * x:3 * x + 3] = b"\0\0\0"
+            xa, xb = bytes(xa), bytes(xb)
         if xa == xb:
             continue
         n, x0, _ = row_diff(xa, xb)

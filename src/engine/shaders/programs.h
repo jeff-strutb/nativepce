@@ -10,6 +10,11 @@
 #define P_SPRITES 3     /* sprites: an instance a piece */
 
 /* the stencil's bits in the window's target */
-#define SB_SPRITE 1     /* a sprite's pixel is here: those after it in the list are hidden */
+#define SB_SPRITE 1     /* a sprite's pixel is here: those after it in the list are hidden (each set's in turn) */
+/* where a region's order is not NPCE_ORDER_FIRST_FRONT (compose.c MODE_RESOLVE): what won in each set at a sample */
+#define SB_SPRITE_WON_0 2       /* set 0's sprite */
+#define SB_LAYER_0 4            /* set 0's layer */
+#define SB_SPRITE_WON_1 8       /* set 1's sprite */
+#define SB_LAYER_1 16           /* set 1's layer */
 
 #endif

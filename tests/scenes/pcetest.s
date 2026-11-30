@@ -22,6 +22,15 @@
 ;                               read-back into RAM, which the oracle's --ram gives)
 ;   07                          start the changes by line: the VDC's interrupt (IRQ1) unmasked and interrupts
 ;                               taken, so that the line table (lines.inc) runs from the next picture on
+;   08 c                        the video controller ops 01 to 03 talk to from here on: c $00 the first, $10 the
+;                               SuperGrafx's second (its ports at $0010-$0013, [MAC-SGX] memory map; on a PC Engine
+;                               $0010 is the first's again, mirrored every 4 bytes). Reset selects the first
+;
+; The SuperGrafx's priority controller (S-2 to S-5) is set by op 04 at its ports: $0008 the regions "window 2 only"
+; (bits 7-4) and "both" (3-0), $0009 "neither" (7-4) and "window 1 only" (3-0), each bit 0 the first controller
+; shown, bit 1 the second, bits 2-3 the order; $000A-$000B window 1's width, $000C-$000D window 2's, 10 bits, low
+; byte first ([MAC-SGX] "Priority Control", "Windows"). Its second controller's 64 KB and the 32 KB of work RAM are
+; the SuperGrafx's own; these ROMs use only the first 8 KB of work RAM, at $F8, as on a PC Engine.
 ;
 ; Changes by line (lines.inc, made by scenes.py), the console's raster compare and its handler (V-23): the VDC
 ; interrupts at the line its raster compare register (RCR, 64 at the display's first line) names, and at the
@@ -31,12 +40,16 @@
 ;   01 r lo hi                  the VDC's register r := hi:lo
 ;   04 alo ahi v                the byte v to the logical address a (the colour encoder's control, $0400)
 ;   07 elo ehi clo chi          the colour encoder's entry e := c
+;   02 r lo hi                  the SuperGrafx's second VDC's register r := hi:lo (its port at $0010)
 ;   FF rlo rhi                  the entry's end, and the RCR value for the next
 .setcpu "huc6280"
 
 VdcPort      = $0000            ; write: register select; read: status
 VdcDataLo    = $0002
 VdcDataHi    = $0003
+Vdc2Port     = $0010            ; the SuperGrafx's second video controller ([MAC-SGX] memory map)
+Vdc2DataLo   = $0012
+Vdc2DataHi   = $0013
 VceAddrLo    = $0402
 VceAddrHi    = $0403
 VceDataLo    = $0404
@@ -55,6 +68,8 @@ tmp  = $0A
 hp   = $10                      ; the line table's pointer (the handler's own)
 st   = $12                      ; the VDC's status as the handler read it
 pa   = $13                      ; a poke's address (the handler's own)
+vdc  = $15                      ; the video controller ops 01 to 03 talk to: $00 the first, $10 the second
+done = $16                      ; $A5 once every step has run (scenes.py reads it back with the oracle's --ram)
 
 .segment "CODE"
 reset:
@@ -67,9 +82,18 @@ reset:
     tam #$02                    ; MPR1: RAM at $2000
     ldx #$FF
     txs
+    ; the mode's mark: $5A at the start of RAM bank $F9. The SuperGrafx has its own RAM there (the core: 32 KB at $F8
+    ; to $FB, pce.cpp); a PC Engine's 8 KB is mirrored there, so the byte lands on zero page's first, set again below.
+    ; The oracle's --sgx reads it back (tests/oracle/oracle.c); nothing else uses it
+    lda #$F9
+    tam #$08                    ; MPR3: bank $F9 at $6000
+    lda #$5A
+    sta a:$6000
     lda #$07
     sta a:IrqDisable            ; IRQ2, IRQ1 (the VDC) and the timer masked
     stz a:TimerControl
+    stz z:vdc
+    stz z:done
     lda #<steps
     sta z:stp
     lda #>steps
@@ -81,7 +105,7 @@ next:
     jmp (ops,x)
 
 ops:
-    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy, op_lines
+    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy, op_lines, op_chip
 
 getb:
     lda (stp)
@@ -91,15 +115,24 @@ getb:
 :   rts
 
 op_end:
-    bra op_end
+    lda #$A5
+    sta z:done
+@wait:
+    bra @wait
 
 op_vdcreg:
+    ldx z:vdc
     jsr getb
-    sta a:VdcPort
+    sta a:VdcPort,x
     jsr getb
-    sta a:VdcDataLo
+    sta a:VdcDataLo,x
     jsr getb
-    sta a:VdcDataHi
+    sta a:VdcDataHi,x
+    jmp next
+
+op_chip:
+    jsr getb
+    sta z:vdc
     jmp next
 
 ; select the VDC's write register when the target is the VDC
@@ -108,8 +141,9 @@ target:
     sta z:tgt
     cmp #$00                    ; getb's flags are its pointer's, not the byte's
     bne :+
+    ldx z:vdc
     lda #$02
-    sta a:VdcPort
+    sta a:VdcPort,x
 :   rts
 
 ; the next data byte, moving into the next bank at $6000
@@ -134,10 +168,11 @@ datab:
 putw:
     lda z:tgt
     bne :+
+    ldx z:vdc
     lda z:vlo
-    sta a:VdcDataLo
+    sta a:VdcDataLo,x
     lda z:vhi
-    sta a:VdcDataHi
+    sta a:VdcDataHi,x
     rts
 :   lda z:vlo
     sta a:VceDataLo
@@ -289,6 +324,8 @@ entry:
     beq @vdc
     cmp #$04
     beq @poke
+    cmp #$02
+    beq @vdc2
     jsr hpb                     ; 07: a colour
     sta a:VceAddrLo
     jsr hpb
@@ -305,6 +342,14 @@ entry:
     sta a:VdcDataLo
     jsr hpb
     sta a:VdcDataHi
+    bra entry
+@vdc2:
+    jsr hpb
+    sta a:Vdc2Port
+    jsr hpb
+    sta a:Vdc2DataLo
+    jsr hpb
+    sta a:Vdc2DataHi
     bra entry
 @poke:
     jsr hpb

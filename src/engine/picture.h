@@ -41,10 +41,13 @@ extern uint32_t eng_ntiles, eng_nmaps;
    scroll at line n to v makes it v + 1 - n). `width` 0 is a row of the
    border's alone (above and below the picture) */
 typedef struct {
-    int32_t scroll_x, row0;
-    int16_t scroll_x_sub, scroll_y_sub;
-    uint8_t layer_on, planes, sprites_on, blank, pixel_width;
+    int32_t scroll_x[2], row0[2];               /* each by layer: 0, and the SuperGrafx's second */
+    int16_t scroll_x_sub[2], scroll_y_sub[2];
+    uint8_t layer_on[2], planes[2], sprites_on[2];  /* sprites_on by set */
+    uint8_t blank, pixel_width;
     int32_t width, border_left;
+    int32_t win[2];             /* the windows: each covers the line's picture columns 0 to win[w] - 1; 0 none */
+    uint8_t region[4];          /* by NPCE_REGION_*: hide_first | hide_second << 1 | order << 2 */
     int32_t pal;                /* the palette's version: its row of the palette texture */
 } eng_state;
 typedef struct { int32_t x0; uint32_t state; } eng_part;   /* from the frame's unit x0 on */
@@ -58,9 +61,9 @@ typedef struct {
     int uw;                     /* the screen's width in the frame's units */
     int blank;
     npce_limits limits;
-    npce_layer layer;           /* its tiles, map and outside; the rest is each row's (states) */
-    const npce_sprite *sprites;
-    uint32_t nsprites;
+    npce_layer layer[2];        /* their tiles, maps and outside; the rest is each row's (states) */
+    const npce_sprite *sprites[2];  /* set 0's and set 1's */
+    uint32_t nsprites[2];
     const eng_row *rows;        /* sh of them, the screen's rows from its top */
     const eng_part *parts;
     const eng_state *states;

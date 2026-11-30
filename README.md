@@ -14,9 +14,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 ## Where it stands (2026-11-29)
 
-**The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3) and its
-changes by line (stage 4) are built; sound, the music player and SuperGrafx are not. What is here is stages 0 to 4 of
-the plan:
+**The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
+changes by line (stage 4) and the SuperGrafx's second set, windows and orders (stage 5) are built; sound and the music
+player are not. What is here is stages 0 to 5 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -36,8 +36,7 @@ the plan:
   palette are textures on the GPU and only changes cross; the layer is an instance a tile, sprites an instance a piece,
   priority is depth, the first sprite to show a pixel keeps it by a stencil bit, the backdrop and border are rectangles
   of their palette entries. Everything is drawn at the window's resolution; nothing makes a picture of the console's
-  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4), SuperGrafx's second set
-  (stage 5). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
+  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
   maintainer: the console's levels are unsourced, C-1).
 - **Changes by line (stage 4):** `npce_line`, `npce_line_from` and `npce_lines` for every field of `api.md` 3.6 that
   the one layer and sprite set have: the layer's scroll (with V-5's value + 1), enable, planes and fractions; the
@@ -46,7 +45,13 @@ the plan:
   values, in the same one pass at the window's resolution, a palette change being a version of the palette, a row of
   its texture. The frame's unit across is a quarter of a `NPCE_PIXEL_256` pixel, so lines of every pixel width lie in
   one frame (`picture.h` `ENG_UNITS`). A pixel at a strip's edge takes, for the part the strip covers, only texels the
-  strip shows. Grey by line is reported, not drawn (C-8 has no rule); windows and regions by line are stage 5's.
+  strip shows. Grey by line is reported, not drawn (C-8 has no rule).
+- **The SuperGrafx (stage 5):** layer 1 and sprite set 1, with all set 0 has, `npce_windows_set`, and the windows'
+  edges and regions by line. The windows' edges cut each strip into its regions, and each draw is kept to the regions
+  where its set shows. The order `NPCE_ORDER_FIRST_FRONT` is depth, set 1 behind set 0, so a PC Engine picture draws as
+  before; the other two orders, which no depth a draw holds can give, are drawn by the stencil: each set first into
+  depth and stencil to record what wins in it, then each set's colour where it wins under the region's order (`api.md`
+  section 3's table). One pass. The renderer's new stencil mode is written for Direct3D 12 but not built or run there.
 - **A temporary stand-in for the sound** (`src/engine/stub.c`): no sound until stage 6. The calls of sections 4 and 6
   onward are declared and not yet defined.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
@@ -203,10 +208,25 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   higher), each strip is held up to a whole-line offset of -2 to 2, recorded. An engine-only twin holds the engine to
   the API's own rule where Beetle PCE cannot (V-5's value + 1). `--prove` with `--player` also plants a fault by line in
   a scene file (one change's value + 3), which must fail.
+- **The SuperGrafx** (stage 5). A scene's ROM named `.sgx` runs in the core's SuperGrafx mode: the oracle's `--sgx`
+  (refused for a `.pce`, and a `.sgx` refused without it) checks after the run that the mode was taken, from a byte the
+  ROM writes at the start of RAM bank $F9, which the core keeps apart from bank $F8 only in that mode. The ROM's step
+  `08` chooses the controller the following steps write (the second's ports at $0010), and the priority controller is
+  written at its ports $0008-$000D. Every ROM writes $A5 at zero page $16 once all its steps have run, which
+  `scenes.py` checks in the oracle's `--ram`; a SuperGrafx scene runs 120 frames (two controllers' 64 KB set up runs
+  past frame 59). Which console value is which order is OPEN (S-2), so the orders are held on the engine to pictures
+  worked out from `api.md`'s definitions, and Beetle PCE's pictures for each value are recorded against them. A
+  window's edge in picture columns is OPEN (S-4): COMPARE scenes hold no column within 24 of one, and the margins of
+  a SuperGrafx capture are recorded, not held (S-2's border, OPEN). `--prove` with `--player` also moves a window's
+  edge 32 columns and plays the orders wrong, which must fail.
 - **The look** (`tests/scenes/look.py`): a picture with several changes by line, drawn at window sizes that are not
   the console's, with colours chosen so that a texel from a row a strip does not show (blue), or a gap in a sprite
   across a strip's edge at a fraction of a line (red), cannot hide; `--plant blue` and `--plant red` show each check
-  failing. It writes a PNG of each size to look at.
+  failing. It writes a PNG of each size to look at. With `--sgx` the picture has the SuperGrafx's second layer behind
+  the first, a window whose edge changes by line, and a region at a non-plain order (drawn by stencil); it checks that
+  the backdrop shows nowhere but the blank lines, which a seam at a window's edge or between strips would break, and
+  `--plant seam` (a region one column wide hiding both sets) shows the check failing. The sprite check (red) is the
+  plain picture's: with `--sgx` the second layer covers the backdrop behind the sprite.
 
 ## What has been run
 
@@ -281,7 +301,34 @@ Stage 4, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
   1,476 and 970 red). Looked at: texels 3.57 pixels wide on clock 0's lines and 2.68 on clock 1's, each texel edge
   one mixed pixel; no row at a change mostly the backdrop.
 
-Not run: Direct3D 12 (its shaders are compiled; it cannot be built or run here); Vulkan on anything but MoltenVK; a
-window (the window host builds; pictures were read headless); the engine's sound (stage 6); the
-oracle on Linux or Windows; SuperGrafx scenes (the core in its SuperGrafx mode, stage 5); any sound standard
+Stage 5, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
+
+- Built with no warnings: headless with no renderer, with Metal and with Vulkan (MoltenVK 1.4.2, opened directly). The
+  renderer has one stencil mode more (`RR_STENCIL_EQUAL_SET`): built and run on Metal and Vulkan; on Direct3D 12 it is
+  written and has not been built or run.
+- `scenes.py --list`: 68 scenes, 48 COMPARE, 3 DOCUMENT, 17 WITNESS. With `--player`, on Metal and on Vulkan, the same
+  results: all 48 COMPARE scenes match (the 36 before, unchanged; and 12 SuperGrafx scenes, in the rows and columns they
+  hold); the three DOCUMENT scenes as before; on `sgx-order-value-0` the engine's three orders each draw the picture
+  their definition in `api.md` gives. With the ROMs' new code (the controller choice, the marks) Beetle PCE's pictures
+  of the PC Engine scenes are the same as at stage 4 but on the line before a colour written within a line in
+  `line-palette` and `line-grey` (a WITNESS row there: the write's column moved with the code's timing).
+- `--prove`, on each: as at stage 4, and `sgx-windows-a`'s file played clean holds, with window 1's edge 32 columns on
+  fails (1,724 pixels); `sgx-order-value-0` with every region at `FIRST_SPRITES_BEHIND` fails against the oracle, and
+  `FIRST_FRONT` played as `FIRST_SPRITES_BEHIND`, and `SECOND_SPRITES_BETWEEN` as `FIRST_FRONT`, each fail against
+  their definitions (2,112 pixels).
+- What Beetle PCE showed: values 0 and 3 the plain order; value 1 `NPCE_ORDER_SECOND_SPRITES_BETWEEN`'s picture and
+  value 2 `NPCE_ORDER_FIRST_SPRITES_BEHIND`'s, pixel for pixel, on single-colour content and on random content (S-2
+  OPEN: [MAC-SGX] has them the other way round); a window's edge at picture column width - 64 at the slowest clock
+  (100 and 180 for 164 and 244) and 14 columns later at the middle one (114 and 194) (S-4); in the margins, entry 0
+  wherever the second controller is hidden and 256 where it is shown (S-2's border, OPEN); 16 of 20 sprites a line in
+  each controller, the first 16 of each.
+- `look.py --sgx` at 1280 x 960 and 1000 x 777 on Metal and on Vulkan: no backdrop outside the blank lines, no blue, one
+  mixed pixel at each window edge (also on the 352-wide lines); `--plant seam` fails (3,580 and 2,089 pixels); the plain
+  picture's checks and plants as at stage 4. Looked at.
+- `npce_sprites_events` for set 1 on a hand-worked list (`SCENE_EVENTS=1` on the player): set 0 overflow 100, hit 30,
+  set 1 overflow 200 (18 cells), hit -1 (its first sprite's texels beside the next's), as worked out.
+
+Not run: Direct3D 12 (its shaders are compiled, and its new stencil mode written; it cannot be built or run here);
+Vulkan on anything but MoltenVK; a window (the window host builds; pictures were read headless); the engine's sound
+(stage 6); the oracle on Linux or Windows; any sound standard
 (decision D); ADPCM, which in Beetle PCE needs the CD unit, so a System Card image and a disc image (stage 7). Every host but macOS and headless.

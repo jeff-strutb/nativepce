@@ -693,7 +693,8 @@ static ID3D12PipelineState *pipe_of(const rr_cmd *c, int kind, int samples, int 
         else if (stencil == RR_STENCIL_SET) {
             so.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
             so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
-        }
+        } else if (stencil == RR_STENCIL_EQUAL_SET)
+            so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
         d.DepthStencilState.FrontFace = d.DepthStencilState.BackFace = so;
     }
     if (FAILED(ID3D12Device_CreateGraphicsPipelineState(dev, &d, &IID_ID3D12PipelineState, (void **)&p))) {

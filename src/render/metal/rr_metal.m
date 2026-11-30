@@ -376,6 +376,8 @@ static id<MTLDepthStencilState> ds_of(const rr_cmd *c, int kind, int greater)
                 st.stencilCompareFunction = MTLCompareFunctionAlways;
                 st.depthFailureOperation = MTLStencilOperationReplace;
                 st.depthStencilPassOperation = MTLStencilOperationReplace;
+            } else if (c->stencil == RR_STENCIL_EQUAL_SET) {
+                st.depthStencilPassOperation = MTLStencilOperationReplace;
             }
             d.frontFaceStencil = st;
             d.backFaceStencil = st;
