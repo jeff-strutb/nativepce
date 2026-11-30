@@ -16,7 +16,8 @@ PSG with the game's music code; ADPCM and the sample voices; the music player ov
 drawing pipeline (images, draw lists, game shaders, meshes, overlays); every host and backend nativeshvc has, verified
 on this project's machines; three optional modules converted from the System Card's record; the integration kit with
 the System Card guide; two small original example games; the inspection, the speed measure and the audit (stage 16:
-[`audit.md`](audit.md), [`open.md`](open.md)). **Partly done:** stage 13 (the checks on every backend), as far as a Mac,
+[`audit.md`](audit.md), [`open.md`](open.md)), and six of the audit's findings closed after it (below, after stage 16's
+record). **Partly done:** stage 13 (the checks on every backend), as far as a Mac,
 a Windows machine and a Linux machine allow; stage 14, the documents, written and not yet approved. **Not begun:** stage
 11 (the other System Cards' records). No game has been converted.
 
@@ -1337,6 +1338,32 @@ Stage 16, on this Mac (Apple clang 21), the Windows machine and the Linux machin
 - Not run at this stage: the scene suite, `look.py`, `music.py`, `feature.py` and `draw.py` on Windows, Linux or MoltenVK;
   the feature check in its app; the card's image gate; iOS and Android; any check of a figure against a target (none is
   set).
+
+*After stage 16: six of the audit's findings closed* (2026-11-30; the maintainer approved each on the approach
+proposed). What was done and how each is shown is [`audit.md`](audit.md) section 9; in short: every declared call is
+held by a check shown able to fail (`tests/scenes/own.py` for `npce_sprites_events` and `npce_psg_read`, the feature
+check's calls part for the twelve held only by the examples or by hand); the game's files are the host's to give
+(`host_asset_file`), with no platform conditional left in the engine; nativeshvc's SNES picture is out of the renderer
+(the interlaced picture target, the frame, extra and texture targets, mipmaps, arrays and three programs); `api.md`
+says what `npce_cores`, `npce_display_info` and `npce_window_to_picture` read; a report made on the audio thread is
+queued without a lock and printed (and a Debug build ended) by another thread; and a palette row by line is sent only
+where it differs from what the texture holds. This engine's speed target is nativeshvc's, set by the maintainer: at most
+30 us of the engine's own work a picture on the game thread at the console's size. After the change, on this Mac
+(medians, ms): idle 0.003 (0.003 before), Glowjar's replay 0.048 (0.287), the heavy scene 0.096 (0.208): met by idle
+only. What remains is `compose`'s strips, cut a line each where each line has its own palette row (the heavy scene's
+2,646 draws against 371 without it), which is also the heavy scene's render-thread time (3.91 ms after, 3.89
+before); stage 16's record above put that time on the palette's upload, which it was not (`audit.md` section 9).
+
+Run, 2026-11-30: built with no warnings headless with Metal, with MoltenVK and with no renderer (Release and Debug), the
+Windows checks cross-built here (Direct3D 12 and Vulkan), the Linux ones built there (the same 2 warnings as before the
+change), and the test game for macOS, the iOS Simulator, Windows and Android; the test game run in the Android emulator
+(its packaged scene read through the host and drawn). On this Mac: `link`; `scenes.py` with `--prove` and
+`--prove-sound`; `look.py` and `--sgx`; `music.py --prove`; `feature.py --prove` (headless); `modules.py --prove`;
+`kit.py --prove`; `draw.py --prove`; `inspect.py --prove`; `docs.py --prove`; `audit.py` and `--prove`: every check
+passing and every plant failing. Every picture of the scene suite and `draw.py` on all five backends (Metal, MoltenVK,
+Direct3D 12 and Vulkan on the Windows machine, Vulkan on the Linux machine), `look.py` and both examples' replays on
+Metal and Direct3D 12, byte for byte the same as before the change, the replays at their recorded state hashes. Not run:
+`feature.py --app`, `music.py` and `feature.py` on Windows or Linux, iOS beyond its build, any figure on another machine.
 
 **After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan.
 

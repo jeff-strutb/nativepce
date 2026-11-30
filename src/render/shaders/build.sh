@@ -1,8 +1,9 @@
 #!/bin/sh
 # Compiles the programs every backend runs (rr.h) from one GLSL source each,
-# and writes them into ../vulkan/rr_spv.h (SPIR-V), ../metal/rr_msl.h (MSL) and
-# ../d3d12/rr_dxil.h (DXIL), which are checked in: building a game needs no
-# shader compiler. Run after editing these or ../../engine/shaders.
+# the engine's (../../engine/shaders), and writes them into ../vulkan/rr_spv.h
+# (SPIR-V), ../metal/rr_msl.h (MSL) and ../d3d12/rr_dxil.h (DXIL), which are
+# checked in: building a game needs no shader compiler. Run after editing
+# ../../engine/shaders.
 # Needs glslangValidator, spirv-cross and dxc (DXC names it; else the one in
 # build/tools/dxc, git-ignored). Without dxc, rr_dxil.h is left as it was (so
 # stale: the D3D12 renderer needs it rebuilt) and the script says so.
@@ -17,8 +18,8 @@ DXC=${DXC:-dxc}
 have_dxc=1
 command -v "$DXC" >/dev/null || have_dxc=
 [ -n "$have_dxc" ] || echo "shaders/build.sh: warning: dxc is not installed: $here/../d3d12/rr_dxil.h is left as it was, out of date" >&2
-# in rr.h's order: the engine's programs (engine/shaders/programs.h), then the renderer's own
-programs="$engine/fill $engine/tiles $engine/tiles_solid $engine/sprites $engine/image $engine/list $engine/lines $engine/list_mesh $engine/placed $engine/overlay $here/show $here/mips $here/mips_layer"
+# in rr.h's order: the engine's programs (engine/shaders/programs.h)
+programs="$engine/fill $engine/tiles $engine/tiles_solid $engine/sprites $engine/image $engine/list $engine/lines $engine/list_mesh $engine/placed $engine/overlay"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 spv=$here/../vulkan/rr_spv.h

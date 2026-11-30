@@ -22,7 +22,17 @@
  *                    npce_window_to_picture as given, at any window size (--aspect W/H opens the window at another
  *                    shape); headless, their window pixels as worked out below; --log FILE writes what the game read
  *   --part pause     npce_pause (api.md 1): in a window, no update while it is on, pictures going on, and no updates
- *                    caught up after it is turned off from draw; headless, ignored */
+ *                    caught up after it is turned off from draw; headless, ignored
+ *   --part calls     (after stage 16) the calls no other part holds, headless, with --input tests/feature/calls.txt and
+ *                    --sound FILE: key names (the engine's table, api.md 7, 13); a replayed controller's name and
+ *                    label "" and an absent one's (api.md 13); npce_cores at least 1, the same every time, and the
+ *                    machine's online processors where POSIX gives them (host_posix.c's rule); full screen headless
+ *                    (api.md 5: both read 0, and asking changes nothing); a group of jobs begun and waited for, two at
+ *                    once waited in the other order, and none for no jobs (api.md 2); the profiler's zones (api.md 9:
+ *                    named, nested, summed, at most NPCE_PROFILE_ZONES, a zone's time at least the time it was busy);
+ *                    the music code's messages (api.md 6.1, 6.5: each update's number, received in order, each at the
+ *                    first tick the sound after its update runs); and npce_sound_mute, which feature.py reads in the
+ *                    sound file */
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -813,6 +823,202 @@ static void pause_end(void)
     }
 }
 
+/* ---- the calls no other part holds (after stage 16) ---- */
+#define CALLS_MESSAGES 40
+static uint32_t calls_cores;
+static uint32_t music_ticks, got_n, got[CALLS_MESSAGES + 8], got_at[CALLS_MESSAGES + 8];
+static uint32_t results1[200], results2[50];
+static char zone_names[NPCE_PROFILE_ZONES + 1][8];
+static const char *const z_outer = "outer", *const z_inner = "inner", *const z_deep = "deep", *const z_after = "after";
+
+static void busy(double ms)
+{
+    double end = now_s() + ms / 1000.0;
+    while (now_s() < end)
+        ;
+}
+
+static void job1(void *context, uint32_t i) { ((uint32_t *)context)[i] = i * i + 7; }
+static void job2(void *context, uint32_t i) { ((uint32_t *)context)[i] = 3 * i + 1; }
+
+/* the music code, at 240 ticks a second: a square wave on voice 0 from tick 0, muted from tick 120 (output sample
+   24,000 at 48,000 Hz) to tick 240 (48,000); and each message taken, with the tick it was taken at. Nothing here
+   waits, locks or prints (api.md 6.5): it writes only its own tables */
+static void calls_tick(void)
+{
+    static const uint8_t square[32] = { 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31 };
+    uint32_t now = music_ticks++, m;
+    while (npce_music_receive(&m, sizeof m) == sizeof m) {
+        if (got_n < CALLS_MESSAGES + 8) {
+            got[got_n] = m;
+            got_at[got_n] = now;
+        }
+        got_n++;
+    }
+    if (now == 0) {
+        npce_psg_balance(15, 15);
+        npce_psg_wave(0, square);
+        npce_psg_period(0, 200);
+        npce_psg_volume(0, 31, 15, 15);
+        npce_psg_mode(0, NPCE_PSG_WAVE);
+    } else if (now == 120) {
+        npce_sound_mute(1);
+    } else if (now == 240) {
+        npce_sound_mute(0);
+    }
+}
+
+static void calls_init(void)
+{
+    static const struct { npce_key k; const char *name; } names[] = {
+        { 'A', "A" }, { 'Z', "Z" }, { '0', "0" }, { '9', "9" }, { 0x70, "F1" }, { 0x7B, "F12" }, { 0x08, "Backspace" },
+        { 0x0D, "Return" }, { 0x10, "Shift" }, { 0x11, "Control" }, { 0x12, "Option" }, { 0x1B, "Escape" },
+        { 0x20, "Space" }, { 0x25, "Left" }, { 0x28, "Down" }, { 0xBA, ";" }, { 0xBF, "/" },
+        { 0x13, "" }, { 0x60, "" }, { 0x7C, "" }, { 0xFF, "" },  /* past the table: Pause, a pad's 0, F13, none */
+    };
+    size_t i;
+    npce_display d;
+    for (i = 0; i < sizeof names / sizeof names[0]; i++)
+        CHECK(!strcmp(npce_key_name(names[i].k), names[i].name), "npce_key_name(0x%02x) is \"%s\", want \"%s\"",
+              (unsigned)names[i].k, npce_key_name(names[i].k), names[i].name);
+    calls_cores = npce_cores();
+    CHECK(calls_cores >= 1, "npce_cores() %u, want at least 1", calls_cores);
+#ifdef _SC_NPROCESSORS_ONLN
+    {
+        long n = sysconf(_SC_NPROCESSORS_ONLN);
+        CHECK(calls_cores == (uint32_t)(n < 1 ? 1 : n), "npce_cores() %u, the machine's online processors %ld", calls_cores, n);
+    }
+#endif
+    /* headless (api.md 5): no window, scale 1, no keyboard, not full screen, no switch; asking changes nothing */
+    d = npce_display_info();
+    CHECK(d.width == 0 && d.height == 0 && d.scale == 1.0f && !d.keyboard && !d.full_screen && !d.full_screen_switch,
+          "headless display: %d x %d, scale %g, keyboard %d, full screen %d, switch %d; want 0 x 0, 1, 0, 0, 0", d.width,
+          d.height, (double)d.scale, d.keyboard, d.full_screen, d.full_screen_switch);
+    npce_full_screen(1);
+    d = npce_display_info();
+    CHECK(!d.full_screen && !d.full_screen_switch, "headless, npce_full_screen(1): full screen %d, switch %d; want 0, 0",
+          d.full_screen, d.full_screen_switch);
+    for (i = 0; i <= NPCE_PROFILE_ZONES; i++)
+        snprintf(zone_names[i], sizeof zone_names[i], "z%02u", (unsigned)i);
+}
+
+static void calls_update(const npce_input *in)
+{
+    uint64_t u = npce_updates() + 1;    /* this update's number, the first 1 */
+    npce_profile p;
+    uint32_t i;
+    if (u <= CALLS_MESSAGES) {
+        uint32_t m = (uint32_t)u;
+        npce_music_send(&m, sizeof m);
+    }
+    if (u == 2) {
+        npce_display d;
+        npce_full_screen(0);
+        d = npce_display_info();
+        CHECK(!d.full_screen, "headless, npce_full_screen(0): full screen %d, want 0", d.full_screen);
+        CHECK(npce_cores() == calls_cores, "npce_cores() %u in update 2, %u in init", npce_cores(), calls_cores);
+    }
+    if (u == 3) {
+        /* calls.txt's controller 0 is on from update 1; 5 never is; 8 is past the eight */
+        CHECK(in->controller[0].on, "controller 0 not on from the replay");
+        CHECK(!strcmp(npce_controller_name(0), "") && !strcmp(npce_controller_label(0, NPCE_CTL_SOUTH), ""),
+              "a replayed controller: name \"%s\", label \"%s\"; want \"\" and \"\" (no device is there to name)",
+              npce_controller_name(0), npce_controller_label(0, NPCE_CTL_SOUTH));
+        CHECK(!in->controller[5].on && !strcmp(npce_controller_name(5), "") && !strcmp(npce_controller_label(5, NPCE_CTL_EAST), ""),
+              "no controller 5: name \"%s\", label \"%s\"; want \"\" and \"\"", npce_controller_name(5),
+              npce_controller_label(5, NPCE_CTL_EAST));
+        CHECK(!strcmp(npce_controller_name(8), "") && !strcmp(npce_controller_label(8, NPCE_CTL_SOUTH), ""),
+              "controller 8 (past the eight): name and label \"\"");
+    }
+    if (u == 5) {
+        npce_job_group g1, g2, g0;
+        memset(results1, 0, sizeof results1);
+        memset(results2, 0, sizeof results2);
+        g1 = npce_jobs_begin(job1, results1, 200);
+        g2 = npce_jobs_begin(job2, results2, 50);
+        g0 = npce_jobs_begin(job1, results1, 0);
+        CHECK(g0.id == 0, "npce_jobs_begin of no jobs: group %u, want 0", g0.id);
+        npce_jobs_wait(g0);                 /* nothing to wait for */
+        npce_jobs_wait(g2);                 /* the second first */
+        for (i = 0; i < 50; i++)
+            CHECK(results2[i] == 3 * i + 1, "the second group's job %u: %u, want %u", i, results2[i], 3 * i + 1);
+        npce_jobs_wait(g1);
+        for (i = 0; i < 200; i++)
+            CHECK(results1[i] == i * i + 7, "the first group's job %u: %u, want %u", i, results1[i], i * i + 7);
+    }
+    if (u == 10) {
+        /* zones (api.md 9): outer 2 ms around inner 1 ms, then outer again 1 ms: summed, outer at least 4 ms, inner at
+           least 1; an end with no zone begun is ignored. The zones are the last picture's and this update's: draw
+           clears them, so they are this update's here */
+        npce_profile_begin(z_outer);
+        busy(2.0);
+        npce_profile_begin(z_inner);
+        busy(1.0);
+        npce_profile_end();
+        npce_profile_end();
+        npce_profile_begin(z_outer);
+        busy(1.0);
+        npce_profile_end();
+        npce_profile_end();
+        p = npce_profile_frame();
+        CHECK(p.zone_count == 2 && p.zones[0].name == z_outer && p.zones[1].name == z_inner,
+              "zones: %u (%s, %s), want 2 (outer, inner)", p.zone_count, p.zone_count > 0 ? p.zones[0].name : "-",
+              p.zone_count > 1 ? p.zones[1].name : "-");
+        CHECK(p.zone_count == 2 && p.zones[0].ms >= 4.0 && p.zones[1].ms >= 1.0 && p.zones[0].ms >= p.zones[1].ms + 3.0,
+              "zone times: outer %.3f ms (want at least 4: 2 + 1 + 1, summed), inner %.3f ms (at least 1)",
+              p.zone_count > 0 ? p.zones[0].ms : -1.0, p.zone_count > 1 ? p.zones[1].ms : -1.0);
+        CHECK(p.update_ms >= 0 && p.draw_ms >= 0 && p.engine_ms >= 0 && p.render_ms >= 0 && p.audio_ms == 0,
+              "the frame: update %.3f, draw %.3f, engine %.3f, render %.3f, audio %.3f ms; want none below 0, and audio 0 "
+              "headless (no audio thread)", p.update_ms, p.draw_ms, p.engine_ms, p.render_ms, p.audio_ms);
+    }
+    if (u == 11) {
+        /* one more than NPCE_PROFILE_ZONES names: the last left out */
+        for (i = 0; i <= NPCE_PROFILE_ZONES; i++) {
+            npce_profile_begin(zone_names[i]);
+            npce_profile_end();
+        }
+        p = npce_profile_frame();
+        CHECK(p.zone_count == NPCE_PROFILE_ZONES && p.zones[0].name == zone_names[0] &&
+              p.zones[NPCE_PROFILE_ZONES - 1].name == zone_names[NPCE_PROFILE_ZONES - 1],
+              "%d names: %u zones, want %d, the first %d of them", NPCE_PROFILE_ZONES + 1, p.zone_count, NPCE_PROFILE_ZONES,
+              NPCE_PROFILE_ZONES);
+    }
+    if (u == 12) {
+        /* nested past the profiler's 16 levels and back: a zone after is still timed */
+        for (i = 0; i < 20; i++)
+            npce_profile_begin(z_deep);
+        for (i = 0; i < 20; i++)
+            npce_profile_end();
+        npce_profile_begin(z_after);
+        busy(1.0);
+        npce_profile_end();
+        p = npce_profile_frame();
+        CHECK(p.zone_count == 2 && p.zones[1].name == z_after && p.zones[1].ms >= 1.0,
+              "after 20 levels and back: %u zones, the second %s %.3f ms; want 2, after, at least 1", p.zone_count,
+              p.zone_count > 1 ? p.zones[1].name : "-", p.zone_count > 1 ? p.zones[1].ms : -1.0);
+    }
+}
+
+/* the messages: update u sends u (1 to 40); headless the sound up to update u is made after it, so u is taken at the
+   first tick of that sound: tick 0 for update 1, and 4u - 3 after (ticks 4(u - 1) + 1 to 4u run with update u's
+   sound: a tick is 200 output samples, an update 800, and a tick runs with the sound that reaches 17 samples past it,
+   the band-limited steps' half and one, sound.c) */
+static void calls_end(void)
+{
+    uint32_t i, bad = 0;
+    if (strcmp(part, "calls"))
+        return;
+    CHECK(got_n == CALLS_MESSAGES, "the music code took %u messages, want %d", got_n, CALLS_MESSAGES);
+    for (i = 0; i < got_n && i < CALLS_MESSAGES; i++)
+        if (got[i] != i + 1 || got_at[i] != (i == 0 ? 0 : 4 * (i + 1) - 3)) {
+            if (!bad++)
+                printf("FAIL calls: message %u: %u at tick %u, want %u at tick %u\n", i, got[i], got_at[i], i + 1,
+                       i == 0 ? 0 : 4 * (i + 1) - 3);
+        }
+    CHECK(!bad, "%u messages not as sent, in order, at the first tick after their update", bad);
+    printf("messages: %u taken, in order, message u at tick 4u - 3 (the first at 0)%s\n", got_n, bad ? ": NOT" : "");
+}
+
 /* ---- the game ---- */
 static void init(void)
 {
@@ -834,6 +1040,8 @@ static void init(void)
         names2_part();
     else if (!strcmp(part, "asset"))
         asset_part();
+    else if (!strcmp(part, "calls"))
+        calls_init();
 }
 
 static void update(const npce_input *in)
@@ -860,6 +1068,8 @@ static void update(const npce_input *in)
         place_update(in);
     } else if (!strcmp(part, "pause")) {
         pause_update();
+    } else if (!strcmp(part, "calls")) {
+        calls_update(in);
     }
 }
 
@@ -903,8 +1113,14 @@ int main(int argc, char **argv)
     jitter_state = (unsigned)(now_s() * 1e6);
     game.save_in_game_folder = in_game;
     game.window_aspect = window_aspect;
+    if (!strcmp(part, "calls")) {
+        game.music.hz = 240;
+        game.music.tick = calls_tick;
+        game.music.queue_bytes = 256;
+    }
     r = npce_run(&game, argc, argv);
     pause_end();
+    calls_end();
     if (!strcmp(part, "block"))
         block_end();
     if (log_file)

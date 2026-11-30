@@ -22,10 +22,10 @@
   - `music.c` and `decoders.c`: the music player and its thread; dr_wav and dr_flac behind one interface.
   - `input.c`: every device as it is, and the replay. `files.c`: saves and the game's packaged files.
   - `inspect.c`, `report.c`: the inspection, by key or update number (api.md 10), and errors in a game's use of the API.
-- `src/render`: the renderer, `rr.h` (textures, targets, depth, stencil, blend states, instanced draws, programs),
-  knowing nothing of any console, on Metal (`metal/`), Vulkan (`vulkan/`) and Direct3D 12 (`d3d12/`), and `none/`,
-  which draws nothing. `shaders/build.sh` makes `rr_spv.h`, `rr_msl.h` and `rr_dxil.h` from the GLSL; the renderer's
-  own programs (`mips`, `mips_layer`, `show`) are there too.
+- `src/render`: the renderer, `rr.h` (textures, the window's target and side targets, depth, stencil, blend states,
+  instanced draws, programs), knowing nothing of any console, on Metal (`metal/`), Vulkan (`vulkan/`) and Direct3D 12
+  (`d3d12/`), and `none/`, which draws nothing. `shaders/build.sh` makes `rr_spv.h`, `rr_msl.h` and `rr_dxil.h` from
+  the engine's GLSL.
 - `src/host`: what each operating system supplies, through `host.h`: `macos`, `ios`, `windows`, `linux`, `android`,
   `null` (headless), with `posix` and `win32` for time and files and `common` for the controllers' button maps
   (`pad_db_*.h`, written by `tools/npce-padmap` from SDL's controller database).
@@ -41,8 +41,11 @@
 
 `src/render`, `src/host`, `src/dsp`, `loop.c`, `jobs.c`, `files.c`, `input.c`, `inspect.c`, `report.c`, the build
 macro and the build, shader and icon tools were copied from nativeshvc (at its commit `c024932`) and renamed, and are
-owned here. Nothing of the PC Engine is written in the renderer or the hosts. The renderer keeps only its own three
-programs; nativeshvc's SNES picture programs were not brought.
+owned here. Nothing of the PC Engine is written in the renderer or the hosts. The renderer has no programs of its own;
+nativeshvc's SNES picture programs were not brought, and what remained of its SNES picture in the renderer (a picture
+target kept between frames for an interlaced picture, the frame, extra and texture targets, mipmaps, arrays and the
+programs that served them) was taken out after stage 16's audit. The renderer's three array bindings (8 to 10) stay in
+every backend's layout and read nothing (`docs/audit.md`).
 
 ## Threads
 
@@ -60,16 +63,25 @@ calls only `api.md` 6.3 to 6.5 and the song module, and any other call from it (
 file, such as `npce_picture_read`, `npce_sample_load`, `npce_asset_open`) is reported, naming it. The queue is made
 before `init`, so what `init` sends waits for the music code's first tick.
 
+A report made on the audio thread (a misuse of a call there, or of the audio thread's calls anywhere) does not write
+there: `report.c` formats its line with code of its own into a slot of a small queue that takes no lock, and another
+thread prints it and, in a Debug build, ends the run: a report thread every 10 ms while the sound runs in a window;
+headless, the game thread after each update's sound; and whatever is left when the sound stops. The line is the same
+on every thread.
+
 ## A new platform
 
 A new platform implements `host.h`, and `rr.h` if it needs a GPU API the engine does not have. Nothing else changes:
-the engine's own C is the same on every platform, and a game has no platform code.
+the engine's own C is the same on every platform, with no platform conditional in it, and a game has no platform code.
+The game's files are the host's to give (`host_asset_file`: a folder on the desktops and iOS, the asset manager on
+Android, read as stdio).
 
 ## What crosses to the GPU
 
 Tile sets, maps, images and the palette are textures on the GPU. A write records only the texels, words or entries
 that changed, and a picture sends only those. A change of a palette entry by line makes a new version of the palette,
-a row of its texture. `draw` sets the whole picture; nothing carries over between pictures but those objects and the
+a row of its texture: a version is kept as the changes that make it, and a row is made and sent only where it differs
+from what the texture holds, so a picture whose changes by line are the last picture's sends none. `draw` sets the whole picture; nothing carries over between pictures but those objects and the
 overlays. `compose.c` turns what `draw` set into a frame for the renderer: its passes and their draws, the words the
 draws read, and their uniforms. The CPU works nothing out per pixel: it places geometry, finds the strips and writes
 the words the draws read. The one thing worked out from texels on the CPU is `npce_sprites_events`, a status a game
@@ -219,8 +231,8 @@ device's rate. Nothing in `sound.c` is a chip: no register, port, divider or clo
 - **The decoders:** dr_wav and dr_flac (the plan's decision J: WAV and FLAC only). Each decodes to floats; one channel
   is played on both sides; files of more than two channels are refused, and so is any file that is not WAV or FLAC (an
   MP3 or an Ogg file: `npce_track_open` gives id 0). Both are lossless, and a seek is to the frame exactly. A track is a
-  file of the game's package (`files.c` opens it through stdio; on Android through `funopen` over the asset, which
-  builds and has not been run).
+  file of the game's package, opened through the host as stdio (`host_asset_file`; on Android `funopen` over the
+  asset, which the test game's own file read has run in the emulator, a track has not).
 
 ## Where checks live
 

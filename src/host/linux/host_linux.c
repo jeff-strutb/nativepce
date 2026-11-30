@@ -191,7 +191,7 @@ void host_init(int argc, char **argv)
 
 void host_shutdown(void) {}
 const char *host_save_dir(void) { return save_dir; }
-const char *host_resource_dir(void) { return res_dir; }
+FILE *host_asset_file(const char *path) { return host_file_in(res_dir, path); }
 
 /* the window's icon: icon.argb beside the program (npce_game's ICON), each
    size its width, height and ARGB pixels as 32-bit little-endian words, set as

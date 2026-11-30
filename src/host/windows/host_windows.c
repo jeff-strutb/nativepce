@@ -110,7 +110,7 @@ void host_shutdown(void)
 
 const char *host_save_dir(void) { return s_save; }
 
-const char *host_resource_dir(void)
+static const char *resource_dir(void)
 {
     static char here[MAX_PATH];
     const char *e = getenv("PORT_RESDIR");
@@ -120,6 +120,8 @@ const char *host_resource_dir(void)
         exe_dir(here, sizeof here);
     return here;
 }
+
+FILE *host_asset_file(const char *path) { return host_file_in(resource_dir(), path); }
 
 /* ---- the event queue the window fills and host_poll_event drains ------------------- */
 #define QMAX 256

@@ -13,9 +13,15 @@ in docs/checks.md section 4.
 
 --prove builds the engine with one fault planted in a copy of its source, for each fault, and each must fail its check:
 a wrong ADPCM step, a loop point one frame late, a decoder returning short (losing a frame), the engine playing ADPCM
-by a base of its own rather than npce.h's NPCE_ADPCM_BASE_MHZ, the ADPCM limit counting every sample; and must still
-pass: a decoder returning short without losing anything, and npce.h's constant changed (the engine follows it: one
-value).
+by a base of its own rather than npce.h's NPCE_ADPCM_BASE_MHZ, the ADPCM limit counting every sample, a report printed
+(and a debug build ended) on the audio thread where it is made; and must still pass: a decoder returning short without
+losing anything, and npce.h's constant changed (the engine follows it: one value).
+
+The audio thread's reports (after stage 16): a call past a limit made by the music code on the audio thread itself (a
+run with no --headless on the null host, whose audio thread is the engine's own, "npce audio") is reported with the
+same line as headless, and a debug build ends with 70, from another thread; tests/music/audio_watch.c, loaded into the
+run (macOS), counts every call of the C library's output, allocation, locking and ending made on the audio thread, and
+the run with the misuse must count exactly what the same run without it counts: the report adds nothing there.
 """
 import argparse, array, hashlib, math, os, re, shutil, struct, subprocess, sys, time, wave
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -763,6 +769,65 @@ def limit_checks(a, outdir):
             say(p.returncode != 0 and expect in p.stderr, f"{name}: refused and reported: {got}")
 
 
+# ---- the audio thread's reports ----
+
+def audio_thread_checks(a, outdir):
+    """a misuse on the audio thread itself: reported with the same line, a debug build ending with 70 from another
+    thread, and nothing of the C library's output, allocation, locking or ending added on the audio thread (the
+    watcher's counts against a run without the misuse)"""
+    if sys.platform != "darwin" or remote.target_of_env():
+        print("     not run: the watcher is loaded with DYLD_INSERT_LIBRARIES (macOS), here")
+        return
+    os.makedirs(outdir, exist_ok=True)
+    lib = os.path.join(outdir, "audio_watch.dylib")
+    sh(["cc", "-dynamiclib", "-O1", "-Wall", "-Wextra", "-Werror", "-o", lib, os.path.join(HERE, "audio_watch.c")])
+    tri = adpcm.pack([3] * 32 + [0xB] * 32)
+    # the music code's first tick plays sample voice 0 (clean), or 1 past the limit of one voice (misuse); the line is
+    # the one the format gives, and the one the headless check (limit-voices) reads
+    line = "nativepce: npce_voice_play: sample voice 1 (the limit 1; the engine holds 256)"
+    runs = {}
+    for name, v in (("clean", 0), ("misuse", 1)):
+        sp = os.path.join(outdir, name + ".script")
+        with open(sp, "w") as f:
+            f.write(f"music {TICK}\nlimits 0 1 0\nsample 1 0 {vhex(tri)}\nT 0 voice_play {v} 1 0 0 0 15 0\n")
+        wf = os.path.join(outdir, name + ".watch")
+        if os.path.exists(wf):
+            os.remove(wf)
+        p = subprocess.run([a.player, "--script", sp, "--updates", "30"], cwd=outdir, capture_output=True, text=True,
+                           timeout=120, env=dict(os.environ, AUDIO_WATCH=wf, DYLD_INSERT_LIBRARIES=lib))
+        seen = {}
+        ender = "(no record)"
+        if os.path.exists(wf):
+            for l in open(wf).read().splitlines():
+                f_ = l.split()
+                if f_[0] == "audio":
+                    seen[f_[1]] = int(f_[2])
+                elif f_[0] == "exit":
+                    ender = " ".join(f_[1:])
+        runs[name] = (p, seen, ender)
+    p, seen, ender = runs["clean"]
+    clean = {k: n for k, n in seen.items() if k != "nanosleep"}
+    say(p.returncode == 0 and "nativepce: npce_voice_play" not in p.stderr and seen.get("nanosleep", 0) > 0,
+        f"the run without a misuse: exit {p.returncode}, nothing reported, the audio thread ran "
+        f"({seen.get('nanosleep', 0)} sleeps between its pieces); on it: "
+        + (", ".join(f"{k} {n}" for k, n in sorted(clean.items())) or "nothing watched"))
+    p, seen, ender = runs["misuse"]
+    lines = [l for l in p.stderr.splitlines() if l.startswith("nativepce: npce_voice_play")]
+    say(lines == [line], f"a voice past the limit played by the music code on the audio thread: reported as headless: "
+        f"{lines}")
+    say(p.returncode == 70 and not ender.startswith("npce audio") and ender != "(no record)",
+        f"the debug build ends with {p.returncode}, from the thread '{ender.rsplit(' ', 1)[0]}', not the audio thread")
+    # (without a misuse the audio thread makes its thread-local block at its first touch of its role, and lets it go
+    # at its end, on macOS: a calloc and a free, sound.c's silent_thread; the run that ends with 70 never reaches the
+    # thread's end)
+    added = {k: n for k, n in seen.items() if k != "nanosleep"}
+    more = {k: n for k, n in added.items() if n > clean.get(k, 0)}
+    say(not more, "on the audio thread the run with the misuse calls nothing the run without it does not: "
+        + (", ".join(f"{k} {n}" for k, n in sorted(added.items())) or "nothing watched")
+        + f" (without it: {', '.join(f'{k} {n}' for k, n in sorted(clean.items())) or 'nothing'})"
+        + (f"; MORE: {more}" if more else ""))
+
+
 # ---- faults planted in a copy of the engine ----
 
 def plant_tree(a, name, patches):
@@ -822,6 +887,11 @@ def prove(a, cases, outdir):
                        ("src/engine/sound.c", "    if (f == NPCE_SAMPLE_ADPCM)\n        used_bytes += size;",
                         "    used_bytes += size;   /* PLANT */")],
          "the ADPCM limit counting every sample", lambda pa: limit_checks(pa, os.path.join(outdir, "p-limit-all"))),
+        ("audio-print", [("src/engine/report.c", "    va_start(ap, fmt);\n    queued(call, fmt, ap);\n    va_end(ap);",
+                          "    char text[TEXT];   /* PLANT: printed where it is made, the audio thread */\n"
+                          "    va_start(ap, fmt);\n    line(text, call, fmt, ap);\n    va_end(ap);\n    say(text);")],
+         "an audio-thread report printed, and a debug build ended, where it is made",
+         lambda pa: audio_thread_checks(pa, os.path.join(outdir, "p-audio-print"))),
     ]
     ok = True
     for name, patches, what, fn in plants:
@@ -884,6 +954,9 @@ def main():
     if not only or "slow" in only:
         print("\n-- the audio thread and a slow decoder --")
         slow_decoder(a, os.path.join(outdir, "slow"), cases)
+    if not only or "reports" in only:
+        print("\n-- the audio thread's reports --")
+        audio_thread_checks(a, os.path.join(outdir, "reports"))
     if a.prove:
         prove(a, cases, os.path.join(outdir, "prove"))
     print(f"\n{len(failures)} failed" + (": " + "; ".join(failures[:10]) if failures else ""))

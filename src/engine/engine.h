@@ -17,6 +17,16 @@ void eng_report(const char *call, const char *fmt, ...);
 /* 1 if this thread is one of `roles`, else reported */
 int eng_on(const char *call, int roles);
 
+/* the audio thread's calls' own: the report only queued, whatever thread makes it, for another thread to print
+   (report.c); and eng_on's for ENG_AUDIO. Nothing on the audio thread writes, locks, allocates or ends the run */
+void eng_report_audio(const char *call, const char *fmt, ...);
+int eng_on_audio(const char *call);
+/* the queue printed: by the report thread (started and stopped with a window's sound; stopping prints what is left),
+   or, headless, by the game thread after each update's sound (eng_reports_print) */
+void eng_reports_start(void);
+void eng_reports_stop(void);
+void eng_reports_print(void);
+
 /* the job pool (jobs.c) */
 void eng_jobs_start(void);
 void eng_jobs_stop(void);

@@ -79,7 +79,7 @@ static void *grow(void *p, size_t *cap, size_t want, size_t size)
 uint32_t eng_texture_id(void) { return ntextures++; }
 rr_frame *eng_frame_now(void) { return &frames[cur]; }
 
-void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format, int flags)
+void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format)
 {
     rr_tex_op *o;
     f->texops = (rr_tex_op *)grow(f->texops, &f->cap_texops, f->ntexops + 1, sizeof *f->texops);
@@ -88,7 +88,6 @@ void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int fo
     o->id = id;
     o->op = RR_TEX_CREATE;
     o->format = (uint8_t)format;
-    o->flags = (uint8_t)flags;
     o->w = w;
     o->h = h;
 }
@@ -152,8 +151,8 @@ npce_tiles npce_tiles_create(uint8_t size, uint32_t count, uint8_t tpp)
         eng_report(call, "no memory for %u tiles", count);
         exit(70);
     }
-    eng_texture_create(&frames[cur], o->tex, o->cols * s, o->rows * s, RR_R8U, 0);
-    eng_texture_create(&frames[cur], o->cls_tex, o->cols, o->rows, RR_R8U, 0);
+    eng_texture_create(&frames[cur], o->tex, o->cols * s, o->rows * s, RR_R8U);
+    eng_texture_create(&frames[cur], o->cls_tex, o->cols, o->rows, RR_R8U);
     return r;
 }
 
@@ -257,7 +256,7 @@ npce_map npce_map_create(uint32_t w, uint32_t h)
         eng_report(call, "no memory for an inspection's copy of a %u x %u map", w, h);
         exit(70);
     }
-    eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U, 0);
+    eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U);
     return r;
 }
 
@@ -760,9 +759,27 @@ static eng_part *parts;
 static size_t cap_parts;
 static eng_state *states;
 static size_t cap_states;
-static uint32_t *versions;      /* the palette's versions past the first, 512 entries each (the first is `palette`) */
+/* The palette's versions: a change of an entry by line makes a new version, a row of the palette texture. Version 0
+   is the palette as the picture begins (`palette`); version k (k >= 1) is it with this picture's changes of entries
+   0 to ver_end[k] - 1 made in order (pchg: each change's entry and 9-bit value, in the order they take effect). No
+   version is written out entry by entry here: a row is made only where it is sent (eng_picture_end), and an
+   inspection makes them all (`versions`) */
+typedef struct { uint16_t entry, value; } PalChange;
+static PalChange *pchg;
+static size_t npchg, cap_pchg;
+static uint32_t *ver_end;
+static size_t cap_ver_end;
+static uint32_t *versions;      /* an inspection's: the versions past the first, 512 entries each */
 static size_t cap_versions;
 #define MAX_VERSIONS 4096       /* rows of the palette texture */
+/* What the palette texture's rows past the first hold: row k (1 to held_rows - 1) is row 0 (the palette as last sent)
+   with held changes 0 to held_end[k] - 1 made in order. A picture whose versions are made by the same changes finds
+   its rows already there, and sends none of them */
+static PalChange *held;
+static size_t nheld, cap_held;
+static uint32_t *held_end;
+static size_t cap_held_end;
+static uint32_t held_rows;
 
 static int change_cmp(const void *a, const void *b)
 {
@@ -774,12 +791,14 @@ static int change_cmp(const void *a, const void *b)
     return x->order < y->order ? -1 : x->order > y->order;
 }
 
-static void apply(eng_state *n, uint32_t *pal, const Change *c, int *pal_changed)
+static void apply(eng_state *n, const Change *c, int *pal_changed)
 {
     int32_t v = c->value;
     int f = c->field;
     if (f >= NPCE_LINE_PALETTE) {
-        pal[f - NPCE_LINE_PALETTE] = (uint32_t)v & 0x1FFu;
+        pchg = (PalChange *)grow(pchg, &cap_pchg, npchg + 1, sizeof *pchg);
+        pchg[npchg].entry = (uint16_t)(f - NPCE_LINE_PALETTE);
+        pchg[npchg++].value = (uint16_t)((uint32_t)v & 0x1FFu);
         *pal_changed = 1;
         return;
     }
@@ -825,7 +844,7 @@ static uint32_t build(int top, int h, int sh)
 {
     eng_state n;
     size_t c = 0, np = 0, ns = 0, now, bottom = 0;
-    uint32_t npal = 1, cur_pal[512];
+    uint32_t npal = 1;
     int r;
     memset(&n, 0, sizeof n);
     for (r = 0; r < 2; r++) {
@@ -843,7 +862,7 @@ static uint32_t build(int top, int h, int sh)
     n.pixel_width = screen.pixel_width;
     n.width = pic_w();
     n.border_left = screen.border_left;
-    memcpy(cur_pal, palette, sizeof cur_pal);
+    npchg = 0;
     if (nchanges)
         qsort(changes, nchanges, sizeof *changes, change_cmp);
     rows = (eng_row *)grow(rows, &cap_rows, (size_t)sh + 1, sizeof *rows);
@@ -882,13 +901,14 @@ static uint32_t build(int top, int h, int sh)
                 if (x > INT32_MAX)
                     x = INT32_MAX;
                 while (c < nchanges && changes[c].line == line && changes[c].column == col)
-                    apply(&n, cur_pal, &changes[c++], &pal_changed);
+                    apply(&n, &changes[c++], &pal_changed);
                 if (pal_changed) {
                     if (npal == MAX_VERSIONS) {
                         eng_report("nativepce", "more than %d versions of the palette in a picture: the last is kept", MAX_VERSIONS);
+                        npchg = ver_end[npal - 1];      /* (its changes in no version) */
                     } else {
-                        versions = (uint32_t *)grow(versions, &cap_versions, (size_t)npal * 512, 4);
-                        memcpy(versions + (size_t)(npal - 1) * 512, cur_pal, sizeof cur_pal);
+                        ver_end = (uint32_t *)grow(ver_end, &cap_ver_end, (size_t)npal + 1, sizeof *ver_end);
+                        ver_end[npal] = (uint32_t)npchg;
                         n.pal = (int32_t)npal++;
                     }
                 }
@@ -909,6 +929,13 @@ static uint32_t build(int top, int h, int sh)
         np += count;
     }
     return npal;
+}
+
+/* the palette `pal` (version k - 1, its changes made up to *at) brought to version k */
+static void version_next(uint32_t *pal, size_t *at, uint32_t k)
+{
+    for (; *at < ver_end[k]; (*at)++)
+        pal[pchg[*at].entry] = pchg[*at].value;
 }
 
 /* the picture's pixel at (fx, fy) of the last picture's screen, each 0 to 1 across it (api.md 7,
@@ -1146,6 +1173,16 @@ static void inspect(FILE *f, int sh, uint32_t npal)
         fputc('\n', f);
     }
     fprintf(f, "palette_versions.count %u\n", npal);
+    if (npal > 1) {
+        uint32_t cur[512];
+        size_t at = 0;
+        memcpy(cur, palette, sizeof cur);
+        versions = (uint32_t *)grow(versions, &cap_versions, (size_t)(npal - 1) * 512, 4);
+        for (k = 1; k < npal; k++) {
+            version_next(cur, &at, k);
+            memcpy(versions + (size_t)(k - 1) * 512, cur, sizeof cur);
+        }
+    }
     for (k = 1; k < npal; k++) {
         const uint32_t *v = versions + (size_t)(k - 1) * 512;
         fprintf(f, "palette_versions.%u", k);
@@ -1172,6 +1209,72 @@ static void inspect(FILE *f, int sh, uint32_t npal)
     eng_draw_inspect(f, lists, nl, images, ni);
 }
 
+/* The palette into its texture: a row of 512 entries a version. Row 0, the palette as the picture begins, is kept
+   between pictures and sent only where the game wrote it since (pal_lo to pal_hi - 1). The rows past it are made from
+   this picture's changes by line and sent only where they differ from what the texture holds (held): the rows before
+   the first version made by other changes than the held rows' (S) hold their versions already but where row 0 was
+   written since, which part of them is sent again; the rest are made and sent whole. So a picture whose changes by
+   line are its last picture's sends none of its rows, as before it sent every one of them: what each row holds when
+   the picture is drawn is the same */
+static void palette_send(rr_frame *done, uint32_t npal)
+{
+    uint32_t lo = pal_lo, hi = pal_hi, k, e, S = 1, lim;
+    size_t m = 0, at = 0;
+    uint32_t cur[512];
+    if (!palette_tex)
+        palette_tex = eng_texture_id();
+    if (npal > palette_rows) {
+        uint32_t want = palette_rows ? palette_rows : 1;
+        while (want < npal)
+            want *= 2;
+        palette_rows = want;
+        eng_texture_create(done, palette_tex, 512, palette_rows, RR_BGRA8);
+        lo = 0;                 /* a texture made again holds nothing */
+        hi = 512;
+        held_rows = 0;
+    }
+    if (lo < hi) {
+        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, lo, 0, hi - lo, 1, 4);
+        for (k = lo; k < hi; k++)
+            out[k - lo] = shown(palette[k]);
+    }
+    pal_lo = pal_hi = 0;
+    /* the rows already holding their versions: 1 to S - 1, each made by the same changes as the held row */
+    while (m < npchg && m < nheld && pchg[m].entry == held[m].entry && pchg[m].value == held[m].value)
+        m++;
+    lim = npal < held_rows ? npal : held_rows;
+    while (S < lim && ver_end[S] == held_end[S] && ver_end[S] <= m)
+        S++;
+    memcpy(cur, palette, sizeof cur);
+    if (lo < hi && S > 1) {
+        uint32_t w = hi - lo, *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, lo, 1, w, S - 1, 4);
+        for (k = 1; k < S; k++) {
+            version_next(cur, &at, k);
+            for (e = lo; e < hi; e++)
+                out[(size_t)(k - 1) * w + (e - lo)] = shown(cur[e]);
+        }
+    } else {
+        for (k = 1; k < S; k++)
+            version_next(cur, &at, k);
+    }
+    if (S < npal) {
+        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, 0, S, 512, npal - S, 4);
+        for (k = S; k < npal; k++) {
+            version_next(cur, &at, k);
+            for (e = 0; e < 512; e++)
+                out[(size_t)(k - S) * 512 + e] = shown(cur[e]);
+        }
+    }
+    /* what the rows hold now */
+    nheld = npal > 1 ? ver_end[npal - 1] : 0;
+    held = (PalChange *)grow(held, &cap_held, nheld + 1, sizeof *held);
+    memcpy(held, pchg, nheld * sizeof *held);
+    held_end = (uint32_t *)grow(held_end, &cap_held_end, (size_t)npal + 1, sizeof *held_end);
+    for (k = 1; k < npal; k++)
+        held_end[k] = ver_end[k];
+    held_rows = npal;
+}
+
 rr_frame *eng_picture_end(uint64_t update)
 {
     rr_frame *done = &frames[cur];
@@ -1186,30 +1289,7 @@ rr_frame *eng_picture_end(uint64_t update)
     if ((f = eng_inspect_take(update)))
         inspect(f, sh, npal);
     eng_inspect_poll();
-    /* the palette: a row of 512 entries a version. The first is kept between pictures and sent only where it changed;
-       the others are this picture's, from its changes by line */
-    if (!palette_tex)
-        palette_tex = eng_texture_id();
-    if (npal > palette_rows) {
-        uint32_t want = palette_rows ? palette_rows : 1;
-        while (want < npal)
-            want *= 2;
-        palette_rows = want;
-        eng_texture_create(done, palette_tex, 512, palette_rows, RR_BGRA8, 0);
-        pal_lo = 0;             /* a texture made again holds nothing */
-        pal_hi = 512;
-    }
-    if (pal_lo < pal_hi) {
-        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, pal_lo, 0, pal_hi - pal_lo, 1, 4);
-        for (k = pal_lo; k < pal_hi; k++)
-            out[k - pal_lo] = shown(palette[k]);
-        pal_lo = pal_hi = 0;
-    }
-    if (npal > 1) {
-        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, 0, 1, 512, npal - 1, 4);
-        for (k = 0; k < (npal - 1) * 512; k++)
-            out[k] = shown(versions[k]);
-    }
+    palette_send(done, npal);
     memset(&p, 0, sizeof p);
     p.w = pic_w();
     p.h = pic_h();

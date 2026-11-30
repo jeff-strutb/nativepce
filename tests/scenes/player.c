@@ -29,6 +29,7 @@
  *   [@T] psg_balance L R | psg_wave V HEX | psg_period V P | psg_volume V LEVEL L R | psg_mode V MODE |
  *        psg_direct V STEP | psg_play V SAMPLE RATE_MHZ | psg_noise V ON RATE | psg_lfo DEPTH RATE HOLD | mute ON |
  *        read V                             a PSG call at tick T; `read` prints npce_psg_read's step and output
+ *                                           (tests/scenes/own.py holds them, and SCENE_EVENTS=1's sprite events)
  *
  * Checks by hand: SCENE_MESSAGES=1 sends the update's number to the music code every update (npce_music_send) and
  * prints at the end what it received and whether in order; SCENE_AUDIO_CALL=NAME makes the music code's first tick
@@ -309,7 +310,7 @@ static void draw(float between)
     if (nspr[1])
         npce_sprites_set(1, spr[1], (uint32_t)nspr[1]);
     if (getenv("SCENE_EVENTS")) {
-        /* each set's sprite events (api.md 3.4), for a check by hand */
+        /* each set's sprite events (api.md 3.4), which tests/scenes/own.py holds */
         int k;
         for (k = 0; k < 2; k++) {
             npce_sprite_events e = npce_sprites_events((uint8_t)k);

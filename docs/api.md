@@ -83,6 +83,8 @@ uint32_t npce_cores(void);
 ```
 
 - On one core, jobs run in order on the calling thread, so a game is correct on any machine (principle 11).
+- `npce_cores` is the machine's, read once at the start: a game that keeps it in its state, or lets it decide what
+  that state becomes, does not replay the same on a machine with another count.
 - **Determinism:** the engine never lets timing change game state. A job writes only its own results, and the game reads
   them after the wait. The engine never hands the game anything from the render or audio threads.
 
@@ -483,6 +485,11 @@ uint32_t npce_text_read(char *buffer, uint32_t max);   /* what has been typed, w
 void npce_pause(int on);                  /* the system's suspension: no update, so no input, until draw turns it off (section 1) */
 ```
 
+`npce_display_info` reads the window and the display as they are at the call (its size, safe area, scale, keyboard and
+full screen): a game that keeps any of it in its state, or lets it decide what that state becomes, does not
+replay the same at another window size or on another machine. Headless it reads the same on every run: no window
+(width and height 0), scale 1, no keyboard, not full screen and no switch.
+
 Drawing at any window size and shape, fullscreen and the window itself are the engine's: the picture is drawn at the
 window's own pixels, never at the console's size and scaled. A game never sees which platform it is on.
 
@@ -716,7 +723,10 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
   game that offers rebinding keeps the bindings in its own save.
 - On a touch screen the game draws its own controls, with `npce_overlay_set`, and reads the fingers itself.
   `npce_window_to_picture` gives the picture's pixel under a window pixel, for a light gun's aim or a tap on the
-  picture.
+  picture. It answers by the window's size now and the last picture drawn (its border, its pixel widths and widths by
+  line), and in a window which picture was drawn last before an update depends on timing (as for
+  `npce_sprites_events`, 3.4): from a window pixel its answer kept in game state does not replay exactly. A replay's
+  places given in the picture's pixels (below) are the way a run repeats at any size.
 - While `npce_text_input(1)` is on, a touch screen with no keyboard shows the system's keyboard, and what is typed
   reads with `npce_text_read`. The keys are still reported; the game decides what they do meanwhile. Typed text is
   kept only while it is on: a key typed while it is off never reads as text, then or later, and turning it off stops

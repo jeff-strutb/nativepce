@@ -4,6 +4,9 @@
  * package's assets. Android keeps the activity's thread; the game's main runs
  * on a thread of its own.
  */
+#ifndef _BSD_SOURCE
+#define _BSD_SOURCE     /* bionic declares funopen (a package's file as stdio) only with it */
+#endif
 #include <stdatomic.h>
 #include <android/log.h>
 #include <android/native_activity.h>
@@ -530,7 +533,6 @@ const char *host_save_dir(void) { return save_dir; }
 /* (6.12) the app's internal storage is the only place an Android app may write: nothing to choose */
 void host_set_save_in_game_folder(int on) { (void)on; }
 int host_save_in_game_folder(void) { return 0; }
-const char *host_resource_dir(void) { return ""; }
 int host_window_open(int width, int height, const char *title) { (void)width; (void)height; (void)title; return 1; }
 void host_window_close(void) {}
 int host_window_visible(void) { return host_window_handle() != NULL; }
@@ -683,8 +685,15 @@ void *host_vulkan_loader(void)
     return h ? dlsym(h, "vkGetInstanceProcAddr") : NULL;
 }
 
-/* ---- the package's assets ---- */
-void *host_asset_open(const char *path) { return AAssetManager_open(app->activity->assetManager, path, AASSET_MODE_STREAMING); }
-uint32_t host_asset_read(void *a, void *data, uint32_t size) { int n = AAsset_read((AAsset *)a, data, size); return n < 0 ? 0u : (uint32_t)n; }
-void host_asset_close(void *a) { AAsset_close((AAsset *)a); }
-int64_t host_asset_seek(void *a, int64_t offset, int whence) { return (int64_t)AAsset_seek64((AAsset *)a, (off64_t)offset, whence); }
+/* ---- the package's assets: the game's files, read as stdio through the asset manager (host.h) ---- */
+static int asset_read(void *a, char *buf, int n) { int k = AAsset_read((AAsset *)a, buf, (size_t)n); return k < 0 ? -1 : k; }
+static fpos_t asset_seek(void *a, fpos_t off, int whence) { return (fpos_t)AAsset_seek64((AAsset *)a, (off64_t)off, whence); }
+static int asset_close(void *a) { AAsset_close((AAsset *)a); return 0; }
+FILE *host_asset_file(const char *path)
+{
+    AAsset *a = AAssetManager_open(app->activity->assetManager, path, AASSET_MODE_STREAMING);
+    FILE *f = a ? funopen(a, asset_read, NULL, asset_seek, asset_close) : NULL;
+    if (a && !f)
+        AAsset_close(a);
+    return f;
+}

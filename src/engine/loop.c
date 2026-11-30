@@ -442,6 +442,7 @@ static void run_headless(void)
     while (!ended() && wait_for_render()) {
         one_update();
         eng_sound_advance(updates, game.update_hz);
+        eng_reports_print();            /* what the sound's calls reported, from this thread (report.c) */
         one_draw(0);
     }
     /* the last picture finished; the render thread's request stands, for a
@@ -530,12 +531,15 @@ static void game_thread(void *arg)
             host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
         host_mutex_unlock(hs_lock);
     }
+    if (!headless)
+        eng_reports_start();            /* the audio thread's reports printed by a thread of their own (report.c) */
     eng_sound_start(&game.music, headless, sound_path);
     if (headless)
         run_headless();
     else
         run_live();
     eng_sound_stop();
+    eng_reports_stop();                 /* and what is left, the sound stopped */
     if (game.shutdown)
         game.shutdown();
     ask_quit();

@@ -18,8 +18,8 @@ The engine is at API 1.2. The picture, sound, music files, input, saves, the dra
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
 Linux; a test game has also been seen on the Android emulator, and run on the iOS Simulator, whose screen showed
 black (open). The inspection tools, the speed measure and the audit of the source against its principles are built
-(stage 16): what the audit found is [docs/audit.md](docs/audit.md), and everything that rests on a choice not yet made is
-[docs/open.md](docs/open.md). Not begun: the other System Cards' records. No game has been converted to it yet. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md), opens with what has and has
+(stage 16): what the audit found is [docs/audit.md](docs/audit.md), six of its findings since closed (its section 9), and
+everything that rests on a choice not yet made is [docs/open.md](docs/open.md). Not begun: the other System Cards' records. No game has been converted to it yet. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md), opens with what has and has
 not been run on each platform, and keeps the record of each stage.
 
 In scope: HuCard, CD-ROM² and Super CD-ROM², Arcade Card, SuperGrafx, and the 6-button pad, multitap, mouse and Memory
@@ -187,7 +187,7 @@ the picture at other window sizes (`look.py`), ADPCM and the music player (`musi
 pipeline (`draw.py`), the inspection (`tests/inspect/inspect.py`) and these documents (`tests/docs/docs.py`) to values
 worked out by hand or to the record; `tests/audit/audit.py` holds the source to the principles and `tests/speed/speed.py`
 measures the engine's work per thread.
-Every check has been shown able to fail on a fault planted for it.
+Every call the API declares is held by a check, and every check has been shown able to fail on a fault planted for it.
 
 ## What has been run, and what has not
 

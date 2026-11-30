@@ -10,6 +10,11 @@
   scenes.py ... --prove            the planted scene, against the scene it was planted in: must differ
   scenes.py --list                 every scene, its kind and its rules; then the rules with no scene
 
+With --player the engine's own answers are held too (own.py, after stage 16): npce_sprites_events on hand-worked sprite
+lists of both sets, and npce_psg_read along a voice's steps, each against values worked out there (--only own runs
+them alone); with --prove each of own.py's faults is planted in a copy of the engine, built with no renderer, and must
+fail.
+
 Every scene names the rules of docs/hardware-rules.md it exercises. A scene is one of:
 
   COMPARE   its result does not depend on when within a line or a picture anything happens, and the rules it
@@ -29,6 +34,7 @@ TOP = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import compare as cmp
 import sound as snd
+import own
 
 CC65 = os.environ.get("NPCE_CC65", os.path.join(TOP, "tools", "toolchains", "cc65"))
 FRAMES = 60                     # the frame shot: the set-up is long done and the picture has been steady for many
@@ -2460,6 +2466,9 @@ def main():
                 print(f"{'FAIL' if bad_o else 'same'} {ORDER_PLANT}, {ORDER_NAMES[plant[0]]} played as "
                       f"{ORDER_NAMES[plant[1]]}, against its definition: {t}")
                 ok = ok and bad_o
+        if a.player:
+            print("\n-- the engine's own answers, each fault planted in a copy of the engine --")
+            ok = own.prove(os.path.join(a.out, "prove", "own")) == 0 and ok
         print("(prove: the planted scene must fail" + (", and the clean one on the engine match)" if a.player else ")"))
         return 0 if ok else 1
     bad = 0
@@ -2535,6 +2544,8 @@ def main():
         digest = hashlib.sha256(ppm[2]).hexdigest()[:12]
         print(f"{s.kind:8} {s.name:24} {ppm[0]}x{ppm[1]} {digest} runs {'same' if not same else 'DIFFER'}; "
               f"{engine}{'; ' + reading if reading else ''}{'; ' + '; '.join(status) if status else ''}")
+    if a.player and (not only or "own" in only):
+        bad += own.run(a.player, os.path.join(a.out, "own"))
     return 1 if bad else 0
 
 

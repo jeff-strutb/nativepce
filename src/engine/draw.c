@@ -70,7 +70,7 @@ npce_image npce_image_create(uint32_t w, uint32_t h, npce_image_format f)
         eng_report(call, "no memory for an inspection's copy of a %u x %u image", w, h);
         exit(70);
     }
-    eng_texture_create(eng_frame_now(), o->tex, w, h, f == NPCE_IMAGE_RGBA ? RR_BGRA8 : RR_R8U, 0);
+    eng_texture_create(eng_frame_now(), o->tex, w, h, f == NPCE_IMAGE_RGBA ? RR_BGRA8 : RR_R8U);
     return r;
 }
 
@@ -407,7 +407,7 @@ npce_mesh npce_mesh_create(uint32_t max_vertices)
     }
     words = max_vertices * 6;
     rows = (words + ENG_MESH_WIDTH - 1) / ENG_MESH_WIDTH;
-    eng_texture_create(eng_frame_now(), o->tex, ENG_MESH_WIDTH, rows, RR_R32U, 0);
+    eng_texture_create(eng_frame_now(), o->tex, ENG_MESH_WIDTH, rows, RR_R32U);
     return r;
 }
 

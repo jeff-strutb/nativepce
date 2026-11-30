@@ -21,6 +21,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -79,9 +80,14 @@ int         host_save_place(const char *want, const char *old, char *out, size_t
  * its size in bytes, ctx). Returns 0 when dir cannot be read. For the saves'
  * size limit (files.c), which counts the save folder's files. */
 int         host_dir_files(const char *dir, void (*fn)(const char *name, uint64_t size, void *ctx), void *ctx);
-/* where the program's own files are: a macOS app's Resources, else the
- * executable's folder (PORT_RESDIR overrides) */
-const char *host_resource_dir(void);
+/* the game's file `path` (its place in the game's package, folders separated by /) opened for reading as stdio,
+ * seekable; NULL when there is none. The package is a macOS or iOS app's Resources, Android's package (its assets),
+ * else the program's own folder; PORT_RESDIR names another folder where the host reads one. The engine reads the
+ * game's files through this alone (npce_asset_*, the music player's decoders), so a host decides where they are. */
+FILE       *host_asset_file(const char *path);
+/* `path` in the folder `dir` opened for reading (dir/path): host_asset_file's, for the hosts that keep the package as
+ * a folder (host/posix, host/win32) */
+FILE       *host_file_in(const char *dir, const char *path);
 
 /* ---- window and input --------------------------------------------------------- */
 enum {

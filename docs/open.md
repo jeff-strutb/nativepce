@@ -20,8 +20,8 @@ what it is told.
 | V-16 <!-- V-16 --> | Both the layer and the sprites off from a line: the backdrop or the border; timing of the burst | `NPCE_LINE_BLANK` shows the backdrop over the line's picture and the border in its margins (Beetle PCE agrees); `npce_screen.blank` the border, as a picture begins |
 | V-17 <!-- V-17 --> | Which setting gives two-plane sprites; which colours planes 2-3 give | `npce_sprite.planes` reads planes 0-1 or 2-3 as colours 0-3 (Beetle PCE's reading), any setting |
 | V-18 <!-- V-18 --> | Timing of the sprite search; the narrower count's exact numbers | `npce_limits.sprite_cells_per_line`, the count the game gives (16 the console's), the first in the list kept; none by default |
-| V-19 <!-- V-19 --> | Timing: the line overflow is raised on | `npce_sprites_events().overflow_line`: the first line a 17th cell is left out; not asserted by any check (docs/audit.md) |
-| V-20 <!-- V-20 --> | Timing: when in the line sprite 0's collision is raised | `npce_sprites_events().hit_line`: the first line of an overlap of texels; not asserted by any check |
+| V-19 <!-- V-19 --> | Timing: the line overflow is raised on | `npce_sprites_events().overflow_line`: the first line a 17th cell is left out; held on hand-worked lists by `scenes.py`'s own cases (after stage 16, `tests/scenes/own.py`) |
+| V-20 <!-- V-20 --> | Timing: when in the line sprite 0's collision is raised | `npce_sprites_events().hit_line`: the first line of an overlap of texels; held on hand-worked lists by `scenes.py`'s own cases |
 | V-23 <!-- V-23 --> | The raster count's 64 on the line before or the first line; where the interrupt falls | Line 0 is the picture's first: a conversion takes 64 from the console's value (api.md 3.6); the game says which line |
 | C-1 <!-- C-1 --> | The levels each colour step gives (UNSOURCED) | n x 255 / 7 (the engine's own rule); the scenes compare in 9-bit colours |
 | C-4 <!-- C-4 --> | Timing: where along a line a colour write lands | `NPCE_LINE_PALETTE` with `npce_line_from` at the column the game gives |
@@ -75,7 +75,7 @@ what it is told.
 |---|---|
 | 1 <!-- api 13 1 --> Every OPEN rule | As section 1 above |
 | 2 <!-- api 13 2 --> The pixel's shape with `aspect` 0 | 8:7, 6:7, 4:7 against 4:3 |
-| 3 <!-- api 13 3 --> Sprite events on the game thread | Worked out from tile texels on the CPU when asked (picture.c `npce_sprites_events`): per-texel CPU work, no pixel made; asserted by no check |
+| 3 <!-- api 13 3 --> Sprite events on the game thread | Worked out from tile texels on the CPU when asked (picture.c `npce_sprites_events`): per-texel CPU work, no pixel made; held by `scenes.py`'s own cases (after stage 16) |
 | 4 <!-- api 13 4 --> The palette's size | 512 entries |
 | 5 <!-- api 13 5 --> The engine's readings of the hardware | Section 2 above |
 | The picture 1 <!-- api the-picture 1 --> Comparison in 9-bit colours | As built (tests/scenes/compare.py) |
@@ -89,7 +89,7 @@ what it is told.
 | Drawing 4 <!-- api the-drawing-pipeline 4 --> A list over the picture, not the border | As built (`place.c` scenario 11 holds it) |
 | Drawing 5 <!-- api the-drawing-pipeline 5 --> An indexed image's texel n is entry n, 0-255 | As built: the sprites' palettes cannot be reached |
 | Drawing 6 <!-- api the-drawing-pipeline 6 --> Grey applies to a list | Not drawn (C-8) |
-| Sound 1 <!-- api sound 1 --> `npce_psg_read`'s output 0 for a voice off | As built; asserted by no check (docs/audit.md) |
+| Sound 1 <!-- api sound 1 --> `npce_psg_read`'s output 0 for a voice off | As built; held by `scenes.py`'s own cases (after stage 16: a voice never set, and one turned off) |
 | Sound 2 <!-- api sound 2 --> A 16-bit sample to `npce_psg_play` at its 16 bits | As built |
 | Sound 3 <!-- api sound 3 --> 256 PSG voices, 256 sample voices, 64 tracks, 32 rates held with no limit | As built (sound.c, music.c) |
 | Sound 4 <!-- api sound 4 --> A call at a tick sees what began strictly before | As built |

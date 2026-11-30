@@ -149,6 +149,21 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   the backdrop shows nowhere but the blank lines, which a seam at a window's edge or between strips would break, and
   `--plant seam` (a region one column wide hiding both sets) shows the check failing. The sprite check (red) is the
   plain picture's: with `--sgx` the second layer covers the backdrop behind the sprite.
+- **The engine's own answers** (after stage 16, `tests/scenes/own.py`, run with `--player`; `--only own` alone): what
+  the engine tells a game, held to values worked out by hand in `own.py` (no oracle: the timing of V-19 and V-20 is
+  OPEN, and a voice's step is the engine's own reading). `npce_sprites_events`, which the player prints each picture
+  with `SCENE_EVENTS=1`, on nine sprite lists of both sets: 16 cells a line and no overflow (a game's own limit of 8
+  changing nothing), 17 from line 20, a hit on line 37 where an earlier overlap is only texel 0, a mirrored sprite's
+  hit, a hit only from line 76 where the console's limit cut the overlapping cells away above it (and the overflow on
+  line 60), an overlap past the picture's last column (none), one above the picture (line 0), and each set answering
+  for its own list. `npce_psg_read`, by the player's `read` op, along voice 0's steps at 240 ticks a second with
+  period 100 (13125 / 88 steps a tick): running, turned off (its step kept, output 0), on again, direct (the value),
+  out of direct (from step 0), a period changed taking effect from the next step (step 25 at tick 11, where at once
+  would give 24), and a voice never set (0, 0). `--prove` with `--player` also builds the scene player from a copy of
+  the engine with each of eight faults planted (no renderer: both are worked out on the CPU), and each must fail: the
+  overflow at 17 cells, a hit on cells the limit left out, a hit on the first sprite's texel 0, a flip ignored, set 1
+  answered from set 0's list, an off voice's output its wave, a direct voice's output its wave, and a period taking
+  effect at once.
 
 
 ## 4. Sample voices, ADPCM and the music player
@@ -187,8 +202,18 @@ python3 tests/music/music.py --player build/stage7-none/tests/music_check --out 
   the decoder stalled 30 ms once in a 60 s loop: one gap, then the file's frames on from where they stopped, the
   silence reported equal to the silence heard; the slow build with the headless wait kept: every frame, and the run as
   slow as the decoder.
+- The audio thread's reports (after stage 16): a sample voice past the limit, played by the music code on the audio
+  thread itself (a run with no `--headless` on the null host, whose audio thread is the engine's own `npce audio`, with
+  no device), must be reported with the line headless gives (`nativepce: npce_voice_play: sample voice 1 (the limit 1;
+  the engine holds 256)`), and the Debug build must end with 70 from another thread. `tests/music/audio_watch.c`, a
+  library loaded into the run (`DYLD_INSERT_LIBRARIES`, macOS only: elsewhere this part says it was not run), counts
+  every call of the C library's output, allocation, locking, waiting and ending made on the thread named `npce audio`,
+  and which thread ended the run; the run with the misuse must call nothing there that the same run without it does not
+  (that run's own: the thread-local block of the thread's role made at its first touch and let go at its end, macOS's,
+  a calloc and a free). `AUDIO_WATCH_TRACE=1` writes each kind's first call's backtrace.
 - `--prove` builds the engine from a copy of its source with one fault planted: ADPCM's step 24 as 158 for 157; the loop
-  seeking `loop_from + 1`; a decoder losing the last frame of each read. Each must fail; and a decoder giving short reads
+  seeking `loop_from + 1`; a decoder losing the last frame of each read; an audio-thread report printed (and a Debug
+  build ended) where it is made, as before stage 16's audit was closed. Each must fail; and a decoder giving short reads
   and losing nothing must pass.
 
 
@@ -224,10 +249,26 @@ python3 tests/feature/feature.py --feature build/stage8-none/tests/feature --app
   once and left as they were, nothing written inside the bundle; where beside the `.app` cannot be written, the
   system's folder and a line saying so; `save` beside a bare executable. The system folder is this check's own id and
   is removed after.
+- The calls no other part held (after stage 16, `--part calls`, headless, with `tests/feature/calls.txt` and `--sound`):
+  `npce_key_name` against the engine's table (and "" past it); a replayed controller's name and label "", an absent
+  one's and the ninth's (api.md 13); `npce_cores` at least 1, the same in `init` and later, and the machine's online
+  processors where POSIX gives them (the posix host's rule); headless display and full screen (api.md 5: no window,
+  scale 1, no keyboard, both full-screen fields 0, and `npce_full_screen` changing nothing); two groups of jobs begun
+  together and waited for in the other order, every result right, and none for no jobs; the profiler's zones (outer 2
+  ms around inner 1 ms and outer again 1 ms: at least 4 and 1, summed, an end with nothing begun ignored; 33 names giving
+  `NPCE_PROFILE_ZONES`, the 33rd left out; 20 levels and back, a zone after still timed; no frame figure below 0, and
+  the audio thread's 0 headless); and the music code's messages, update u sending u: all 40 taken, in order, u at tick
+  4u - 3 (the first at 0), the first tick of the sound made after its update. Its sound: a square wave from tick 0,
+  muted from tick 120 to 240, every sample exactly 0 from sample 24,000 to 45,952 and the wave before and after
+  (mute takes effect for the whole piece of sound its tick runs in, up to 2,048 samples before it: headless the
+  silence runs from 23,200 to 47,200, recorded, not held).
 - `--prove` plants, each in a copy of the source: a replayed line taken an update late; controllers 4 to 7 dropped; the
   pointer's movement across lost; `npce_window_to_picture` ignoring the border; a save written a byte short; a second
   writer thread; the limit not kept; the folder's saves not counted; `npce_save_write` waiting for the write; an asset
-  read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`; the list in the order
+  read a byte short; a missing asset given a handle; the headless host reading the working folder; `npce_key_name(0x12)`
+  "Alt"; a label for an absent controller; `npce_cores` one short; full screen asked headless; a group of jobs one
+  short; a zone's time not summed; every second message to the music code lost; mute ignored; the macOS folder named
+  `<id>-saves`; the list in the order
   written; the names' first bytes compared signed; the room wrapping past the limit; the list read from the folder as
   it is now. And the game putting
   `npce_seconds()` into its state, run with sleeps. Each must fail.
@@ -495,10 +536,12 @@ python3 tests/speed/speed.py --build build/s16-metal --out build/s16-speed/mac -
 `tests/audit/audit.py` (stage 16) reads the tree and prints what it finds against the principles, each with file and
 line: every call declared and whether a check holds it, every loop over pixels or texels in `src`, leftovers and names of
 another console or the card, the modules' includes and tables, platform conditionals, what each host leaves empty, what
-the audio thread can reach, what a game-thread call reads that is not the updates and input, that the build's version is
+the audio thread's calls can reach (no output, allocation, lock, wait, file or ending: a report from there is queued,
+`report.c`), what a game-thread call reads that is not the updates and input, that the build's version is
 the API's, and that [open.md](open.md) lists every open rule and reading. Each finding is held to a record in the script
 saying what it is; a new one, or a recorded one no longer found, fails. `--prove` plants a fault for each part in a copy
-of the tree, and each must fail. What it found is [audit.md](audit.md).
+of the tree, and each must fail (the audio part two: an allocation in the mix, and a print on the audio thread's report
+path). What it found is [audit.md](audit.md).
 
 ```bash
 python3 tests/audit/audit.py --prove

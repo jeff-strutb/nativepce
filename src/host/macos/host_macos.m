@@ -93,7 +93,7 @@ void host_init(int argc, char **argv)
     }
 }
 
-const char *host_resource_dir(void)
+static const char *resource_dir(void)
 {
     static char res[1024];
     const char *e = getenv("PORT_RESDIR");
@@ -107,6 +107,8 @@ const char *host_resource_dir(void)
     }
     return res;
 }
+
+FILE *host_asset_file(const char *path) { return host_file_in(resource_dir(), path); }
 
 void host_shutdown(void)
 {

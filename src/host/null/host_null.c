@@ -69,7 +69,7 @@ void *host_vulkan_loader(void)
 /* no window, so no display (rr_vulkan.c's surface on Linux) */
 void *host_x11_display(void) { return NULL; }
 
-/* where the program's own files are (host.h): PORT_RESDIR's folder when it is set, else the game's package as the
+/* where the program's own files are (host_asset_file reads from it): PORT_RESDIR's folder when it is set, else the game's package as the
    other hosts have it: the program's folder (what tools/npce-build headless makes), or, for a program inside a macOS
    app bundle, its Contents/Resources; the working folder only when the program's place cannot be read */
 #if defined(_WIN32)
@@ -106,7 +106,7 @@ static int program_path(char *out, size_t n)
 }
 #endif
 
-const char *host_resource_dir(void)
+static const char *resource_dir(void)
 {
     static char here[1024];
     const char *e = getenv("PORT_RESDIR");
@@ -135,6 +135,8 @@ const char *host_resource_dir(void)
         strcpy(here + len - 5, "Resources");
     return here;
 }
+
+FILE *host_asset_file(const char *path) { return host_file_in(resource_dir(), path); }
 
 const char *host_save_dir(void) { return s_save; }
 /* (6.12) tests keep build/<id>/save whatever a game asks */

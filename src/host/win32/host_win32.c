@@ -56,6 +56,13 @@ int host_dir_files(const char *dir, void (*fn)(const char *name, uint64_t size, 
 }
 
 /* ---- the save folder: the game's own, or the system's (host.h) ---------------------- */
+FILE *host_file_in(const char *dir, const char *path)
+{
+    char full[1400];
+    snprintf(full, sizeof full, "%s/%s", dir, path);
+    return fopen(full, "rb");
+}
+
 int host_save_place(const char *want, const char *old, char *out, size_t n, char *note, size_t note_n)
 {
     char probe[2 * MAX_PATH + 32], mark[2 * MAX_PATH + 32], pat[2 * MAX_PATH + 8], from[2 * MAX_PATH + 8], to[2 * MAX_PATH + 8], tmp[2 * MAX_PATH + 16];

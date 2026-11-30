@@ -863,7 +863,7 @@ uint32_t npce_music_receive(void *buffer, uint32_t max)
 {
     static const char call[] = "npce_music_receive";
     uint32_t h, t, size = 0, i;
-    if (!eng_on(call, ENG_AUDIO) || !queue)
+    if (!eng_on_audio(call) || !queue)
         return 0;
     h = atomic_load(&queue_head);
     t = atomic_load(&queue_tail);
@@ -872,7 +872,7 @@ uint32_t npce_music_receive(void *buffer, uint32_t max)
     for (i = 0; i < 4; i++)
         size |= (uint32_t)queue[(t + i) % queue_size] << (8 * i);
     if (size > max) {
-        eng_report(call, "a message of %u bytes for a buffer of %u", size, max);
+        eng_report_audio(call, "a message of %u bytes for a buffer of %u", size, max);
         atomic_store(&queue_tail, (t + 4 + size) % queue_size);
         return 0;
     }
@@ -885,10 +885,10 @@ uint32_t npce_music_receive(void *buffer, uint32_t max)
 static int voice_ok(const char *call, uint32_t v)
 {
     uint32_t lim = atomic_load(&limit_voices);
-    if (!eng_on(call, ENG_AUDIO))
+    if (!eng_on_audio(call))
         return 0;
     if (v >= MAX_VOICES || (lim && v >= lim)) {
-        eng_report(call, "voice %u (the limit %u; the engine holds %d)", v, lim, MAX_VOICES);
+        eng_report_audio(call, "voice %u (the limit %u; the engine holds %d)", v, lim, MAX_VOICES);
         return 0;
     }
     if (!voice[v].used) {
@@ -907,7 +907,7 @@ void npce_psg_mode(uint32_t v, npce_psg_kind mode)
     if (!voice_ok(call, v))
         return;
     if (mode != NPCE_PSG_OFF && mode != NPCE_PSG_WAVE && mode != NPCE_PSG_DIRECT) {
-        eng_report(call, "mode %d", (int)mode);
+        eng_report_audio(call, "mode %d", (int)mode);
         return;
     }
     x = &voice[v];
@@ -934,12 +934,12 @@ void npce_psg_wave(uint32_t v, const uint8_t steps[32])
     if (!voice_ok(call, v))
         return;
     if (!steps) {
-        eng_report(call, "no steps");
+        eng_report_audio(call, "no steps");
         return;
     }
     for (k = 0; k < 32; k++)
         if (steps[k] > 31) {
-            eng_report(call, "step %d is %u: steps are 0-31", k, steps[k]);
+            eng_report_audio(call, "step %d is %u: steps are 0-31", k, steps[k]);
             return;
         }
     x = &voice[v];
@@ -956,7 +956,7 @@ void npce_psg_period(uint32_t v, uint16_t period)
     if (!voice_ok(call, v))
         return;
     if (period > 4095) {
-        eng_report(call, "period %u: 0-4095", period);
+        eng_report_audio(call, "period %u: 0-4095", period);
         return;
     }
     voice[v].period = period;                               /* from the next step (provisional) */
@@ -968,7 +968,7 @@ void npce_psg_volume(uint32_t v, uint8_t level, uint8_t left, uint8_t right)
     if (!voice_ok(call, v))
         return;
     if (level > 31 || left > 15 || right > 15) {
-        eng_report(call, "level %u, left %u, right %u: 0-31 and 0-15", level, left, right);
+        eng_report_audio(call, "level %u, left %u, right %u: 0-31 and 0-15", level, left, right);
         return;
     }
     voice[v].level = level;
@@ -984,7 +984,7 @@ void npce_psg_direct(uint32_t v, uint8_t step)
     if (!voice_ok(call, v))
         return;
     if (step > 31) {
-        eng_report(call, "step %u: 0-31", step);
+        eng_report_audio(call, "step %u: 0-31", step);
         return;
     }
     x = &voice[v];
@@ -1004,8 +1004,8 @@ void npce_psg_play(uint32_t v, npce_sample s, uint32_t rate_mhz)
     if (!voice_ok(call, v))
         return;
     if (!smp || !rate_mhz || smp->format == NPCE_SAMPLE_ADPCM) {
-        eng_report(call, "sample %u at %u mHz%s", s.id, rate_mhz,
-                   smp && smp->format == NPCE_SAMPLE_ADPCM ? ": an ADPCM sample is a sample voice's (npce_voice_play)" : "");
+        eng_report_audio(call, "sample %u at %u mHz%s", s.id, rate_mhz,
+                         smp && smp->format == NPCE_SAMPLE_ADPCM ? ": an ADPCM sample is a sample voice's (npce_voice_play)" : "");
         return;
     }
     x = &voice[v];
@@ -1029,7 +1029,7 @@ void npce_psg_noise(uint32_t v, uint8_t on, uint8_t rate)
     if (!voice_ok(call, v))
         return;
     if (rate > 31) {
-        eng_report(call, "rate %u: 0-31", rate);
+        eng_report_audio(call, "rate %u: 0-31", rate);
         return;
     }
     x = &voice[v];
@@ -1049,7 +1049,7 @@ void npce_psg_lfo(uint8_t depth, uint8_t rate, uint8_t hold)
     if (!voice_ok(call, 0) || !voice_ok(call, 1))
         return;
     if (depth > 3) {
-        eng_report(call, "depth %u: 0-3", depth);
+        eng_report_audio(call, "depth %u: 0-3", depth);
         return;
     }
     one = &voice[1];
@@ -1071,10 +1071,10 @@ void npce_psg_balance(uint8_t left, uint8_t right)
 {
     static const char call[] = "npce_psg_balance";
     int v;
-    if (!eng_on(call, ENG_AUDIO))
+    if (!eng_on_audio(call))
         return;
     if (left > 15 || right > 15) {
-        eng_report(call, "left %u, right %u: 0-15", left, right);
+        eng_report_audio(call, "left %u, right %u: 0-15", left, right);
         return;
     }
     gbal_l = left;
@@ -1101,7 +1101,7 @@ npce_psg_state npce_psg_read(uint32_t v)
 
 void npce_sound_mute(int on)
 {
-    if (eng_on("npce_sound_mute", ENG_AUDIO))
+    if (eng_on_audio("npce_sound_mute"))
         muted = on != 0;
 }
 
@@ -1110,10 +1110,10 @@ void npce_sound_mute(int on)
 static SVoice *svoice_of(const char *call, uint32_t v)
 {
     uint32_t lim = atomic_load(&limit_svoices);
-    if (!eng_on(call, ENG_AUDIO))
+    if (!eng_on_audio(call))
         return NULL;
     if (v >= MAX_SVOICES || (lim && v >= lim)) {
-        eng_report(call, "sample voice %u (the limit %u; the engine holds %d)", v, lim, MAX_SVOICES);
+        eng_report_audio(call, "sample voice %u (the limit %u; the engine holds %d)", v, lim, MAX_SVOICES);
         return NULL;
     }
     if (!svoice[v].used) {
@@ -1135,16 +1135,16 @@ void npce_voice_play(uint32_t v, const npce_voice *p)
         return;
     smp = p && p->sample.id && p->sample.id < MAX_SAMPLES ? atomic_load(&samples[p->sample.id]) : NULL;
     if (!smp) {
-        eng_report(call, "sample %u is not loaded", p ? p->sample.id : 0);
+        eng_report_audio(call, "sample %u is not loaded", p ? p->sample.id : 0);
         return;
     }
     stop_at = p->length ? p->start + p->length : smp->count;
     if (p->start >= smp->count || stop_at > smp->count || stop_at < p->start) {
-        eng_report(call, "start %u, length %u: the sample has %u", p->start, p->length, smp->count);
+        eng_report_audio(call, "start %u, length %u: the sample has %u", p->start, p->length, smp->count);
         return;
     }
     if (p->end > NPCE_END_LOOP || (!p->rate_mhz && (smp->format != NPCE_SAMPLE_ADPCM || p->adpcm_rate > 15))) {
-        eng_report(call, "end %u, rate_mhz %u, adpcm_rate %u", p->end, p->rate_mhz, p->adpcm_rate);
+        eng_report_audio(call, "end %u, rate_mhz %u, adpcm_rate %u", p->end, p->rate_mhz, p->adpcm_rate);
         return;
     }
     whole = 1000u * (uint64_t)fs * (uint64_t)Q;             /* tu a value, times its rate in mHz */

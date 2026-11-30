@@ -11,32 +11,17 @@
  * multisampled (rr_samples) with depth and stencil, cleared when its pass
  * begins and resolved straight into the window's drawable when it ends.
  * With no drawable (a window that is gone or hidden, or none: headless, but
- * for RR_DRAW) the window's pass does not run; and when the frame has no pass into the picture
- * target, no pass but a texture's does (what only the window's pass reads is
- * left out with it). A frame that has one is an interlaced picture, state
- * that builds up from one picture to the next: all its passes but the
- * window's run on every picture, drawable or not. The frame target and the two extra targets
- * are made the same way, multisampled with depth and stencil, but resolved
- * into textures of their own (RR_TEX_FRAME, RR_TEX_EXTRA0, RR_TEX_EXTRA1)
- * for a later pass to read. The picture target is the window's size, one
- * sample a pixel, and keeps what was drawn into it from one frame to the
- * next (RR_TEX_PICTURE). A side target (RR_TARGET_SIDE, the pass's `layer` of
- * RR_SIDES) is a window-sized target made the same way with the pass's own
- * `samples`, resolved into its own texture (RR_TEX_SIDE0 - layer); with
- * `samples` 1 it is not multisampled and is drawn straight into its texture.
- * It is cleared to the pass's colour, turned like the other window-sized
- * targets, and run again for a read like the extra ones. A target is made
- * when passes draw into it, and let go of after some frames in which none does.
- * A texture target is one of the frame's textures made with RR_TEX_TARGET.
- * A pass into the picture or a texture clears it to the pass's colour, or
- * keeps what it held (`load`; a target just made, and neither written nor
- * drawn into since, is cleared; a write keeps its texels, the frame's order
- * holding); a colour texture made with RR_TEX_MIPS has its smaller levels
- * made from the first when a pass into it asks (`mips`). A
- * texture made with RR_TEX_ARRAY has `layers` layers; a pass draws into one
- * of them (`layer`), and makes that layer's smaller levels. A texture just
- * made reads 0 in every texel, level and layer until it is written or drawn
- * into, on every backend; so does a binding with no texture.
+ * for RR_DRAW) the window's pass does not run, and neither does any other:
+ * nothing is kept from one picture to the next but the frame's textures. A
+ * side target (RR_TARGET_SIDE, the pass's `layer` of RR_SIDES) is a
+ * window-sized target made the same way with the pass's own `samples`,
+ * resolved into its own texture (RR_TEX_SIDE0 - layer) for a later pass to
+ * read; with `samples` 1 it is not multisampled and is drawn straight into
+ * its texture. It is cleared to the pass's colour and turned like the
+ * window's. A side target is made when a pass draws into it, and let go of
+ * after some frames in which none does. A texture just made reads 0 in every
+ * texel until it is written, on every backend; so does a binding with no
+ * texture.
  *
  * Orientation. Where the display is turned from the picture (a phone held
  * sideways), the window and every window-sized target take the display's own
@@ -49,26 +34,26 @@
  * backend keeps a reference to the last frame it ran (its owner leaves it
  * whole until a later frame has been run), and rr_read runs that frame's
  * passes again, the window's into a texture of the window's size, and reads
- * that; of a frame with a pass into the picture target only the window's pass
- * is run again (the picture is already that frame's).
+ * that.
  *
  * Spaces. A draw in RR_SPACE_VIEW is in the frame's own units (width x
  * height), shown at its aspect, centred in the target and as large as fits
  * (rr_view): the viewport. With no window and no RR_SIZE, the window-sized
- * targets are the units themselves and are filled; a texture target is
- * placed the same way with a window or without. RR_SPACE_TARGET covers the
- * whole target.
+ * targets are the units themselves and are filled. RR_SPACE_TARGET covers
+ * the whole target.
  *
  * Programs. A program is a vertex and a fragment stage, compiled into the
- * backend (rr_spv.h, rr_msl.h, rr_dxil.h, from src/render/shaders). It reads
+ * backend (rr_spv.h, rr_msl.h, rr_dxil.h, from src/engine/shaders by
+ * src/render/shaders/build.sh). It reads
  * the draw's uniform block (binding 0), the frame's words (binding 1) and up
  * to nine textures (bindings 2-10): binding 2 sampled at its texels, bindings
  * 3 and 4 with their levels (a sampler of linear, anisotropic filtering is set for a game's own
  * shader; the engine's programs read them with texelFetch at a level they choose): 3 the
  * texture repeating, 4 transparent outside it; bindings 5-7 integer
  * textures read at their texels; bindings 8, 9 and 10 arrays of layers,
- * filtered: 8 repeating, 9 and 10 transparent outside; a texture of
- * another kind than its binding's reads as nothing there. It
+ * filtered: 8 repeating, 9 and 10 transparent outside (no texture of the
+ * frame's is an array: they read as nothing); a texture of another kind
+ * than its binding's reads as nothing there. It
  * draws `vertices` vertices of each of `instances` instances, with nothing
  * in vertex buffers, as triangles. A game's shader takes the place of a
  * program's fragment stage.
@@ -85,27 +70,17 @@
 #include <stdint.h>
 
 #define RR_SIDES 8              /* the most side targets a frame draws into */
-#define RR_PROGRAMS 13          /* programs compiled into the backend: the engine's (engine/shaders/programs.h), then the renderer's own */
+#define RR_PROGRAMS 10          /* programs compiled into the backend: the engine's (engine/shaders/programs.h) */
 #define RR_CLIP_PROGRAM 7       /* the engine's instanced mesh program (programs.h P_LIST_MESH): its vertex stage writes clip distances, which a Vulkan device without shaderClipDistance lacks: it is then left out and its draws skipped */
-#define RR_SHOW 10              /* a texture copied a pixel for a pixel (binding 2, the target's size; i[0].y mirrored, then i[0].x quarter turns clockwise: the engine sets neither, the backend does where it gives an interlaced picture back unturned) */
-#define RR_MIPS 11              /* a level made from the one before (binding 2): each texel the mean of four, rounded half up in the shader, the same on every GPU */
-#define RR_MIPS_LAYER 12        /* the same for a layer of an array (binding 2, an array of one layer) */
 #define RR_TEX_SLOTS 11         /* bindings 2, 3, 4: colour textures; 5, 6, 7: integer textures; 8, 9, 10: colour arrays; 11, 12: colour textures */
 
 /* texture formats */
 enum { RR_R8U, RR_R32U, RR_BGRA8 };
-#define RR_TEX_TARGET 1         /* a texture drawn into */
-#define RR_TEX_MIPS 2           /* with every smaller level, down to 1 x 1 (colour only) */
-#define RR_TEX_ARRAY 4          /* an array of layers (colour only) */
-/* textures that are no texture of the frame's: the targets, resolved (the window's own is no texture to read) */
-#define RR_TEX_EXTRA0 (-1)
-#define RR_TEX_EXTRA1 (-2)
-#define RR_TEX_FRAME (-3)
-#define RR_TEX_PICTURE (-4)
-#define RR_TEX_SIDE0 (-5)       /* side target k's: RR_TEX_SIDE0 - k, k < RR_SIDES */
+/* a texture that is no texture of the frame's: a side target, resolved (the window's own is no texture to read) */
+#define RR_TEX_SIDE0 (-1)       /* side target k's: RR_TEX_SIDE0 - k, k < RR_SIDES */
 
 /* pass targets */
-enum { RR_TARGET_FRAME, RR_TARGET_EXTRA0, RR_TARGET_EXTRA1, RR_TARGET_TEXTURE, RR_TARGET_PICTURE, RR_TARGET_WINDOW, RR_TARGET_SIDE };
+enum { RR_TARGET_WINDOW, RR_TARGET_SIDE };
 
 /* blend states: what a draw does to the colour there; rgba the target's, s the draw's */
 enum {
@@ -135,8 +110,8 @@ enum { RR_SPACE_VIEW, RR_SPACE_TARGET };
    number: bit 0 set if the API's clip y is down (else up), bits 1-2 the
    quarter turns clockwise and bit 3 the mirroring, left to right first, that
    a window-sized target is drawn with where the display is turned from the
-   picture (common.glsl oriented); the rest is the program's. A texture
-   target is never turned. A window-sized target's own size is the turned
+   picture (common.glsl oriented); the rest is the program's. A
+   window-sized target's own size is the turned
    one: width and height in f[0] are the picture's orientation's, which
    normalise the units, and the backend turns the draw's viewport and
    scissor with it. */
@@ -158,19 +133,18 @@ typedef struct rr_cmd {
                                    on Vulkan and Direct3D 12, float on Metal) */
     uint16_t shader;            /* a game's shader in place of the fragment stage; 0 none */
     uint32_t uniform;           /* its block in the frame's */
-    int32_t tex[RR_TEX_SLOTS];  /* the frame's textures, or RR_TEX_EXTRA*; 0 none */
+    int32_t tex[RR_TEX_SLOTS];  /* the frame's textures, or RR_TEX_SIDE0 - k; 0 none */
     uint32_t vertices, instances;
 } rr_cmd;
 
 typedef struct rr_pass {
     uint8_t target;
-    uint8_t load, mips;         /* keep what the target held; then make a texture's smaller levels */
     uint8_t depth_own;          /* RR_TARGET_SIDE's: its depth is 32-bit float, the clip z the draws give kept as it is (the
                                    whole range 0 to 1), without stencil: a pass of draws that use no stencil. Only where
                                    rr_depth_own() */
     uint8_t depth_greater;      /* with depth_own: nearer is greater or equal (else less or equal) */
     float depth_clear;          /* with depth_own: the depth it is cleared to (the farthest: 1 for less, 0 for greater) */
-    uint32_t texture, layer;    /* RR_TARGET_TEXTURE's, and its layer if an array; RR_TARGET_SIDE's, which of RR_SIDES */
+    uint32_t layer;             /* RR_TARGET_SIDE's: which of RR_SIDES */
     uint32_t samples;           /* RR_TARGET_SIDE's samples a pixel (1, 2, 4, 8, 16: at most rr_samples_at_most's) */
     float clear[4];             /* the colour it is cleared to */
     size_t first, count;        /* its draws */
@@ -181,9 +155,8 @@ typedef struct rr_pass {
 enum { RR_TEX_CREATE, RR_TEX_WRITE };
 typedef struct rr_tex_op {
     uint32_t id;
-    uint8_t op, format, flags;
+    uint8_t op, format;
     uint32_t x, y, w, h;        /* a creation's size is w x h */
-    uint32_t layers;            /* an array's, at its creation */
     size_t at;
 } rr_tex_op;
 
@@ -213,7 +186,7 @@ typedef struct rr_frame {
     float between;
 } rr_frame;
 
-/* the samples a pixel of the window, frame and extra targets have: 8 where the
+/* the samples a pixel of the window's target has: 8 where the
    device has them for the formats the screens use, else 4; fixed when the
    renderer opens (after it, any thread) */
 int  rr_samples(void);

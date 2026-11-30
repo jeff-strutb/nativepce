@@ -89,6 +89,13 @@ static int copy_file(const char *from, const char *to)
     return ok;
 }
 
+FILE *host_file_in(const char *dir, const char *path)
+{
+    char full[1400];
+    snprintf(full, sizeof full, "%s/%s", dir, path);
+    return fopen(full, "rb");
+}
+
 int host_save_place(const char *want, const char *old, char *out, size_t n, char *note, size_t note_n)
 {
     char probe[1500], mark[1500], from[1500], to[1500];

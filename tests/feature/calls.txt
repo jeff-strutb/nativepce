@@ -1,0 +1,2 @@
+# the calls part (feature.c --part calls): controller 0 on, its south button held, from update 1
+1 controller=0,1

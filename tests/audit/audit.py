@@ -101,19 +101,19 @@ HELD = {
     "npce_run": "tests/link.c", "npce_updates": "tests/link.c", "npce_quit": "tests/feature/feature.c",
     "npce_seconds": "tests/feature/feature.c", "npce_pause": "tests/feature/feature.c",
     "npce_jobs": "tests/feature/feature.c",
-    "npce_jobs_begin": "- example only (Glowjar): its replay's state hash and pictures",
-    "npce_jobs_wait": "- example only (Glowjar): its replay's state hash and pictures",
-    "npce_cores": "- example only (Glowjar prints it); no check",
-    "npce_profile_begin": "- example only (Glowjar); no check of a zone's time",
-    "npce_profile_end": "- example only (Glowjar); no check of a zone's time",
-    "npce_profile_frame": "- example and tests/speed (stage 16) read it; nothing asserts its figures",
+    "npce_jobs_begin": "tests/feature/feature.c",
+    "npce_jobs_wait": "tests/feature/feature.c",
+    "npce_cores": "tests/feature/feature.c",
+    "npce_profile_begin": "tests/feature/feature.c",
+    "npce_profile_end": "tests/feature/feature.c",
+    "npce_profile_frame": "tests/feature/feature.c",
     "npce_picture_read": "tests/draw/features.c", "npce_display_info": "tests/feature/feature.c",
-    "npce_full_screen": "- example only (Glowjar's options); never run in a check",
+    "npce_full_screen": "tests/feature/feature.c",
     "npce_overlay_set": "tests/draw/features.c", "npce_text_input": "tests/feature/feature.c",
     "npce_text_read": "tests/feature/feature.c", "npce_window_to_picture": "tests/feature/feature.c",
-    "npce_key_name": "- examples only (their prompts); no check of a name",
-    "npce_controller_name": "- called nowhere: no check, no example",
-    "npce_controller_label": "- example only (Glowjar's prompts); no check",
+    "npce_key_name": "tests/feature/feature.c",
+    "npce_controller_name": "tests/feature/feature.c",
+    "npce_controller_label": "tests/feature/feature.c",
     "npce_save_write": "tests/feature/feature.c", "npce_save_read": "tests/feature/feature.c",
     "npce_save_delete": "tests/feature/feature.c", "npce_save_in_game_folder": "tests/feature/feature.c",
     "npce_save_limit_set": "tests/feature/feature.c", "npce_save_space": "tests/feature/feature.c",
@@ -126,7 +126,7 @@ HELD = {
     "npce_map_write_pce": "tests/scenes/player.c", "npce_palette_write": "tests/scenes/player.c",
     "npce_palette_write_rgb": "tests/inspect/scene.c", "npce_layer_set": "tests/scenes/player.c",
     "npce_sprites_set": "tests/scenes/player.c", "npce_sprites_show": "tests/scenes/player.c",
-    "npce_sprites_events": "- tests/scenes/player.c prints it under SCENE_EVENTS for a check by hand; nothing asserts it",
+    "npce_sprites_events": "tests/scenes/player.c",
     "npce_windows_set": "tests/scenes/player.c", "npce_line": "tests/scenes/player.c",
     "npce_line_from": "tests/scenes/player.c", "npce_lines": "tests/inspect/scene.c",
     "npce_image_create": "tests/draw/features.c", "npce_image_write": "tests/draw/features.c",
@@ -138,15 +138,13 @@ HELD = {
     "npce_draw_depth_order": "tests/draw/depth.c", "npce_mesh_create": "tests/draw/mesh.c",
     "npce_mesh_write": "tests/draw/mesh.c", "npce_draw_mesh": "tests/draw/mesh.c",
     "npce_sample_load": "tests/music/music_check.c", "npce_sound_limits_set": "tests/music/music_check.c",
-    "npce_music_send": "- tests/scenes/player.c sends under SCENE_MESSAGES for a check by hand; the examples use it",
-    "npce_music_receive": "- tests/scenes/player.c, by hand (SCENE_MESSAGES); the examples use it",
+    "npce_music_send": "tests/feature/feature.c", "npce_music_receive": "tests/feature/feature.c",
     "npce_psg_mode": "tests/scenes/player.c", "npce_psg_wave": "tests/scenes/player.c",
     "npce_psg_period": "tests/scenes/player.c", "npce_psg_volume": "tests/scenes/player.c",
     "npce_psg_direct": "tests/scenes/player.c", "npce_psg_play": "tests/scenes/player.c",
     "npce_psg_noise": "tests/scenes/player.c", "npce_psg_lfo": "tests/scenes/player.c",
     "npce_psg_balance": "tests/scenes/player.c",
-    "npce_psg_read": "- tests/scenes/player.c has a `read` op, and no scene uses it: nothing asserts it",
-    "npce_sound_mute": "- tests/scenes/player.c has a `mute` op, and no scene uses it; Glowjar calls it",
+    "npce_psg_read": "tests/scenes/player.c", "npce_sound_mute": "tests/feature/feature.c",
     "npce_voice_play": "tests/music/music_check.c", "npce_voice_stop": "tests/music/music_check.c",
     "npce_voice_volume": "tests/music/music_check.c", "npce_voice_fade": "tests/music/music_check.c",
     "npce_voice_read": "tests/music/music_check.c",
@@ -199,23 +197,10 @@ def part_api(root):
     return r
 
 
-KNOWN_API = {
-    "not held by a check: npce_controller_name": "VIOLATION of 'every call held by a check': called nowhere",
-    "not held by a check: npce_controller_label": "gap: example only",
-    "not held by a check: npce_key_name": "gap: examples only",
-    "not held by a check: npce_cores": "gap: example only",
-    "not held by a check: npce_full_screen": "gap: example only; never run in a window by a check",
-    "not held by a check: npce_jobs_begin": "gap: example only (its replay's hash would change if a job were lost)",
-    "not held by a check: npce_jobs_wait": "gap: example only (as npce_jobs_begin)",
-    "not held by a check: npce_profile_begin": "gap: example only",
-    "not held by a check: npce_profile_end": "gap: example only",
-    "not held by a check: npce_profile_frame": "gap: read, never asserted",
-    "not held by a check: npce_sprites_events": "VIOLATION: built (api.md 3.4, V-19, V-20) and asserted nowhere",
-    "not held by a check: npce_psg_read": "VIOLATION: built (api.md 6.3) and asserted nowhere",
-    "not held by a check: npce_sound_mute": "gap: built (api.md 6.5); only Glowjar calls it",
-    "not held by a check: npce_music_send": "gap: the message queue (api.md 6.1, 6.5) checked only by hand",
-    "not held by a check: npce_music_receive": "gap: as npce_music_send",
-}
+# (closed after stage 16: npce_sprites_events and npce_psg_read, built and asserted nowhere, are held by the scene
+# player's own cases, tests/scenes/own.py; the twelve calls held only by the examples or by hand, by the feature check's
+# calls part; each shown failing on a fault planted in the engine)
+KNOWN_API = {}
 
 # ---- pixels -----------------------------------------------------------------------------------------------------------
 
@@ -231,9 +216,9 @@ KNOWN_PIXELS = {
     "src/engine/picture.c:map_put": "an inspection writing a map's entries (stage 16)",
     "src/engine/loop.c:write_shot": "--shots: the read-back picture written to a file, byte by byte (a copy of the GPU's "
                                     "pixels)",
-    "src/render/d3d12/rr_d3d12.c:record_texops": "a texture write's rows copied into the upload heap at its row pitch "
-                                                 "(texture data the engine was given, not a pixel)",
 }
+# (after stage 16, rr_d3d12.c record_texops is no longer found: the second loop it was found by cleared a texture target's
+# views, removed with the texture targets; its one loop left copies a write's rows into the upload heap, texture data)
 
 
 def part_pixels(root):
@@ -285,8 +270,9 @@ def part_leftovers(root):
 
 
 NSHVC = "nativeshvc's own words, adapted with credit (same owner and licence): a credit, not a leftover"
-INTERLACE = ("LEFTOVER: nativeshvc's interlaced picture (the SNES's), a picture target kept between frames; the PC Engine "
-             "has no interlace and compose.c never makes that pass: dead in every backend")
+# (closed after stage 16: nativeshvc's interlaced picture target, its frame, extra and texture targets, their textures,
+# the texture flags for targets, mipmaps and arrays, the programs RR_SHOW, RR_MIPS and RR_MIPS_LAYER, and the Direct3D 12
+# swap chain's 256 x 224 default, removed from rr.h and every backend)
 KNOWN_LEFTOVERS = {
     "src/engine/compose.c nativeshvc": NSHVC, "src/engine/draw.c nativeshvc": NSHVC,
     "src/engine/picture.c nativeshvc": NSHVC, "src/engine/picture.h nativeshvc": NSHVC,
@@ -297,18 +283,7 @@ KNOWN_LEFTOVERS = {
     "src/engine/shaders/common.glsl snes": "a credit's words: the SNES's colour maths and Mode 7 left out",
     "src/engine/shaders/common.glsl mode 7": "as above",
     "src/engine/shaders/list_fs.glsl snes": "a credit's words: the SNES's colour maths left out",
-    "src/render/rr.h interlaced": INTERLACE, "src/render/metal/rr_metal.m interlaced": INTERLACE,
-    "src/render/vulkan/rr_vulkan.c interlaced": INTERLACE, "src/render/d3d12/rr_d3d12.c interlaced": INTERLACE,
-    "src/render/d3d12/rr_d3d12.c const 224": ("LEFTOVER: the swap chain's size before the window gives one is 256 x 224, "
-                                              "the SNES's picture (the PC Engine's default is 256 x 240); harmless, the "
-                                              "window's size replaces it"),
 }
-for _n in ("RR_TARGET_FRAME", "RR_TARGET_EXTRA0", "RR_TARGET_EXTRA1", "RR_TARGET_TEXTURE", "RR_TARGET_PICTURE",
-           "RR_TEX_FRAME", "RR_TEX_EXTRA0", "RR_TEX_EXTRA1", "RR_TEX_EXTRA", "RR_TEX_PICTURE", "RR_TEX_MIPS", "RR_MIPS",
-           "RR_MIPS_LAYER", "RR_SHOW", "RR_TEX_ARRAY", "RR_TEX_TARGET"):
-    KNOWN_LEFTOVERS["rr.h unused by the engine: " + _n] = (
-        "LEFTOVER: nativeshvc's targets, textures and programs for its SNES picture (colour maths' frame and extra "
-        "targets, the interlaced picture, its mipmaps); no pass of this engine uses it")
 for _n in ("RR_BLENDS", "RR_CLIP_PROGRAM", "RR_CULL_", "RR_CULL_BACK", "RR_CULL_FRONT", "RR_CULL_NONE", "RR_DEPTHS",
            "RR_DRAW", "RR_PROGRAMS", "RR_SIZE", "RR_STENCILS", "RR_STENCIL_OFF", "RR_TEX_SLOTS"):
     KNOWN_LEFTOVERS["rr.h unused by the engine: " + _n] = (
@@ -368,11 +343,9 @@ def part_platform(root):
     return r
 
 
-KNOWN_PLATFORM = {
-    "src/engine/files.c __ANDROID__": ("VIOLATION of principle 10 (a new platform is one host and one renderer): the "
-                                       "engine's game data reads Android's package through the host under #ifdef, "
-                                       "where every other host gives a folder; for the maintainer"),
-}
+# (closed after stage 16: the engine's game data read Android's package under #ifdef __ANDROID__ in files.c; the host
+# gives every game file now, host.h host_asset_file)
+KNOWN_PLATFORM = {}
 
 # ---- hosts -------------------------------------------------------------------------------------------------------------------
 
@@ -419,7 +392,6 @@ for _h in ("ios", "android"):
     for _n in ("set_save_in_game_folder", "save_in_game_folder", "window_show", "window_close", "full_screen_switch",
                "window_full_screen", "window_set_full_screen"):
         KNOWN_HOSTS["%s does nothing in host_%s" % (_h, _n)] = "a phone: the system owns the window and the save folder (api.md 5, 8)"
-KNOWN_HOSTS["android does nothing in host_resource_dir"] = "Android's files are in its package, read through the host (files.c)"
 KNOWN_HOSTS["android does nothing in host_window_open"] = "the activity's window comes from the system"
 KNOWN_HOSTS["android does nothing in host_windowed"] = "a phone's window is the app's whole screen"
 KNOWN_HOSTS["android does nothing in host_set_app_name"] = "the manifest names the app"
@@ -457,8 +429,10 @@ def reach(fns, roots, stop=()):
 
 
 AUDIO_BAD = {"malloc", "calloc", "realloc", "free", "fopen", "fclose", "fread", "fwrite", "fprintf", "printf", "fputs",
-             "fflush", "exit", "getenv", "host_mutex_lock", "host_cond_wait", "host_sleep_ms", "host_thread_join",
-             "pthread_mutex_lock", "pthread_cond_wait", "usleep", "nanosleep", "Sleep"}
+             "vfprintf", "vprintf", "puts", "putc", "fputc", "putchar", "snprintf", "vsnprintf", "sprintf", "write",
+             "fflush", "exit", "_Exit", "abort", "getenv", "host_mutex_lock", "host_cond_wait", "host_cond_broadcast",
+             "host_sleep_ms", "host_thread_join", "host_thread_start", "pthread_mutex_lock", "pthread_cond_wait",
+             "pthread_cond_signal", "usleep", "nanosleep", "Sleep"}
 
 
 def part_audio(root):
@@ -475,12 +449,9 @@ def part_audio(root):
     return r
 
 
-KNOWN_AUDIO = {
-    "reaches fprintf": ("VIOLATION of the audio thread's rule (api.md 6.5): a game's misuse of an audio-thread call is "
-                        "reported by eng_report, which writes to stderr from the audio thread (and in a debug build "
-                        "ends the run); for the maintainer how a report leaves that thread"),
-    "reaches exit": "the same path: eng_report ends a debug build (api.md 0: errors end the run in debug builds)",
-}
+# (closed after stage 16: a misuse of an audio-thread call was reported by eng_report, writing to stderr and in a debug
+# build ending the run from the audio thread; its reports are queued now, report.c, and printed by another thread)
+KNOWN_AUDIO = {}
 
 # ---- determinism ------------------------------------------------------------------------------------------------------------
 
@@ -521,18 +492,18 @@ KNOWN_DETERMINISM = {
     "npce_profile_begin reads real time": "profiling", "npce_profile_end reads real time": "profiling",
     "npce_pause reads real time": "the system's suspension: the clock stops (api.md 1)",
     "npce_track_read reads the audio thread (the mix's state)": "KNOWN to the maintainer (api.md 13, 'Not settled')",
-    "npce_display_info reads the window": "the window's size and safe area: a game that keeps them in its state "
-                                          "does not replay at another size (api.md 5 does not say so: a GAP in the document)",
+    "npce_display_info reads the window": "documented (api.md 5, after stage 16): the window and display at the call; "
+                                          "kept in game state, a run does not replay at another size or machine",
     "npce_display_info reads the display": "as above", "npce_display_info reads the machine": "as above",
-    "npce_cores reads the machine": "the machine's cores (api.md 2): a game that keeps it in its state does not replay "
-                                    "on another machine; not said in api.md 2 (GAP)",
+    "npce_cores reads the machine": "documented (api.md 2, after stage 16): the machine's; kept in game state, a run "
+                                    "does not replay on a machine with another count",
     "npce_picture_read reads the render thread's picture": "documented (api.md 10): the picture, for checks",
     "npce_full_screen reads the machine": "whether the window can be switched: an action, nothing read back",
     "npce_sprites_events reads the last picture drawn": "documented (api.md 3.4): does not replay exactly when kept",
     "npce_window_to_picture reads the window": "the window's size, with the last picture (below)",
-    "npce_window_to_picture reads the last picture drawn": ("GAP: in a window, which picture was drawn last before an "
-                                                            "update depends on timing (as npce_sprites_events, which "
-                                                            "api.md 3.4 says; api.md 7 does not say it of this call)"),
+    "npce_window_to_picture reads the last picture drawn": ("documented (api.md 7, after stage 16): in a window which "
+                                                            "picture was drawn last before an update depends on timing, as "
+                                                            "for npce_sprites_events (3.4)"),
     "npce_save_in_game_folder reads the file system": "the save folder in use (api.md 8): the machine's, by design",
 }
 
@@ -602,7 +573,7 @@ PARTS = {"version": (part_version, {}), "api": (part_api, KNOWN_API), "pixels": 
          "audio": (part_audio, KNOWN_AUDIO), "determinism": (part_determinism, KNOWN_DETERMINISM),
          "open": (part_open, {})}
 
-# each plant: a file of the copy changed, and the part that must fail
+# each plant: a file of the copy changed, and the part that must fail (the key's part: its name before any "/")
 PLANTS = {
     "version": ("CMakeLists.txt", "project(nativepce VERSION ", "project(nativepce VERSION 9"),
     "api": ("include/npce/npce.h", "uint32_t npce_cores(void);", "uint32_t npce_cores(void);\nvoid npce_planted(void);"),
@@ -614,6 +585,8 @@ PLANTS = {
     "hosts": ("src/host/linux/host_linux.c", "void host_message_box(", "void host_message_box_x("),
     "audio": ("src/engine/sound.c", "static void sv_set(SVoice *x, int64_t t, double w)\n{",
               "static void sv_set(SVoice *x, int64_t t, double w)\n{\n    free(malloc(1));"),
+    "audio/print": ("src/engine/report.c", "    va_start(ap, fmt);\n    queued(call, fmt, ap);",
+                    "    fprintf(stderr, \"nativepce: %s\\n\", call);\n    va_start(ap, fmt);\n    queued(call, fmt, ap);"),
     "determinism": ("src/engine/files.c", "uint32_t npce_save_space(void)\n{", "uint32_t npce_save_space(void)\n{\n    (void)host_ticks_ns();"),
     "open": ("docs/hardware-rules.md", "**V-4. Scroll.**", "**OPEN:** planted.\n\n**V-4. Scroll.**"),
 }
@@ -646,7 +619,8 @@ def main():
         print("audit: %s" % ("FAILED" if bad else "passed (every finding recorded; see docs/audit.md)"))
         sys.exit(1 if bad else 0)
     failed = 0
-    for name, (path, old, new) in PLANTS.items():
+    for key, (path, old, new) in PLANTS.items():
+        name = key.split("/")[0]
         if only and name not in only:
             continue
         d = tempfile.mkdtemp(prefix="npce-audit-")
@@ -662,7 +636,7 @@ def main():
             fn, known = PARTS[name]
             r = fn(d)
             n = r.judge(known)
-            print("%s plant %s (%s): %s" % ("ok" if n else "FAIL", name, path,
+            print("%s plant %s (%s): %s" % ("ok" if n else "FAIL", key, path,
                                             "fails: " + "; ".join(l.strip() for l in r.lines if l.strip().startswith(("NEW", "STALE")))[:300]
                                             if n else "passed"))
             failed += not n

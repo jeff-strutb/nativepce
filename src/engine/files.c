@@ -1,9 +1,6 @@
 /* files.c: saves and game data. Saves are the game's own files in its save folder (the
  * system's, or the game's own where it asked and the host can), written off the game's thread, in the order written;
  * a read waits for earlier writes of the same run. Game data is read from the game's package. */
-#if defined(__ANDROID__) && !defined(_BSD_SOURCE)
-#define _BSD_SOURCE     /* bionic declares funopen (an asset as a FILE, for the music player) only with it */
-#endif
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -319,30 +316,14 @@ int npce_save_in_game_folder(void)
     return eng_on("npce_save_in_game_folder", ENG_GAME) ? host_save_in_game_folder() : 0;
 }
 
-/* ---- game data ---- */
+/* ---- game data: the game's package, as the host has it (host_asset_file) ---- */
 #define MAX_ASSETS 64
-#ifdef __ANDROID__
-/* inside the package: the host's (host_android.c) */
-void *host_asset_open(const char *path);
-uint32_t host_asset_read(void *a, void *data, uint32_t size);
-void host_asset_close(void *a);
-typedef void AssetFile;
-#define ASSET_OPEN(full, path) host_asset_open(path)
-#define ASSET_READ(a, d, n) host_asset_read(a, d, n)
-#define ASSET_CLOSE(a) host_asset_close(a)
-#else
-typedef FILE AssetFile;
-#define ASSET_OPEN(full, path) fopen(full, "rb")
-#define ASSET_READ(a, d, n) ((uint32_t)fread(d, 1, n, a))
-#define ASSET_CLOSE(a) fclose(a)
-#endif
-static AssetFile *assets[MAX_ASSETS + 1];
+static FILE *assets[MAX_ASSETS + 1];
 
 npce_asset npce_asset_open(const char *path)
 {
     static const char call[] = "npce_asset_open";
     npce_asset r = { 0 };
-    char full[1400];
     int i;
     if (!eng_on(call, ENG_GAME | ENG_JOB))
         return r;
@@ -356,8 +337,7 @@ npce_asset npce_asset_open(const char *path)
         eng_report(call, "more than %d open", MAX_ASSETS);
         return r;
     }
-    snprintf(full, sizeof full, "%s/%s", host_resource_dir(), path);
-    if (!(assets[i] = ASSET_OPEN(full, path)))
+    if (!(assets[i] = host_asset_file(path)))
         return r;
     r.id = (uint32_t)i;
     return r;
@@ -367,38 +347,22 @@ uint32_t npce_asset_read(npce_asset a, void *data, uint32_t size)
 {
     if (!eng_on("npce_asset_read", ENG_GAME | ENG_JOB) || !a.id || a.id > MAX_ASSETS || !assets[a.id])
         return 0;
-    return ASSET_READ(assets[a.id], data, size);
+    return (uint32_t)fread(data, 1, size, assets[a.id]);
 }
 
 /* a file of the game's package as stdio, for the music player's decoders (decoders.c), which read and seek it; called
    off the audio thread */
-#ifdef __ANDROID__
-int64_t host_asset_seek(void *a, int64_t offset, int whence);
-static int asset_fread(void *a, char *buf, int n) { return (int)host_asset_read(a, buf, (uint32_t)n); }
-static fpos_t asset_fseek(void *a, fpos_t off, int whence) { return (fpos_t)host_asset_seek(a, (int64_t)off, whence); }
-static int asset_fclose(void *a) { host_asset_close(a); return 0; }
-#endif
 FILE *eng_asset_file(const char *path)
 {
-    char full[1400];
     if (!path || strstr(path, ".."))
         return NULL;
-#ifdef __ANDROID__
-    {
-        void *a = host_asset_open(path);
-        (void)full;
-        return a ? funopen(a, asset_fread, NULL, asset_fseek, asset_fclose) : NULL;
-    }
-#else
-    snprintf(full, sizeof full, "%s/%s", host_resource_dir(), path);
-    return fopen(full, "rb");
-#endif
+    return host_asset_file(path);
 }
 
 void npce_asset_close(npce_asset a)
 {
     if (eng_on("npce_asset_close", ENG_GAME | ENG_JOB) && a.id && a.id <= MAX_ASSETS && assets[a.id]) {
-        ASSET_CLOSE(assets[a.id]);
+        fclose(assets[a.id]);
         assets[a.id] = NULL;
     }
 }

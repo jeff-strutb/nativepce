@@ -32,13 +32,14 @@ What each check must give (worked out by hand in feature.c or below):
   flag; <id>-save beside the .app with it (npce_save_in_game_folder 1), carrying the system's saves over once; the
   fallback to the system's folder when beside the .app cannot be written; save beside a bare executable
 """
-import argparse, os, shutil, stat, subprocess, sys, time
+import argparse, array, os, shutil, stat, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import remote     # NPCE_REMOTE=target.json: the check run on another machine (tests/remote.py), its folder synced
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.join(ROOT, "tests", "feature")
 REPLAY = os.path.join(HERE, "replay.txt")
+CALLS = os.path.join(HERE, "calls.txt")
 PLACE = os.path.join(HERE, "place.txt")
 ASSETS = os.path.join(HERE, "assets")
 GAME_ID = "npce-feature"
@@ -307,6 +308,36 @@ def asset_checks(exe, out):
               "assets beside the program, run from another folder")
 
 
+def calls_checks(exe, out):
+    """feature.c --part calls (after stage 16): the calls no other part held, headless; and npce_sound_mute in its sound.
+    The music code plays a square wave on voice 0 from tick 0 (240 a second: tick t at output sample 200 t, 48,000 Hz),
+    mutes at tick 120 (sample 24,000) and unmutes at tick 240 (48,000): silent, every sample exactly 0, from 24,000 to
+    48,000 less a piece of sound the engine makes at a time (at most 2,048 samples: mute takes effect for the whole
+    piece its tick runs in, which api.md does not settle, so only what holds either way is held), and sounding before
+    and after"""
+    print("\n-- the calls no other part held (api.md 2, 5, 6.1, 6.5, 7, 9), headless --")
+    cwd = os.path.join(out, "calls")
+    fresh(cwd)
+    snd = os.path.join(cwd, "calls.raw")
+    game_part(exe, "calls", headless(["--input", CALLS, "--sound", snd], 90), cwd, "the calls part")
+    if not os.path.exists(snd):
+        say(False, "npce_sound_mute: no sound file written")
+        return
+    a = array.array("h")
+    with open(snd, "rb") as f:
+        a.frombytes(f.read())
+    n = len(a) // 2
+    silent = all(v == 0 for v in a[2 * 24000:2 * (48000 - 2048)])
+    peak_before = max(abs(v) for v in a[:2 * (24000 - 2048)]) if n > 24000 else 0
+    peak_after = max(abs(v) for v in a[2 * 48000:]) if n > 48000 else 0
+    first = next((i for i in range(n) if all(v == 0 for v in a[2 * i:2 * i + 200])), -1)
+    last = next((i for i in range(max(first, 0), n) if any(a[2 * i:2 * i + 2])), -1)
+    say(n == 72000 and silent and peak_before > 3000 and peak_after > 3000,
+        f"npce_sound_mute: {n} samples; muted at tick 120 and unmuted at tick 240: silent from 24,000 to 45,952 "
+        f"({'every sample 0' if silent else 'NOT silent'}), the wave before (peak {peak_before}) and after (peak "
+        f"{peak_after}); the silence runs from sample {first} to {last} (recorded: each a piece's start)")
+
+
 def app_exe(app):
     return os.path.join(app, "Contents", "MacOS", os.path.splitext(os.path.basename(app))[0])
 
@@ -452,11 +483,11 @@ def prove(a, out, plain_log):
                           "    while (first || busy)\n        host_cond_wait(idle, lock, HOST_WAIT_FOREVER);\n"
                           "    host_mutex_unlock(lock);\n")],
          "npce_save_write waiting for the write", lambda e, o: save_checks(e, o)),
-        ("asset-short", [(D + "files.c", "#define ASSET_READ(a, d, n) ((uint32_t)fread(d, 1, n, a))",
-                          "#define ASSET_READ(a, d, n) ((uint32_t)fread(d, 1, (n) > 1 ? (n) - 1 : (n), a))   /* PLANT */")],
+        ("asset-short", [(D + "files.c", "    return (uint32_t)fread(data, 1, size, assets[a.id]);",
+                          "    return (uint32_t)fread(data, 1, size > 1 ? size - 1 : size, assets[a.id]);   /* PLANT */")],
          "an asset read a byte short each read", lambda e, o: asset_checks(e, o)),
-        ("asset-missing", [(D + "files.c", "    if (!(assets[i] = ASSET_OPEN(full, path)))\n        return r;\n    r.id = (uint32_t)i;",
-                            "    assets[i] = ASSET_OPEN(full, path);\n    r.id = (uint32_t)i;   /* PLANT: a handle even when missing */\n"
+        ("asset-missing", [(D + "files.c", "    if (!(assets[i] = host_asset_file(path)))\n        return r;\n    r.id = (uint32_t)i;",
+                            "    assets[i] = host_asset_file(path);\n    r.id = (uint32_t)i;   /* PLANT: a handle even when missing */\n"
                             "    if (!assets[i])\n        return r;")],
          "a missing asset given a handle", lambda e, o: asset_checks(e, o)),
         ("null-resdir", [("src/host/null/host_null.c", "    if (here[0])\n        return here;\n",
@@ -464,6 +495,31 @@ def prove(a, out, plain_log):
          "the headless host reading the working folder, not the program's package", lambda e, o: asset_checks(e, o)),
     ]
     plants += [
+        ("key-name", [(D + "input.c", '{ 0x12, "Option" }', '{ 0x12, "Alt" }   /* PLANT */')],
+         "npce_key_name(0x12) Alt", lambda e, o: calls_checks(e, o)),
+        ("label-absent", [(D + "input.c", '    if (!eng_on("npce_controller_label", ENG_GAME) || c >= CONTROLLERS || !pad_on[c])',
+                           '    if (!eng_on("npce_controller_label", ENG_GAME) || c >= CONTROLLERS)   /* PLANT */')],
+         "a label given for a controller that is not there", lambda e, o: calls_checks(e, o)),
+        ("cores-less", [(D + "jobs.c", "uint32_t npce_cores(void) { return cores; }",
+                         "uint32_t npce_cores(void) { return cores - 1; }   /* PLANT */")],
+         "npce_cores one short", lambda e, o: calls_checks(e, o)),
+        ("full-screen-headless", [("src/engine/loop.c", '    if (eng_on("npce_full_screen", ENG_GAME) && host_full_screen_switch())',
+                                   '    if (eng_on("npce_full_screen", ENG_GAME))   /* PLANT: asked where it cannot be */')],
+         "full screen asked headless, where there is no window", lambda e, o: calls_checks(e, o)),
+        ("jobs-short", [(D + "jobs.c", "        g->count = count;", "        g->count = count ? count - 1 : 0;   /* PLANT */"),
+                        (D + "jobs.c", "    for (i = 0; i < count; i++)\n        fn(context, i);",
+                         "    for (i = 0; i + 1 < count; i++)   /* PLANT */\n        fn(context, i);")],
+         "a group of jobs one short", lambda e, o: calls_checks(e, o)),
+        ("zones-not-summed", [("src/engine/loop.c", "        zones[zone_stack[zone_depth].zone].ns += host_ticks_ns() - zone_stack[zone_depth].at;",
+                               "        zones[zone_stack[zone_depth].zone].ns = host_ticks_ns() - zone_stack[zone_depth].at;   /* PLANT */")],
+         "a zone's time the last span's, not summed", lambda e, o: calls_checks(e, o)),
+        ("messages-halved", [(D + "sound.c", "    atomic_store(&queue_head, (h + 4 + size) % queue_size);\n}",
+                              "    {\n        static int every_other;   /* PLANT: every second message lost */\n"
+                              "        if ((every_other ^= 1) == 0)\n            return;\n    }\n"
+                              "    atomic_store(&queue_head, (h + 4 + size) % queue_size);\n}")],
+         "every second message to the music code lost", lambda e, o: calls_checks(e, o)),
+        ("mute-ignored", [(D + "sound.c", "        if (muted)\n            l = r = 0;\n", "        /* PLANT: mute ignored */\n")],
+         "npce_sound_mute ignored", lambda e, o: calls_checks(e, o)),
         ("text-while-off", [(D + "input.c", "    if (!text_on)\n        return;\n", "    /* PLANT: kept while off too */\n")],
          "typed text kept while text input is off", lambda e, o: replay_checks(e, o)),
         ("text-off-ignored", [(D + "input.c", "void eng_input_text_on(int on) { text_on = on; }",
@@ -558,6 +614,7 @@ def main():
     asset_checks(a.feature, out)
     place_checks(a.feature, out, a.app)
     pause_checks(a.feature, out, a.app)
+    calls_checks(a.feature, out)
     if a.app:
         app_checks(a.app, out)
     clean = not failures

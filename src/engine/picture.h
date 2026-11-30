@@ -125,7 +125,7 @@ extern eng_overlay eng_overlays[NPCE_OVERLAYS];
 uint32_t eng_texture_id(void);
 /* a texture's creation, or a write of its texels (returned: w * h * bytes a
    texel to fill), in the frame being filled */
-void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format, int flags);
+void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format);
 uint8_t *eng_texture_write(rr_frame *f, uint32_t id, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int bytes);
 
 /* the cells a sprite shows on each of its rows under a limit of `cells`

@@ -9,8 +9,8 @@
  * into the swapchain's image (the multisampled colour, depth and stencil are
  * transient). One frame is in flight at a time, so writing a buffer never
  * races the GPU. A frame read back (rr_read) is run again: the backend keeps
- * a reference to the last frame it ran, and its passes but the textures' are
- * recorded again, the window's into an image. Vulkan's loader is found at run
+ * a reference to the last frame it ran, and its passes are recorded again,
+ * the window's into an image. Vulkan's loader is found at run
  * time.
  */
 #define VK_NO_PROTOTYPES
@@ -58,28 +58,21 @@ static const Program programs[RR_PROGRAMS] = { RR_PROGRAM_TABLE };
 #define MAX_TEXTURES 16384
 #define MAX_SHADERS 256
 #define COLOUR VK_FORMAT_B8G8R8A8_UNORM     /* the renderer's own colour targets */
-#define UNUSED_FRAMES 120                   /* an extra target unused this many frames is let go */
+#define UNUSED_FRAMES 120                   /* a side target unused this many frames is let go */
 
 typedef struct { VkBuffer b; VkDeviceMemory m; void *at; VkDeviceSize size; } Buf;
-/* an image: v its view of every level (and layer), fv of the first level
-   (drawn into, through f); an array's layers' first levels lv, through lf;
-   fresh: not drawn into yet (each layer's, an array's); a target with
-   smaller levels: each layer's each level its own view (mv, layer * levels +
-   level) and, past the first, a framebuffer (mf), its level made from the
-   one before by the renderer's own program */
+/* an image and its view (an array's of its one layer: the empty array the array bindings read) */
 typedef struct {
     VkImage i;
     VkDeviceMemory m;
-    VkImageView v, fv, *lv, *mv;
-    VkFramebuffer f, *lf, *mf;
-    uint8_t *fresh;
-    int w, h, format, levels, layers, array, target, made, unready;
+    VkImageView v;
+    int w, h, format, array, made, unready;
 } Image;
 
-/* what a pass draws into: the multisampled screens with depth and stencil, an
-   8-bit or 32-bit integer texture, a colour texture or the picture, or the
-   window (a screen in the swapchain's format) */
-enum { KIND_SCREEN, KIND_INDEX, KIND_INDEX32, KIND_COLOUR, KIND_WINDOW, KIND_OWN, KINDS };   /* KIND_OWN: a side target with a depth of its own (rr_pass.depth_own) */
+/* what a pass draws into: a screen of the renderer's colour with depth and stencil (a side target, or the window's pass
+   drawn into an image), the window (a screen in the swapchain's format), or a side target with a depth of its own
+   (rr_pass.depth_own) */
+enum { KIND_SCREEN, KIND_WINDOW, KIND_OWN, KINDS };
 
 static VkInstance inst;
 static VkPhysicalDevice phys;
@@ -108,8 +101,8 @@ static int sc_ew, sc_eh;                /* the picture's size: the surface's in 
 static int sc_turning;                  /* frames in a row the surface gave the window's size with its sides exchanged */
 static int sc_iw, sc_ih;                /* the images', in the display's own orientation */
 static int sc_turns;                    /* quarter turns clockwise the picture is given in them */
-/* render passes, [load]: cleared, or what it held kept; the window's is in the swapchain's format */
-static VkRenderPass rp_screen, rp_colour[2], rp_index[2], rp_index32[2], rp_window;
+/* render passes: a screen's at the window's samples, the window's (in the swapchain's format) */
+static VkRenderPass rp_screen, rp_window;
 static VkRenderPass rp_side[5], rp_own[5];   /* by log2 of the samples; rp_own: a depth of 32-bit float, no stencil */         /* a side target's, by log2 of its samples: made when first used; [0] one sample, no resolve */
 static int pass_samples, samples_have;  /* the screens' samples a pixel; the counts the device has (a bit each) */
 static VkDescriptorSetLayout set_layout;
@@ -122,10 +115,9 @@ static VkSemaphore sem_acquire;
 static VkShaderModule vert_mod[RR_PROGRAMS], frag_mod[RR_PROGRAMS], game_mods[MAX_SHADERS];
 static Image tex[MAX_TEXTURES];
 static Image none_colour, none_index, none_array;
-/* the screens by index: 0 the frame, 1 and 2 the extra targets, 3 and on the side targets (RR_SIDES); each resolved
-   into screen_res, or a side target at one sample drawn into it */
-#define SCREENS (3 + RR_SIDES)
-static Image screen_ms[SCREENS], screen_ds[SCREENS], screen_res[SCREENS], picture;   /* and the picture */
+/* the screens by index: the side targets (RR_SIDES); each resolved into screen_res, or at one sample drawn into it */
+#define SCREENS RR_SIDES
+static Image screen_ms[SCREENS], screen_ds[SCREENS], screen_res[SCREENS];
 /* RR_DRAW (read at rr_open): with no window, the window's pass is run too, into draw_img (never read or shown) */
 static int draw_all;
 static Image draw_ms, draw_ds, draw_img;
@@ -134,12 +126,11 @@ static void sink_free(void);
 static Image win_ms, win_ds;            /* the window's multisampled colour (the swapchain's format) and depth, with the swapchain */
 static VkFramebuffer screen_fb[SCREENS];
 static int screen_w[SCREENS], screen_h[SCREENS], screen_samp[SCREENS], screen_own[SCREENS];
-static uint64_t screen_used[SCREENS], picture_used, frame_no;
+static uint64_t screen_used[SCREENS], frame_no;
 static Buf ubuf, dbuf, staging, readback;
 static int last_w, last_h, ever;
 static const rr_frame *last_frame;      /* the last frame run, for rr_read: its owner leaves it whole until a later one is run */
 static float last_aspect;
-static int last_turns, last_mirror;     /* the orientation that frame's window-sized targets were drawn in */
 static uint64_t views_gen = 1;          /* changes whenever a view or buffer a set holds is made again */
 
 /* a call that must work, failed: said in the log, then the end */
@@ -227,30 +218,8 @@ static VkShaderModule shader(const void *code, size_t bytes)
 
 static void image_free(Image *t)
 {
-    int k;
     if (t->made)
         views_gen++;
-    for (k = 0; t->lv && k < t->layers; k++) {
-        if (t->lf && t->lf[k])
-            vkDestroyFramebuffer(dev, t->lf[k], NULL);
-        if (t->lv[k])
-            vkDestroyImageView(dev, t->lv[k], NULL);
-    }
-    for (k = 0; t->mv && k < t->layers * t->levels; k++) {
-        if (t->mf[k])
-            vkDestroyFramebuffer(dev, t->mf[k], NULL);
-        if (t->mv[k])
-            vkDestroyImageView(dev, t->mv[k], NULL);
-    }
-    free(t->mv);
-    free(t->mf);
-    free(t->lv);
-    free(t->lf);
-    free(t->fresh);
-    if (t->f)
-        vkDestroyFramebuffer(dev, t->f, NULL);
-    if (t->fv && t->fv != t->v)
-        vkDestroyImageView(dev, t->fv, NULL);
     if (t->v)
         vkDestroyImageView(dev, t->v, NULL);
     if (t->i) {
@@ -260,20 +229,9 @@ static void image_free(Image *t)
     memset(t, 0, sizeof *t);
 }
 
-static int levels_of(int w, int h)
-{
-    int n = 1;
-    while ((w > 1 || h > 1) && n < 16) {
-        w = w > 1 ? w / 2 : 1;
-        h = h > 1 ? h / 2 : 1;
-        n++;
-    }
-    return n;
-}
-
-/* an image; transient ones (never kept past their pass) in lazily allocated memory where the GPU has it */
-static void image_make_layers(Image *t, VkFormat f, int w, int h, int samples, int levels, int layers, int array, VkImageUsageFlags usage,
-                              VkImageAspectFlags aspect)
+/* an image of one level and one layer (`array`: viewed as an array of it); transient ones (never kept past their pass)
+   in lazily allocated memory where the GPU has it */
+static void image_make_as(Image *t, VkFormat f, int w, int h, int samples, int array, VkImageUsageFlags usage, VkImageAspectFlags aspect)
 {
     VkImageCreateInfo ci = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
     VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
@@ -286,8 +244,8 @@ static void image_make_layers(Image *t, VkFormat f, int w, int h, int samples, i
     ci.extent.width = (uint32_t)w;
     ci.extent.height = (uint32_t)h;
     ci.extent.depth = 1;
-    ci.mipLevels = (uint32_t)levels;
-    ci.arrayLayers = (uint32_t)layers;
+    ci.mipLevels = 1;
+    ci.arrayLayers = 1;
     ci.samples = (VkSampleCountFlagBits)samples;
     ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = usage;
@@ -306,37 +264,12 @@ static void image_make_layers(Image *t, VkFormat f, int w, int h, int samples, i
     vi.viewType = array ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
     vi.format = f;
     vi.subresourceRange.aspectMask = aspect;
-    vi.subresourceRange.levelCount = (uint32_t)levels;
-    vi.subresourceRange.layerCount = (uint32_t)layers;
-    if ((e = vkCreateImageView(dev, &vi, NULL, &t->v)) != VK_SUCCESS)
-        fail("vkCreateImageView", e);
-    t->fv = t->v;
-    vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.subresourceRange.levelCount = 1;
     vi.subresourceRange.layerCount = 1;
-    if (array) {
-        int k;
-        t->lv = (VkImageView *)calloc((size_t)layers, sizeof *t->lv);
-        t->lf = (VkFramebuffer *)calloc((size_t)layers, sizeof *t->lf);
-        if (!t->lv || !t->lf)
-            exit(70);
-        for (k = 0; k < layers; k++) {
-            vi.subresourceRange.baseArrayLayer = (uint32_t)k;
-            if ((e = vkCreateImageView(dev, &vi, NULL, &t->lv[k])) != VK_SUCCESS)
-                fail("vkCreateImageView", e);
-        }
-    } else if (levels > 1) {
-        if ((e = vkCreateImageView(dev, &vi, NULL, &t->fv)) != VK_SUCCESS)
-            fail("vkCreateImageView", e);
-    }
-    t->fresh = (uint8_t *)malloc((size_t)layers);
-    if (!t->fresh)
-        exit(70);
-    memset(t->fresh, 1, (size_t)layers);
+    if ((e = vkCreateImageView(dev, &vi, NULL, &t->v)) != VK_SUCCESS)
+        fail("vkCreateImageView", e);
     t->w = w;
     t->h = h;
-    t->levels = levels;
-    t->layers = layers;
     t->array = array;
     t->made = 1;
     t->unready = (usage & VK_IMAGE_USAGE_SAMPLED_BIT) != 0;   /* to be made readable before anything reads it */
@@ -344,7 +277,7 @@ static void image_make_layers(Image *t, VkFormat f, int w, int h, int samples, i
 
 static void image_make(Image *t, VkFormat f, int w, int h, int samples, VkImageUsageFlags usage, VkImageAspectFlags aspect)
 {
-    image_make_layers(t, f, w, h, samples, 1, 1, 0, usage, aspect);
+    image_make_as(t, f, w, h, samples, 0, usage, aspect);
 }
 
 static VkFramebuffer framebuffer(VkRenderPass rp, const VkImageView *views, uint32_t n, int w, int h)
@@ -361,35 +294,6 @@ static VkFramebuffer framebuffer(VkRenderPass rp, const VkImageView *views, uint
     if ((e = vkCreateFramebuffer(dev, &fi, NULL, &fb)) != VK_SUCCESS)
         fail("vkCreateFramebuffer", e);
     return fb;
-}
-
-/* a colour target's views of each layer's each level, and framebuffers for
-   all but the first (mv, mf), its smaller levels drawn from them */
-static void mip_views(Image *t, VkFormat f, VkRenderPass rp)
-{
-    int ly, lv, n = t->layers * t->levels;
-    VkResult e;
-    t->mv = (VkImageView *)calloc((size_t)n, sizeof *t->mv);
-    t->mf = (VkFramebuffer *)calloc((size_t)n, sizeof *t->mf);
-    if (!t->mv || !t->mf)
-        exit(70);
-    for (ly = 0; ly < t->layers; ly++)
-        for (lv = 0; lv < t->levels; lv++) {
-            VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
-            int k = ly * t->levels + lv, w = t->w >> lv ? t->w >> lv : 1, h = t->h >> lv ? t->h >> lv : 1;
-            vi.image = t->i;
-            vi.viewType = t->array ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
-            vi.format = f;
-            vi.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-            vi.subresourceRange.baseMipLevel = (uint32_t)lv;
-            vi.subresourceRange.levelCount = 1;
-            vi.subresourceRange.baseArrayLayer = (uint32_t)ly;
-            vi.subresourceRange.layerCount = 1;
-            if ((e = vkCreateImageView(dev, &vi, NULL, &t->mv[k])) != VK_SUCCESS)
-                fail("vkCreateImageView (a level's)", e);
-            if (lv)
-                t->mf[k] = framebuffer(rp, &t->mv[k], 1, w, h);
-        }
 }
 
 static void barrier_levels(VkImage i, uint32_t layer, uint32_t level, uint32_t count, VkImageLayout from, VkImageLayout to, VkAccessFlags src,
@@ -531,14 +435,12 @@ static VkRenderPass render_pass(VkFormat f, int samples, int screen, VkAttachmen
 
 int rr_depth_own(void) { return have_d32; }
 
-static int integer_kind(int kind) { return kind == KIND_INDEX || kind == KIND_INDEX32; }
-
-/* blending, where the target can blend: an integer target never does */
-static void blend_of(VkPipelineColorBlendAttachmentState *a, int blend, int kind)
+/* blending: every target is a colour one */
+static void blend_of(VkPipelineColorBlendAttachmentState *a, int blend)
 {
     memset(a, 0, sizeof *a);
     a->colorWriteMask = blend == RR_BLEND_NOCOLOUR ? 0 : 0xF;
-    a->blendEnable = blend == RR_BLEND_OVER && !integer_kind(kind);
+    a->blendEnable = blend == RR_BLEND_OVER;
     a->colorBlendOp = a->alphaBlendOp = VK_BLEND_OP_ADD;
     a->srcColorBlendFactor = a->srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     a->dstColorBlendFactor = a->dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -568,11 +470,8 @@ static VkRenderPass pass_of_kind(int kind, int samples)
 {
     switch (kind) {
     case KIND_OWN: return own_pass(samples);
-    case KIND_SCREEN: return samples == pass_samples ? rp_screen : side_pass(samples);
-    case KIND_INDEX: return rp_index[0];
-    case KIND_INDEX32: return rp_index32[0];
     case KIND_WINDOW: return rp_window;
-    default: return rp_colour[0];
+    default: return samples == pass_samples ? rp_screen : side_pass(samples);
     }
 }
 
@@ -654,7 +553,7 @@ static VkPipeline pipe_of(int program, int fshader, int blend, int depth, int st
     rs.frontFace = (rast & 7) != 0 && ((rast & 7) - 1) & 1 ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
     rs.depthBiasEnable = (rast & 8) != 0;
     rs.lineWidth = 1;
-    ms.rasterizationSamples = kind == KIND_SCREEN || kind == KIND_OWN ? (VkSampleCountFlagBits)samples : kind == KIND_WINDOW ? (VkSampleCountFlagBits)pass_samples : VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = kind == KIND_WINDOW ? (VkSampleCountFlagBits)pass_samples : (VkSampleCountFlagBits)samples;
     memset(&so, 0, sizeof so);
     so.failOp = so.passOp = so.depthFailOp = VK_STENCIL_OP_KEEP;
     so.compareOp = VK_COMPARE_OP_EQUAL;
@@ -671,7 +570,7 @@ static VkPipeline pipe_of(int program, int fshader, int blend, int depth, int st
     dsi.stencilTestEnable = stencil != RR_STENCIL_OFF && kind != KIND_OWN;
     dsi.front = dsi.back = so;
     dsi.maxDepthBounds = 1;
-    blend_of(&ba, blend, kind);
+    blend_of(&ba, blend);
     cb.attachmentCount = 1;
     cb.pAttachments = &ba;
     ds.dynamicStateCount = rs.depthBiasEnable ? 6 : 5;
@@ -683,7 +582,7 @@ static VkPipeline pipe_of(int program, int fshader, int blend, int depth, int st
     ci.pViewportState = &vp;
     ci.pRasterizationState = &rs;
     ci.pMultisampleState = &ms;
-    ci.pDepthStencilState = kind == KIND_SCREEN || kind == KIND_WINDOW || kind == KIND_OWN ? &dsi : NULL;
+    ci.pDepthStencilState = &dsi;
     ci.pColorBlendState = &cb;
     ci.pDynamicState = &ds;
     ci.layout = layout;
@@ -792,14 +691,8 @@ static VkImageView slot_view(int32_t t, int slot)
 {
     static uint64_t said;
     const Image *r = NULL;
-    if (t == RR_TEX_FRAME)
-        r = &screen_res[0];
-    else if (t == RR_TEX_EXTRA0 || t == RR_TEX_EXTRA1)
-        r = &screen_res[t == RR_TEX_EXTRA0 ? 1 : 2];
-    else if (t == RR_TEX_PICTURE)
-        r = &picture;
-    else if (t <= RR_TEX_SIDE0 && t > RR_TEX_SIDE0 - RR_SIDES)
-        r = &screen_res[3 + (RR_TEX_SIDE0 - t)];
+    if (t <= RR_TEX_SIDE0 && t > RR_TEX_SIDE0 - RR_SIDES)
+        r = &screen_res[RR_TEX_SIDE0 - t];
     else if (t > 0 && t < MAX_TEXTURES)
         r = &tex[t];
     if (r && r->v) {
@@ -1311,13 +1204,6 @@ int rr_open(void)
         pass_samples = samples_have & 8 ? 8 : samples_have & 4 ? 4 : samples_have & 2 ? 2 : 1;
     }
     rp_screen = render_pass(COLOUR, pass_samples, 1, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    for (k = 0; k < 2; k++) {
-        VkAttachmentLoadOp op = k ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
-        VkImageLayout from = k ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
-        rp_colour[k] = render_pass(COLOUR, 1, 0, op, from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        rp_index[k] = render_pass(VK_FORMAT_R8_UINT, 1, 0, op, from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        rp_index32[k] = render_pass(VK_FORMAT_R32_UINT, 1, 0, op, from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-    }
     {
         VkDescriptorSetLayoutBinding b[2 + RR_TEX_SLOTS];
         VkDescriptorSetLayoutCreateInfo li = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
@@ -1392,7 +1278,7 @@ int rr_open(void)
     }
     image_make(&none_colour, COLOUR, 1, 1, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     image_make(&none_index, VK_FORMAT_R8_UINT, 1, 1, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    image_make_layers(&none_array, COLOUR, 1, 1, 1, 1, 1, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+    image_make_as(&none_array, COLOUR, 1, 1, 1, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     return 1;
 }
 
@@ -1434,7 +1320,6 @@ void rr_close(void)
     for (k = 0; k < SCREENS; k++)
         screen_free(k);
     sink_free();
-    image_free(&picture);
     image_free(&none_colour);
     image_free(&none_index);
     image_free(&none_array);
@@ -1476,11 +1361,6 @@ void rr_close(void)
         if (rp_own[k])
             vkDestroyRenderPass(dev, rp_own[k], NULL);
     }
-    for (k = 0; k < 2; k++) {
-        vkDestroyRenderPass(dev, rp_colour[k], NULL);
-        vkDestroyRenderPass(dev, rp_index[k], NULL);
-        vkDestroyRenderPass(dev, rp_index32[k], NULL);
-    }
     if (rp_window)
         vkDestroyRenderPass(dev, rp_window, NULL);
     vkDestroySampler(dev, sampler, NULL);
@@ -1514,9 +1394,6 @@ instance:
     memset(rp_side, 0, sizeof rp_side);
     memset(rp_own, 0, sizeof rp_own);
     pass_samples = samples_have = draw_all = 0;
-    memset(rp_colour, 0, sizeof rp_colour);
-    memset(rp_index, 0, sizeof rp_index);
-    memset(rp_index32, 0, sizeof rp_index32);
     set_layout = VK_NULL_HANDLE;
     layout = VK_NULL_HANDLE;
     sampler = filtered = bordered = VK_NULL_HANDLE;
@@ -1534,7 +1411,6 @@ instance:
     sets_gen = 0;
     views_gen = 1;
     last_w = last_h = 0;
-    picture_used = 0;
     last_frame = NULL;
     last_aspect = 0;
     ever = 0;
@@ -1557,7 +1433,7 @@ static VkFormat format_of(int f) { return f == RR_R8U ? VK_FORMAT_R8_UINT : f ==
 
 /* ---- a frame ---- */
 
-/* a screen target (0 the frame, 1 and 2 the extra ones, 3 and on the side targets) of w x h and `samples`: its
+/* a screen target (side target k) of w x h and `samples`: its
    multisampled colour and depth and stencil are never kept past the pass; at one sample, drawn straight into its image */
 static void screen_fit(int k, int w, int h, int samples, int own)
 {
@@ -1580,7 +1456,7 @@ static void screen_fit(int k, int w, int h, int samples, int own)
         v[0] = screen_ms[k].v;
         v[1] = screen_ds[k].v;
         v[2] = screen_res[k].v;
-        screen_fb[k] = framebuffer(k < 3 ? rp_screen : own ? own_pass(samples) : side_pass(samples), v, 3, w, h);
+        screen_fb[k] = framebuffer(own ? own_pass(samples) : side_pass(samples), v, 3, w, h);
     } else {
         v[0] = screen_res[k].v;
         v[1] = screen_ds[k].v;
@@ -1592,37 +1468,25 @@ static void screen_fit(int k, int w, int h, int samples, int own)
     screen_own[k] = own;
 }
 
-/* the screen (screen_ms's index) a pass target is: the frame, the extra targets, a side target; -1 none (the window's
-   is made with the swapchain) */
-static int screen_at(const rr_pass *ps)
-{
-    return ps->target <= RR_TARGET_EXTRA1 ? (int)ps->target : ps->target == RR_TARGET_SIDE ? 3 + (int)(ps->layer % RR_SIDES) : -1;
-}
+/* the screen (screen_ms's index) a pass target is: a side target; -1 the window's (made with the swapchain) */
+static int screen_at(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE ? (int)(ps->layer % RR_SIDES) : -1; }
 
 /* the samples a pixel of what a pass draws into has */
-static int pass_n(const rr_pass *ps)
-{
-    return ps->target <= RR_TARGET_EXTRA1 || ps->target == RR_TARGET_WINDOW ? pass_samples : ps->target == RR_TARGET_SIDE ? (int)ps->samples : 1;
-}
+static int pass_n(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE ? (int)ps->samples : pass_samples; }
 
-/* the window-sized targets the passes draw into, made at this size, and only
-   while passes use them (`others`: the screens', the side targets' and the
-   picture's passes run; the window's own are made with the swapchain); one
-   not drawn into is let go when long unused, or no longer the window's size,
-   and reads of it read nothing */
-static void targets_fit(const rr_frame *f, int w, int h, int others)
+/* the side targets the passes draw into, made at this size, and only while the passes run (`run`); one not drawn into
+   is let go when long unused, or no longer the window's size, and reads of it read nothing */
+static void targets_fit(const rr_frame *f, int w, int h, int run)
 {
-    int k, pic = 0, used[SCREENS] = { 0 }, count[SCREENS] = { 0 }, own[SCREENS] = { 0 };
+    int k, used[SCREENS] = { 0 }, count[SCREENS] = { 0 }, own[SCREENS] = { 0 };
     size_t p;
-    for (p = 0; others && p < f->npasses; p++) {
+    for (p = 0; run && p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
         int sc = screen_at(ps);
         if (sc >= 0) {
             used[sc] = 1;
             count[sc] = pass_n(ps);
-            own[sc] = ps->target == RR_TARGET_SIDE && ps->depth_own;
-        } else if (ps->target == RR_TARGET_PICTURE) {
-            pic = 1;
+            own[sc] = ps->depth_own;
         }
     }
     for (k = 0; k < SCREENS; k++) {
@@ -1633,16 +1497,6 @@ static void targets_fit(const rr_frame *f, int w, int h, int others)
             /* not drawn into this frame: let go when long unused, or when no longer the window's size */
             screen_free(k);
         }
-    }
-    if (pic) {
-        if (!picture.i || picture.w != w || picture.h != h) {
-            image_make(&picture, COLOUR, w, h, 1, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-            picture.f = framebuffer(rp_colour[0], &picture.v, 1, w, h);
-            picture.format = RR_BGRA8;
-        }
-        picture_used = frame_no;
-    } else if (picture.i && (frame_no - picture_used > UNUSED_FRAMES || picture.w != w || picture.h != h)) {
-        image_free(&picture);
     }
 }
 
@@ -1661,26 +1515,9 @@ static void make_textures(const rr_frame *f)
             continue;
         }
         t = &tex[o->id];
-        {
-            VkImageUsageFlags u = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-            int levels = o->flags & RR_TEX_MIPS && o->format == RR_BGRA8 ? levels_of((int)o->w, (int)o->h) : 1, k;
-            int array = (o->flags & RR_TEX_ARRAY) != 0, layers = array && o->layers ? (int)o->layers : 1;
-            if (o->flags & RR_TEX_TARGET)
-                u |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-            image_make_layers(t, format_of(o->format), (int)o->w, (int)o->h, 1, levels, layers, array, u, VK_IMAGE_ASPECT_COLOR_BIT);
-            t->format = o->format;
-            t->target = (o->flags & RR_TEX_TARGET) != 0;
-            if (t->target) {
-                VkRenderPass rp = o->format == RR_R8U ? rp_index[0] : o->format == RR_R32U ? rp_index32[0] : rp_colour[0];
-                if (array)
-                    for (k = 0; k < layers; k++)
-                        t->lf[k] = framebuffer(rp, &t->lv[k], 1, (int)o->w, (int)o->h);
-                else
-                    t->f = framebuffer(rp, &t->fv, 1, (int)o->w, (int)o->h);
-                if (levels > 1)
-                    mip_views(t, format_of(o->format), rp);     /* colour only: RR_TEX_MIPS */
-            }
-        }
+        image_make(t, format_of(o->format), (int)o->w, (int)o->h, 1, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                   VK_IMAGE_ASPECT_COLOR_BIT);
+        t->format = o->format;
     }
 }
 
@@ -1746,7 +1583,6 @@ static void record_texops(const rr_frame *f)
             c.imageExtent.height = o->h;
             c.imageExtent.depth = 1;
             vkCmdCopyBufferToImage(cmd, staging.b, t->i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
-            t->fresh[0] = 0;            /* written: a pass that keeps what it held keeps this */
         }
         if (writes)
             barrier_levels(t->i, 0, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -1781,39 +1617,18 @@ static void wait_frame(void)
 static int image_w(int ow, int oh, int turns) { return turns & 1 ? oh : ow; }
 static int image_h(int ow, int oh, int turns) { return turns & 1 ? ow : oh; }
 
-/* a pass's target: its kind (the window's: wkind), size (a window-sized target's in the display's orientation)
-   and whether it can be drawn into */
-static int pass_target(const rr_pass *ps, int ow, int oh, int turns, int wkind, int wok, int *kind, int *tw, int *th, Image **to)
+/* a pass's target: its kind (the window's: wkind; a side target's own depth KIND_OWN), size (in the display's
+   orientation) and whether it can be drawn into */
+static int pass_target(const rr_pass *ps, int ow, int oh, int turns, int wkind, int wok, int *kind, int *tw, int *th)
 {
-    *to = NULL;
     *tw = image_w(ow, oh, turns);
     *th = image_h(ow, oh, turns);
     if (screen_at(ps) >= 0) {
-        *kind = KIND_SCREEN;
+        *kind = ps->depth_own ? KIND_OWN : KIND_SCREEN;
         return screen_fb[screen_at(ps)] != VK_NULL_HANDLE;
     }
-    if (ps->target == RR_TARGET_WINDOW) {
-        *kind = wkind;
-        return wok;
-    }
-    if (ps->target == RR_TARGET_TEXTURE) {
-        Image *t;
-        if (ps->texture >= MAX_TEXTURES)
-            return 0;
-        t = &tex[ps->texture];
-        /* a texture not made to be drawn into, or a layer it has not, is no target */
-        if (!t->target || (t->array ? ps->layer >= (uint32_t)t->layers || !t->lf || !t->lf[ps->layer] : !t->f))
-            return 0;
-        *to = t;
-    } else {
-        *to = &picture;
-        if (!picture.i)
-            return 0;
-    }
-    *kind = ps->target != RR_TARGET_TEXTURE ? KIND_COLOUR : (*to)->format == RR_R8U ? KIND_INDEX : (*to)->format == RR_R32U ? KIND_INDEX32 : KIND_COLOUR;
-    *tw = (*to)->w;
-    *th = (*to)->h;
-    return 1;
+    *kind = wkind;
+    return wok;
 }
 
 /* a rectangle (x, y, w, h) of a pw x ph space in the picture's orientation as
@@ -1835,33 +1650,20 @@ static void turn_rect(int *x, int *y, int *w, int *h, int pw, int ph, int turns,
     }
 }
 
-/* each draw's block of the frame's passes given its target's size, samples and
-   orientation code (rr.h): a window-sized target's size is the picture's, its
-   code the turn and mirror; a texture target is never turned. `again`: a frame
-   run again for reading: the textures' passes are left as they are, and, of an
-   interlaced picture (`only_window`), the others' too; its window's pass shows
-   the picture (turned as it was drawn) as it was before it was turned */
-static void patch_uniforms(const rr_frame *f, int ow, int oh, int turns, int mirror, int again, int only_window, int was_turns, int was_mirror)
+/* each draw's block of the frame's passes given its target's size, samples and orientation code (rr.h): a
+   window-sized target's size is the picture's, its code the turn and mirror */
+static void patch_uniforms(const rr_frame *f, int ow, int oh, int turns, int mirror)
 {
     size_t p, i;
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        Image *to;
-        int kind, tw, th, wsized = ps->target != RR_TARGET_TEXTURE, samples = pass_n(ps);
-        if (again && (ps->target == RR_TARGET_TEXTURE || (only_window && ps->target != RR_TARGET_WINDOW)))
-            continue;
-        pass_target(ps, ow, oh, turns, KIND_WINDOW, 1, &kind, &tw, &th, &to);
+        int samples = pass_n(ps);
         for (i = ps->first; i < ps->first + ps->count; i++) {
             rr_uniform u = f->uniforms[f->cmds[i].uniform];
-            u.f[0][0] = (float)(wsized ? ow : tw);
-            u.f[0][1] = (float)(wsized ? oh : th);
+            u.f[0][0] = (float)ow;
+            u.f[0][1] = (float)oh;
             u.f[0][2] = (float)samples;
-            u.f[0][3] = (float)(1 | (wsized ? turns << 1 | mirror << 3 : 0));
-            if (again && f->cmds[i].program == RR_SHOW && ps->target == RR_TARGET_WINDOW) {
-                /* the picture as drawn is the picture mirrored and turned: mirrored, then turned t more, or turned 4 - t, gives it back */
-                u.i[0][0] = was_mirror ? was_turns : (4 - was_turns) & 3;
-                u.i[0][1] = was_mirror;
-            }
+            u.f[0][3] = (float)(1 | turns << 1 | mirror << 3);
             memcpy((char *)ubuf.at + (size_t)f->cmds[i].uniform * 256, &u, sizeof u);
         }
     }
@@ -1877,86 +1679,49 @@ static int has_window(const rr_frame *f)
     return 0;
 }
 
-/* whether the frame has a pass into the picture target: an interlaced picture */
-static int has_picture(const rr_frame *f)
-{
-    size_t p;
-    for (p = 0; p < f->npasses; p++)
-        if (f->passes[p].target == RR_TARGET_PICTURE)
-            return 1;
-    return 0;
-}
-
-/* the frame's passes recorded: the textures' (not when `again`, a frame being
-   run again for reading: they are what they were), the window's when `window`
-   (into framebuffer wfb of render pass wrp, its pipelines of kind wkind), and
-   the other screens' and the picture's when `others` */
-static void record_passes(const rr_frame *f, int ow, int oh, int turns, int mirror, float aspect, int window, int others, int again, VkFramebuffer wfb,
-                          VkRenderPass wrp, int wkind)
+/* the frame's passes recorded, when `window` (none run without it): the window's into framebuffer wfb of render pass
+   wrp, its pipelines of kind wkind */
+static void record_passes(const rr_frame *f, int ow, int oh, int turns, int mirror, float aspect, int window, VkFramebuffer wfb, VkRenderPass wrp,
+                          int wkind)
 {
     size_t i, p;
-    int k;
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
         VkRenderPassBeginInfo bi = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
         VkClearValue clr[2];
-        Image *to;
-        int kind, tw, th, vx, vy, vw, vh, wsized = ps->target != RR_TARGET_TEXTURE;
-        uint32_t layer = 0;
-        if (ps->target == RR_TARGET_TEXTURE ? again : ps->target == RR_TARGET_WINDOW ? !window : !others)
+        int kind, tw, th, vx, vy, vw, vh;
+        if (!window)
             continue;
-        if (!pass_target(ps, ow, oh, turns, wkind, wfb != VK_NULL_HANDLE, &kind, &tw, &th, &to)) {
+        if (!pass_target(ps, ow, oh, turns, wkind, wfb != VK_NULL_HANDLE, &kind, &tw, &th)) {
             if (ps->count)
-                fprintf(stderr, "rr: vulkan: a pass into no target (%u, texture %u, layer %u) left out\n", ps->target, ps->texture, ps->layer);
+                fprintf(stderr, "rr: vulkan: a pass into no target (%u, layer %u) left out\n", ps->target, ps->layer);
             continue;
         }
-        if (kind == KIND_SCREEN && ps->target == RR_TARGET_SIDE && ps->depth_own)
-            kind = KIND_OWN;
-        /* the view: the frame's units shown at their aspect, centred in this target (a window-sized
-           one in the picture's orientation, turned to the display's below); a window-sized target
-           with no window and no RR_SIZE is the units themselves, filled */
-        if (wsized)
-            rr_view(aspect, ow, oh, &vx, &vy, &vw, &vh);
-        else
-            rr_view(f->aspect, tw, th, &vx, &vy, &vw, &vh);
+        /* the view: the frame's units shown at their aspect, centred in this target (in the picture's orientation,
+           turned to the display's below); a window-sized target with no window and no RR_SIZE is the units themselves,
+           filled */
+        rr_view(aspect, ow, oh, &vx, &vy, &vw, &vh);
         memset(clr, 0, sizeof clr);
         memcpy(clr[0].color.float32, ps->clear, sizeof ps->clear);
-        if (kind == KIND_SCREEN || kind == KIND_WINDOW || kind == KIND_OWN) {
-            bi.renderPass = ps->target == RR_TARGET_WINDOW ? wrp : kind == KIND_OWN ? own_pass(pass_n(ps)) : ps->target == RR_TARGET_SIDE ? side_pass(pass_n(ps)) : rp_screen;
-            bi.framebuffer = ps->target == RR_TARGET_WINDOW ? wfb : screen_fb[screen_at(ps)];
-            clr[1].depthStencil.depth = kind == KIND_OWN ? ps->depth_clear : 1;
-            clr[1].depthStencil.stencil = 0;
-            bi.clearValueCount = 2;
-        } else {
-            int keep;
-            layer = to->array ? ps->layer : 0;
-            /* kept, unless just made: then cleared */
-            keep = ps->load && !to->fresh[layer];
-            to->fresh[layer] = 0;
-            bi.renderPass = kind == KIND_INDEX ? rp_index[keep] : kind == KIND_INDEX32 ? rp_index32[keep] : rp_colour[keep];
-            bi.framebuffer = to->array ? to->lf[layer] : to->f;
-            bi.clearValueCount = 1;
-            if (integer_kind(kind)) {
-                clr[0].color.uint32[0] = (uint32_t)ps->clear[0];
-                clr[0].color.uint32[1] = clr[0].color.uint32[2] = clr[0].color.uint32[3] = 0;
-            }
-        }
+        bi.renderPass = ps->target == RR_TARGET_WINDOW ? wrp : kind == KIND_OWN ? own_pass(pass_n(ps)) : side_pass(pass_n(ps));
+        bi.framebuffer = ps->target == RR_TARGET_WINDOW ? wfb : screen_fb[screen_at(ps)];
+        clr[1].depthStencil.depth = kind == KIND_OWN ? ps->depth_clear : 1;
+        clr[1].depthStencil.stencil = 0;
+        bi.clearValueCount = 2;
         bi.renderArea.extent.width = (uint32_t)tw;
         bi.renderArea.extent.height = (uint32_t)th;
         bi.pClearValues = clr;
         vkCmdBeginRenderPass(cmd, &bi, VK_SUBPASS_CONTENTS_INLINE);
         for (i = ps->first; i < ps->first + ps->count; i++) {
             const rr_cmd *c = &f->cmds[i];
-            int screen = kind == KIND_SCREEN || kind == KIND_WINDOW || kind == KIND_OWN;
             /* the front's winding in the draw's view, as the target has it: the shader mirrors a window-sized target
                left to right where the display is mirrored (rr.h), which exchanges clockwise and counter-clockwise; a
                turn does not. Vulkan judges the front by the framebuffer's winding as an image with y down, which is the
                view's (the programs draw upright: clip y down here) */
-            int ccw = (c->front_ccw != 0) ^ (wsized && mirror != 0);
+            int ccw = (c->front_ccw != 0) ^ (mirror != 0);
             int rast = (c->cull ? 1 + (c->cull == RR_CULL_FRONT ? 2 : 0) + (ccw ? 1 : 0) : 0) | (c->bias != 0.0f || c->slope != 0.0f ? 8 : 0) |
                        (kind == KIND_OWN && ps->depth_greater ? 16 : 0);
-            VkPipeline pl = pipe_of(c->program, c->shader < MAX_SHADERS ? c->shader : 0, c->blend, screen ? c->depth : 0, screen ? c->stencil : 0, kind,
-                                    screen ? pass_n(ps) : 1, screen ? rast : 0);
+            VkPipeline pl = pipe_of(c->program, c->shader < MAX_SHADERS ? c->shader : 0, c->blend, c->depth, c->stencil, kind, pass_n(ps), rast);
             VkViewport vp;
             VkRect2D sc;
             VkDescriptorSet set;
@@ -1964,10 +1729,9 @@ static void record_passes(const rr_frame *f, int ow, int oh, int turns, int mirr
             int view = c->space == RR_SPACE_VIEW;
             if (!pl || !c->vertices || !c->instances)
                 continue;
-            /* in the picture's orientation (a window-sized target's), then turned to the display's */
-            int px = view ? vx : 0, py = view ? vy : 0, pw = view ? vw : wsized ? ow : tw, ph = view ? vh : wsized ? oh : th;
-            if (wsized)
-                turn_rect(&px, &py, &pw, &ph, ow, oh, turns, mirror);
+            /* in the picture's orientation, then turned to the display's */
+            int px = view ? vx : 0, py = view ? vy : 0, pw = view ? vw : ow, ph = view ? vh : oh;
+            turn_rect(&px, &py, &pw, &ph, ow, oh, turns, mirror);
             vp.x = (float)px;
             vp.y = (float)py;
             vp.width = (float)pw;
@@ -1979,15 +1743,14 @@ static void record_passes(const rr_frame *f, int ow, int oh, int turns, int mirr
             sc.extent.height = (uint32_t)th;
             if (c->scissor) {
                 /* the rectangle in the draw's own units: the frame's in view space, target pixels else */
-                int x0, y0, x1, y1, sw = wsized ? ow : tw, sh = wsized ? oh : th;
+                int x0, y0, x1, y1, sw = ow, sh = oh;
                 rr_scissor(f->uniforms[c->uniform].f[2], view ? f->width : sw, view ? f->height : sh, view ? vx : 0, view ? vy : 0,
                            view ? vw : sw, view ? vh : sh, &x0, &y0, &x1, &y1);
                 if (x1 <= x0 || y1 <= y0)
                     continue;
                 x1 -= x0;
                 y1 -= y0;
-                if (wsized)
-                    turn_rect(&x0, &y0, &x1, &y1, ow, oh, turns, mirror);
+                turn_rect(&x0, &y0, &x1, &y1, ow, oh, turns, mirror);
                 sc.offset.x = x0;
                 sc.offset.y = y0;
                 sc.extent.width = (uint32_t)x1;
@@ -2001,45 +1764,12 @@ static void record_passes(const rr_frame *f, int ow, int oh, int turns, int mirr
             vkCmdSetStencilReference(cmd, VK_STENCIL_FRONT_AND_BACK, c->ref);
             vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FRONT_AND_BACK, c->read_mask);
             vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FRONT_AND_BACK, c->write_mask);
-            if (screen && rast & 8)
+            if (rast & 8)
                 /* positive is nearer: added where nearer is greater, taken where less */
                 vkCmdSetDepthBias(cmd, rast & 16 ? c->bias : -c->bias, 0.0f, rast & 16 ? c->slope : -c->slope);
             vkCmdDraw(cmd, c->vertices, c->instances, 0, 0);
         }
         vkCmdEndRenderPass(cmd);
-        if (to && ps->mips && to->levels > 1 && to->mv) {
-            /* its smaller levels (that layer's), each texel the mean of the 2 x 2 of
-               the level before, by the renderer's own program: the same box on
-               every backend */
-            VkPipeline pl = pipe_of(to->array ? RR_MIPS_LAYER : RR_MIPS, 0, RR_BLEND_REPLACE, 0, 0, KIND_COLOUR, 1, 0);
-            uint32_t off = (uint32_t)f->nuniforms * 256;
-            int lv;
-            for (lv = 1; pl && lv < to->levels; lv++) {
-                VkRenderPassBeginInfo mb = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-                VkClearValue none;
-                VkImageView v[RR_TEX_SLOTS];
-                VkDescriptorSet set;
-                uint32_t mw = (uint32_t)(to->w >> lv ? to->w >> lv : 1), mh = (uint32_t)(to->h >> lv ? to->h >> lv : 1);
-                VkViewport vp = { 0, 0, (float)mw, (float)mh, 0, 1 };
-                VkRect2D sc = { { 0, 0 }, { mw, mh } };
-                memset(&none, 0, sizeof none);
-                for (k = 0; k < RR_TEX_SLOTS; k++)
-                    v[k] = k == 0 ? to->mv[(int)layer * to->levels + lv - 1] : slot_view(0, k);
-                set = set_of_views(v);
-                mb.renderPass = rp_colour[0];
-                mb.framebuffer = to->mf[(int)layer * to->levels + lv];
-                mb.renderArea = sc;
-                mb.clearValueCount = 1;
-                mb.pClearValues = &none;
-                vkCmdBeginRenderPass(cmd, &mb, VK_SUBPASS_CONTENTS_INLINE);
-                vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl);
-                vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 1, &off);
-                vkCmdSetViewport(cmd, 0, 1, &vp);
-                vkCmdSetScissor(cmd, 0, 1, &sc);
-                vkCmdDraw(cmd, 6, 1, 0, 0);
-                vkCmdEndRenderPass(cmd);
-            }
-        }
     }
 }
 
@@ -2073,7 +1803,7 @@ static void sink_fit(int w, int h)
 
 int rr_draw(rr_frame *f)
 {
-    int ow = f->width, oh = f->height, paced = 0, show = 0, others, k, turns = 0, mirror = 0, iw, ih, sink, window;
+    int ow = f->width, oh = f->height, paced = 0, show = 0, k, turns = 0, mirror = 0, iw, ih, sink, window;
     float aspect = f->aspect;
     uint32_t image = 0;
     size_t i;
@@ -2165,8 +1895,7 @@ int rr_draw(rr_frame *f)
     /* with no window at all and RR_DRAW, the window's pass runs into an image kept for it, never read or shown */
     sink = draw_all && !windowed && has_window(f);
     window = show || sink;
-    others = window || has_picture(f);      /* an interlaced picture builds up: its passes but the window's always run */
-    targets_fit(f, iw, ih, others);
+    targets_fit(f, iw, ih, window);
     if (sink)
         sink_fit(iw, ih);
     else if (draw_img.i)
@@ -2176,20 +1905,12 @@ int rr_draw(rr_frame *f)
     memcpy(staging.at, f->upload, f->upload_bytes);
     buf_fit(&dbuf, (f->data_words + 1) * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     memcpy(dbuf.at, f->data, f->data_words * 4);
-    buf_fit(&ubuf, (f->nuniforms + 1) * 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);   /* past the frame's: the levels' */
+    buf_fit(&ubuf, (f->nuniforms + 1) * 256, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
     if (sets_gen != views_gen)
         sets_reset();
 
     /* the uniforms, each block given its target's size, samples and orientation */
-    patch_uniforms(f, ow, oh, turns, mirror, 0, 0, 0, 0);
-    {
-        /* the smaller levels' block, past the frame's: a whole level drawn, up the right way */
-        rr_uniform u;
-        memset(&u, 0, sizeof u);
-        u.f[0][2] = 1.0f;
-        u.f[0][3] = 1.0f;
-        memcpy((char *)ubuf.at + f->nuniforms * 256, &u, sizeof u);
-    }
+    patch_uniforms(f, ow, oh, turns, mirror);
 
     if (show) {
         VkResult r = vkAcquireNextImageKHR(dev, swapchain, UINT64_MAX, sem_acquire, VK_NULL_HANDLE, &image);
@@ -2213,10 +1934,10 @@ int rr_draw(rr_frame *f)
     {
         /* the renderer's own textures made since the last frame, readable from the start (the frame's are
            below): the ones read where there is no texture read 0; the targets are drawn before they are read */
-        Image *own[4 + SCREENS] = { &none_colour, &none_index, &none_array, &picture };
+        Image *own[3 + SCREENS] = { &none_colour, &none_index, &none_array };
         for (k = 0; k < SCREENS; k++)
-            own[4 + k] = &screen_res[k];
-        for (k = 0; k < 4 + SCREENS; k++)
+            own[3 + k] = &screen_res[k];
+        for (k = 0; k < 3 + SCREENS; k++)
             if (own[k]->i && own[k]->unready) {
                 if (k < 3)
                     clear_new(own[k]->i);
@@ -2224,11 +1945,11 @@ int rr_draw(rr_frame *f)
                     barrier(own[k]->i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT,
                             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, SHADER_STAGES);
             }
-        for (k = 0; k < 4 + SCREENS; k++)
+        for (k = 0; k < 3 + SCREENS; k++)
             own[k]->unready = 0;
     }
     record_texops(f);
-    record_passes(f, ow, oh, turns, mirror, aspect, window, others, 0, show ? sc_fb[image] : sink ? draw_fb : VK_NULL_HANDLE,
+    record_passes(f, ow, oh, turns, mirror, aspect, window, show ? sc_fb[image] : sink ? draw_fb : VK_NULL_HANDLE,
                   show ? rp_window : rp_screen, show ? KIND_WINDOW : KIND_SCREEN);
     vkEndCommandBuffer(cmd);
     si.commandBufferCount = 1;
@@ -2263,8 +1984,6 @@ int rr_draw(rr_frame *f)
     last_w = ow;
     last_h = oh;
     last_aspect = aspect;
-    last_turns = turns;
-    last_mirror = mirror;
     last_frame = f;
     return paced;
 }
@@ -2283,20 +2002,16 @@ int rr_read(uint32_t *argb, int *w, int *h)
         Image ms, ds, img;
         VkFramebuffer fb;
         VkImageView v[3];
-        int pic = has_picture(last_frame);
         wait_frame();
         if (readback.size < bytes) {
             buf_free(&readback);
             buf_make(&readback, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
         }
         /* the last frame's passes again (its buffers are as it left them), the window's into an image of
-           the window's size; of an interlaced picture only the window's, the picture being that frame's */
+           the window's size, unturned: the picture's own size */
         frame_no++;
-        /* unturned: the picture's own size; an interlaced picture's targets are left as they are (the picture
-           kept is the display's size, which this is not where it is turned) */
-        if (!pic)
-            targets_fit(last_frame, last_w, last_h, 1);
-        patch_uniforms(last_frame, last_w, last_h, 0, 0, 1, pic, last_turns, last_mirror);
+        targets_fit(last_frame, last_w, last_h, 1);
+        patch_uniforms(last_frame, last_w, last_h, 0, 0);
         memset(&ms, 0, sizeof ms);
         memset(&ds, 0, sizeof ds);
         memset(&img, 0, sizeof img);
@@ -2322,18 +2037,15 @@ int rr_read(uint32_t *argb, int *w, int *h)
         vkBeginCommandBuffer(cmd, &begin);
         {
             /* the targets made for this read: readable from the start, as in a frame */
-            Image *own[1 + SCREENS] = { &picture };
             int k;
             for (k = 0; k < SCREENS; k++)
-                own[1 + k] = &screen_res[k];
-            for (k = 0; k < 1 + SCREENS; k++)
-                if (own[k]->i && own[k]->unready) {
-                    barrier(own[k]->i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT,
+                if (screen_res[k].i && screen_res[k].unready) {
+                    barrier(screen_res[k].i, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, VK_ACCESS_SHADER_READ_BIT,
                             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, SHADER_STAGES);
-                    own[k]->unready = 0;
+                    screen_res[k].unready = 0;
                 }
         }
-        record_passes(last_frame, last_w, last_h, 0, 0, last_aspect, 1, !pic, 1, fb, rp_screen, KIND_SCREEN);
+        record_passes(last_frame, last_w, last_h, 0, 0, last_aspect, 1, fb, rp_screen, KIND_SCREEN);
         barrier(img.i, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_READ_BIT,
                 VK_ACCESS_TRANSFER_READ_BIT, ALL_STAGES, VK_PIPELINE_STAGE_TRANSFER_BIT);
         vkCmdCopyImageToBuffer(cmd, img.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback.b, 1, &c);
