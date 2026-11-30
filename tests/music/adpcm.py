@@ -5,7 +5,7 @@ The rule: Dialogic's "Dialogic ADPCM Algorithm" (application note 00-1366-001, 1
 d = ss B2 + ss/2 B1 + ss/4 B0 + ss/8, negated when B3 is set, added to X; the step sizes (Table 2, p. 6, 49 of them,
 16 to 1552) and the index's moves (Table 1: -1 for magnitudes 0 to 3, +2, +4, +6, +8 for 4 to 7); at reset, ss = 16
 and X at half scale (p. 7); the high four bits of a byte first (p. 3). Its quotients are of whole numbers and X is a
-whole 12-bit value, so each is taken whole (truncated): the reading the engine takes (README, Sound). The MSM5205 has
+whole 12-bit value, so each is taken whole (truncated): the reading the engine takes (docs/hardware-rules.md section 12, A-2). The MSM5205 has
 no overflow protection (OKI 1987 data book, p. 24): the 12 bits wrap. Its converter takes 10 of the 12 bits (p. 21).
 The encoder is Dialogic's (p. 4), for the round trip.
 """

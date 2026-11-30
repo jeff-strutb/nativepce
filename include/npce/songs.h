@@ -19,13 +19,13 @@
  * Pitch. A note's period, for note n (0 the lowest, C, of the card's octave 1; octave o's notes are n = 12 (o - 1) +
  * the note, transposes added), is round(3,580,000 / (32 x 440 x 2^((n - 45) / 12))): the PSG's clock in Hudson's figure
  * (7.16 MHz / 2), equal temperament, A4 = 440 Hz at n = 45. The card's table (85 notes, n 0 to 84) differs from it in 9
- * notes, by one count each (README, the PSG song player). Past n 84 the card read the bytes after its table, and outside
+ * notes, by one count each (docs/system-card.md section 8.1). Past n 84 the card read the bytes after its table, and outside
  * octaves 1 to 8 the bytes beside its octave table; here the formula goes on.
  *
  * Tempo. A tempo t (0x23 to 0xFF; below 0x23 is 0x23) steps the player every (count + 1) x 1,024 / 7,159,090.9 s, the
  * console's timer (hardware-rules T-1), with count = round(7,159,090.9 x 60 / (1,024 x 96 x t)): t beats of 96 steps to
  * the minute, a timer period taken as count, not count + 1. The card's table differs from it in 5 tempos, by one count
- * each (README).
+ * each (docs/system-card.md section 8.1).
  */
 #ifndef NPCE_SONGS_H
 #define NPCE_SONGS_H

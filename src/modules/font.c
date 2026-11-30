@@ -1,7 +1,7 @@
 /*
  * The font (include/npce/font.h): a code found in the game's table, its glyph copied into the canvas's form. The
  * card's routine found a glyph by Shift-JIS rules over its own font's rows and unpacked its 12-dot glyphs; those rules
- * are now the game's, in the table and glyphs it supplies (README, the font).
+ * are now the game's, in the table and glyphs it supplies (docs/system-card.md section 8.2).
  */
 #include "npce/font.h"
 

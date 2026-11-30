@@ -9,7 +9,7 @@
  *   oracle --core DYLIB --rom ROM.pce --frames N --out DIR [--shot F,F...] [--sound FILE] [--ram FILE] [--sgx]
  *
  * The core is not committed and not downloaded: the user builds it from
- * source and passes its path (README.md, "Checks").
+ * source and passes its path (docs/checks.md section 2).
  *
  * Shots are DIR/frame_F.ppm (F counted from 1, the frames the core has run):
  * the picture exactly as the core hands it over, a pixel for a pixel, at its
@@ -135,7 +135,7 @@ static void video(const void *data, unsigned w, unsigned h, size_t pitch)
     if (w > MAXW || h > MAXH)
         die("the core gave a picture larger than expected", NULL);
     if (pixfmt != PIX_XRGB8888)
-        die("the core chose a 16-bit picture: build it with NEED_BPP=32 (README.md, Checks)", NULL);
+        die("the core chose a 16-bit picture: build it with NEED_BPP=32 (docs/checks.md section 2)", NULL);
     fw = w;
     fh = h;
     for (y = 0; y < h; y++) {

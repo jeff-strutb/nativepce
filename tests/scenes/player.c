@@ -1,4 +1,4 @@
-/* player.c: plays a scene file (tests/scenes/scenes.py) through the engine's API, docs/api.md 1.0. It names
+/* player.c: plays a scene file (tests/scenes/scenes.py) through the engine's API (docs/api.md). It names
  * nothing of the console's: each line of the file is one npce_ call, made in draw (the picture) or by the music code
  * (the PSG). Run headless with the picture at the console's own size, so that a window pixel is a picture pixel:
  * RR_SIZE=WxH (the oracle's shot's size) and SCENE_ASPECT=-1 (NPCE_ASPECT_FILL), with --shots DIR.

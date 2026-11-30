@@ -9,7 +9,7 @@ and an Ogg Vorbis file (ffmpeg) are made only to be refused.
 
 Every run is headless with the sound written as 32-bit floats (NPCE_DEV_SOUND_F32=1), as the mix made them; a check of a
 file at its own rate runs the mix at that rate (NPCE_DEV_SOUND_RATE). What each check holds, and why, is in its text and
-in README, Checks.
+in docs/checks.md section 4.
 
 --prove builds the engine with one fault planted in a copy of its source, for each fault, and each must fail its check:
 a wrong ADPCM step, a loop point one frame late, a decoder returning short (losing a frame), the engine playing ADPCM

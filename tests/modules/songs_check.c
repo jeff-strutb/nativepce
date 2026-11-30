@@ -66,7 +66,7 @@ void npce_psg_noise(uint32_t v, uint8_t on, uint8_t rate)
 void npce_psg_lfo(uint8_t depth, uint8_t rate, uint8_t hold) { mod.lfo_depth = depth; mod.lfo_rate = rate; mod.lfo_hold = hold; }
 void npce_psg_balance(uint8_t left, uint8_t right) { mod.left = left; mod.right = right; }
 
-/* ---- the documented differences (songs.h, README): the card's table against the formulas ---- */
+/* ---- the documented differences (songs.h, docs/system-card.md section 8.1): the card's table against the formulas ---- */
 
 static const struct { uint8_t note; uint16_t card, formula; } PITCH_DIFFERS[] = {
     { 2, 3047, 3048 }, { 8, 2154, 2155 }, { 12, 1711, 1710 }, { 13, 1615, 1614 }, { 17, 1282, 1281 },
@@ -199,7 +199,7 @@ static void a_note(writer *w)
 }
 
 /* `once`: not in a part that is played again, where an octave or transpose moved by a step would climb past the card's
- * pitch table (README: the card read past it; the formula goes on) */
+ * pitch table (docs/system-card.md section 8.1: the card read past it; the formula goes on) */
 static void a_command(writer *w, int track_main, int once)
 {
     uint32_t k = rnd(22);

@@ -1,7 +1,10 @@
 # Appendix A: the PC Engine's rules
 
-**Status: stage 1 of `native-engine-plan.md`, written 2026-11-29, for the maintainer's review. Read, not run: no
-scene ROM, no oracle and no hardware has been used to check any rule here.**
+**Status: written at stage 1 of `native-engine-plan.md` (2026-11-29) from the documents alone, for the maintainer's
+review, and read, not run, when written. Since then the scene suite holds many of these rules against Beetle PCE and
+the documents ([`checks.md`](checks.md) section 3; `scenes.py --list` names each scene's rules, and the rules no scene
+holds), and the engine has had to choose a reading where the sources are silent or OPEN: those readings, each the
+engine's own and provisional, are in section 12.**
 
 This is every feature of the hardware in scope, each as the console's observable output (what is seen, heard or read
 back), in this document's own words, with where it comes from. It is the plan's appendix A. `api.md` section 12 maps
@@ -550,3 +553,53 @@ Read 2026-11-29. Where a source was read through a summarising fetch, not line b
 - **The timer:** no document was gathered for it.
 - Searched for and not found at all: David Michel's or MagicKit's hardware notes in readable form, a translated
   developer manual beyond the `PCEDev` item, Chris Covell's hardware test write-ups on sprites, burst or clocks.
+
+
+## 12. The engine's readings where the sources are silent or OPEN
+
+Where no source settles a rule, the engine has taken one reading so that it can be built and checked. Each is
+provisional, the maintainer's to settle; none is claimed as the console's. The API's own readings (where `api.md` is
+silent, not the hardware) are in [`api.md`](api.md) section 13.
+
+**The colour encoder.**
+
+- **C-1:** a colour's 3-bit step n is shown at n x 255 / 7 (the engine's own rule; the console's levels are
+  unsourced). The scenes compare the engine with Beetle PCE in the console's 9-bit colours for that reason
+  ([`checks.md`](checks.md) section 3).
+- **C-6:** with `aspect` 0 the pixel's shape is taken from the general figures for the pixel clocks (no PC Engine
+  source).
+- **C-8:** grey is not drawn, for a layer, a draw list or by line, because no rule is settled; a picture or a line that
+  asks for it is reported.
+
+**The sound generator.**
+
+- **P-2:** a period changed while a step plays takes effect from the next step (no primary source covers the reload).
+- **P-3:** a voice turned on, or given its wave, starts its current step afresh at its period then, and one turned off
+  keeps its step; leaving direct mode starts the wave at its first step.
+- **P-4:** a direct value or a play replaces a play, and a play's last value holds.
+- **P-5:** a decibel is 10^(-1/20): Hudson's "about 1.5 dB" a level step taken as 1.5 dB exactly. Beetle PCE takes
+  2^(-1/4) a unit, which is 0.15 dB apart from it at 45 dB. A voice is silent where Hudson's 2.3 says, and heard by its
+  arithmetic at the edge (level 2 with a balance of 14, 46.5 dB, which Beetle PCE silences).
+- **P-7 (OPEN):** the output is centred: a step s is (s - 15.5) / 15.5 of the voice's swing.
+- **P-8 (the register UNSOURCED):** noise is a 17-bit shift register, x^17 + x^14 + 1, seeded 1; a rate changed while
+  noise is on takes effect from its next value; noise plays only in `NPCE_PSG_WAVE` mode.
+- **P-9:** modulation needs voice 1 in `NPCE_PSG_WAVE` mode (Hudson: both voices on), and held, bends voice 0 by voice
+  1's first step (Hudson: "using channel 2's sample 0").
+
+**ADPCM.**
+
+- **A-2:** Dialogic's quotients are taken whole (truncated): its pseudocode divides whole numbers into a whole 12-bit
+  value, and A-2's "step times (b2 + b1/2 + b0/4 + 1/8)" is read so. Taken exactly and then rounded, codes would
+  differ (17 x 1.875 is 31.875, against 17 + 8 + 4 + 2 = 31).
+- **A-3 (OPEN):** the base rate is 32,087.5 Hz, the hardware's measured 1.5402 MHz / 48 ([AP-5205]); `adpcm_rate` n
+  plays at 32,087.5 / (16 - n) Hz. Since API 1.2 the value is `NPCE_ADPCM_BASE_MHZ` in `npce.h`, which the engine
+  plays by, so a game times a clip from the same value.
+- **A-4 (UNSOURCED at register level):** `left` counts the code being heard to the length's end; `half` is playing with
+  under half the length left, as [MAC-PCE] and [HU-BIOS] word it (not Beetle PCE's 32,768 bytes); past the length with
+  `NPCE_END_ON`, ended 1, left 0 and half 1 while it plays on; a loop never ends; a stop does not set ended.
+- **A-5:** a loop starts each pass from 2,048 and index 0, as the card's repeat restarted the play. A play's first value
+  is heard from the call; after its end or a stop the voice is silent (the last value is not held).
+- **A-7 (the curve OPEN):** the output is centred on half scale, (X / 4 - 512) / 512 of a voice's swing; a sample
+  voice's full swing is a PSG voice's, 1/6 of full scale; its volume v is v / 255 of that on each side; a fade is even in
+  those units, a step each output sample. The music player's volume and fade are the same, its full scale the output's.
+

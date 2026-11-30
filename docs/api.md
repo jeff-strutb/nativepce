@@ -3,7 +3,7 @@
 **Status: written at stage 1 (2026-11-29), for the maintainer's review; built since.** Stage 0's loop, jobs, input,
 saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run as nativeshvc's do; the picture (section 3) is
 built at stages 3 to 5, the sound (section 6) at stages 6 and 7, and section 4 with the overlays of section 5 at stage 17
-(README, Where it stands; plan, section 9). `docs/contract.md` holds the stability rules,
+(the plan's "Where the work stands" and section 9). `docs/contract.md` holds the stability rules,
 `docs/hardware-rules.md` the console's rules each call carries, and `native-engine-plan.md` how the engine is planned.
 To bring a game to it: [`conversion-guide.md`](conversion-guide.md), and for a game written for a System Card,
 [`system-card.md`](system-card.md), which gives every one of the card's entries with the call here that replaces it.
@@ -105,7 +105,7 @@ natively on the GPU, at the window's own resolution, with nothing emulated and n
 | The SuperGrafx's windows and regions | Rectangles made from the window edges: each row's strip is cut at them into its regions, and each draw is kept to the regions where its set is shown, with that region's order |
 | The backdrop and the border | A rectangle of entry 0 over the picture at the farthest depth, and rectangles of entry 256 outside each line's picture |
 | Pixel widths | The quads' width: a pixel of `NPCE_PIXEL_341` is three quarters as wide on the window as one of `_256` |
-| Grey | Done where a layer's colour is written, by the stated rule (`hardware-rules.md` C-8) |
+| Grey | Not built: a request for it is reported and nothing is drawn grey, because `hardware-rules.md` C-8 has no settled source |
 | Changes by line | Strips: the rows (and columns) where a capability's values are the same are drawn together, with those values |
 
 Texels are drawn sharp: a pixel a texel covers takes its colour whole, and only the pixel an edge between texels falls in
@@ -119,7 +119,7 @@ typedef enum { NPCE_PIXEL_256 = 0, NPCE_PIXEL_341 = 1, NPCE_PIXEL_512 = 2 } npce
 typedef struct npce_screen {
     int32_t width, height;      /* the picture, in its pixels and lines: any size; 0: 256 x 240 */
     uint8_t pixel_width;        /* npce_pixel_width: the shape of a pixel */
-    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off */
+    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off: not built (below) */
     uint8_t blank;              /* the whole picture the border colour */
     int32_t border_left, border_right, border_top, border_bottom;   /* the border shown around the picture; 0 none */
     float   aspect;             /* shown shape, width over height: 0 the console's pixels; NPCE_ASPECT_FILL fills the window */
@@ -147,8 +147,9 @@ void npce_limits_set(const npce_limits *l);   /* the default is no limits */
   begins (V-16). The margins are the console's display start and end, in pixels and lines; all 0, the default, shows
   none. Under the sprites where the layer is off the backdrop shows (V-6, SETTLED); on a line with both off, the
   backdrop or the border is OPEN (V-16).
-- **Grey** (C-8) shows each colour as its grey, by the rule `hardware-rules.md` C-8 states (UNSOURCED there: stage 3
-  holds it to the reference).
+- **Grey is not built.** `grey` (and `NPCE_LINE_GREY`, 3.6) asks for the picture in shades of grey, as the console's
+  with its colour burst off (C-8). The rule has no settled source (`hardware-rules.md` C-8, UNSOURCED), so the engine
+  reports a request for it and draws the picture in colour; the field stays, for when the rule is settled.
 - **The line limit** (V-18): with `sprite_cells_per_line` 16, a line shows the sprites first in the list until their
   widths make 16 cells (a 32-wide sprite two), and no more, as the console's. Any other number is that many; 0, the
   default, none. The console's own count also fell with a narrow display or a short blank (V-18, SETTLED, its
@@ -681,7 +682,7 @@ typedef struct npce_input {
     struct { float x, y, dx, dy, wheel_x, wheel_y; uint8_t buttons, inside; } pointer;   /* window pixels; wheel in lines */
     struct { int32_t id; float x, y; } touch[10];          /* every finger, in window pixels */
     uint8_t touches;
-    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; } controller[8];   /* seq, id: 6.11 */
+    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; } controller[8];
 } npce_input;
 
 const char *npce_key_name(npce_key key);                        /* "Z", "Return", "F1"... */
@@ -799,7 +800,7 @@ the music player plays (6.6). Turning a disc into those is the game's build step
 and iOS, AppData on Windows, `$XDG_DATA_HOME` or `~/.local/share` on Linux, the app's internal storage on Android). A
 game that sets `save_in_game_folder` to 1 in `npce_game` asks for its saves in its own folder, so that a built game
 copied to another machine or drive carries its records and settings. `npce_save_in_game_folder()` says which
-folder is in use, for a game that wants to tell the player. Zero, the default, is the behaviour before 6.12; the name of a save,
+folder is in use, for a game that wants to tell the player. Zero, the default, is the system's folder; the name of a save,
 its file and `npce_save_read`, `_write` and `_delete` are the same either way.
 
 | Host | With `save_in_game_folder` | Without |
@@ -983,3 +984,95 @@ Not settled by this document.
    tile sets' texels on the CPU, they are not pixels drawn, but they are per-texel work outside the GPU, and nativeshvc
    retired its console's equivalent (`STAT77`) as "hardware state a game read".
 4. **The palette's size**: 512 entries in 1.0, where nativeshvc grew its own for sprite palettes past the console's.
+5. **The engine's readings of the hardware**, where the sources are silent or OPEN (the colour levels, grey, the PSG's
+   reload, start, centre, noise register and modulation, ADPCM's arithmetic, base rate, reads, loop and levels):
+   [`hardware-rules.md`](hardware-rules.md) section 12.
+
+### The engine's readings where this document is silent
+
+Each was chosen so the engine could be built and checked, and is the maintainer's to confirm.
+
+**The picture.**
+
+- The engine is compared with Beetle PCE in the console's 9-bit colours, not in bytes (its levels and Beetle PCE's
+  differ: `hardware-rules.md` C-1).
+- The left border and a column of `npce_line_from` are in the line's own pixels, a column counted from the picture's
+  first pixel (negative into the border).
+- `NPCE_LINE_BLANK` shows the backdrop over the line's picture and leaves its margins the border (`npce.h`'s "the
+  backdrop's colour"; V-16 OPEN, and Beetle PCE agrees).
+- A change at line 0 of `NPCE_LINE_SCROLL_Y` is value + 1, as at any line; changes past the picture's last line draw
+  nothing; the rows below the picture take the palette as the picture ended.
+- In a SuperGrafx order, a set's sprites are its sprites that win in it (a sprite behind its own layer's texel is that
+  layer); `NPCE_ORDER_FIRST_SPRITES_BEHIND` moves only set 0's sprites behind set 1's layer, set 0's sprites staying in
+  front of set 1's (Beetle PCE agrees); columns outside the picture are in neither window; the border stays entry 256
+  whatever the regions hide.
+
+**The drawing pipeline** (section 4):
+
+1. **A list under another SuperGrafx order is drawn apart.** Section 4 says a list with the picture's samples is drawn in
+   the picture's own pass; under `_SECOND_SPRITES_BETWEEN` or `_FIRST_SPRITES_BEHIND` (anywhere in the picture) it takes
+   a window-sized pass of its own: those orders' colour step draws with depth off and the depth then holds the other
+   set's band, so in the pass the list's own depths would be lost ([`nativepce.md`](nativepce.md), the drawing
+   pipeline).
+2. **An image in a layer's place is scrolled as a map**, by the layer's scroll, by line (with V-5's value + 1) and its
+   fractions, repeating or not by `outside`. nativeshvc's image layer covers its screen and is not scrolled; at scroll 0
+   the two are the same.
+3. **A list is not scrolled** by its layer's scroll (as nativeshvc's): the game places its own drawing.
+4. **A list lies over the picture, not the border**, at the screen's own pixel width; a line of another pixel width or
+   border keeps the list where it is and is cut to its own picture (`place.c` scenario 11 holds this).
+5. **An indexed image's texel n is palette entry n**, 0 to 255: the layers' sixteen palettes. The sprites' (256 to 511)
+   cannot be reached from an indexed image.
+6. **Grey** (3.1) applies to a list as to its layer, and like the layer's is not drawn until C-8 has a rule.
+
+Settled (the maintainer, 2026-11-30: "Blended, as built"): **overlays are blended**, as nativeshvc's: the overlay's
+alpha and its image's, filtered, over the picture, any alpha from 0 to 1. They are the one blended drawing; the
+picture and every draw list keep a see-through share as a whole number of the pixel's samples.
+
+**Sound.**
+
+- `npce_psg_read`'s output is 0 for a voice that is off.
+- A `NPCE_SAMPLE_PCM16` sample given to `npce_psg_play` is played at its 16 bits, -32,768 to 32,767 as the voice's full
+  swing (6.3 says "a sample of steps").
+- With no limit set the engine holds 256 PSG voices and 256 sample voices, 64 tracks open and 32 track rates; a call
+  past them is reported.
+- A call at a tick sees the values begun strictly before that instant.
+- A track's play clears a pause; a call in update u is heard from output sample (u - 1) x rate / update_hz (headless);
+  pause, stop and a new play take effect at once, with no ramp; a closed track is freed once not in use.
+- `npce_track_read` gives the frame of the last sample mixed, not counting the device's own latency after the mix.
+
+**Input and saves.**
+
+- The replay's movement: on the update a line moves the pointer, `dx`, `dy` are the new position less the last line's;
+  0 on the updates after, and 0 when the pointer was not over the window before. A movement past the window's edge
+  (where the mouse moves on and the position stops) cannot be written in the file's format.
+- The replay's `seq` counts a controller coming on in the file; its `id` is 0 and its style generic, and
+  `npce_controller_name` and `_label` give "" for it (no device is there to name).
+- Replayed keys going down in one update type in the order of their codes.
+- Settled (the maintainer, 2026-11-30): `npce_save_write` returns 0 for a write accepted and -1 for one refused, the
+  limit's included, as the code always did; section 8 and `npce.h` once said a write past the limit "returns 0", and
+  now say -1.
+
+### Not settled, and found
+
+- **A save's failure:** a write that fails is reported to the log, and the game cannot learn it: nothing in the API
+  gives a write's result after `npce_save_write` returns.
+- **The replay's format** has no wheel, no movement apart from position, and no name for a controller.
+- **`npce_key_name(0x12)`** is "Option" on every host, where Windows and Linux show Alt: a key's name by platform would
+  be a host's.
+- **`npce_track_read`** (1.0) gives the game the mix's state as it is now, from the audio thread: in a window it
+  differs from run to run, against section 2's "the engine never hands the game anything from the render or audio
+  threads". Headless it is the same every run, the mix running in order.
+- **The engine's own file names as saves:** a save named with a leading dot, `log.txt` or a name ending `.new` is
+  accepted, counted and listed for the rest of the run, but is not one the next run reads at start (those are the
+  engine's own names), so the limit, the room and the list differ after a restart. Refusing such names in
+  `npce_save_write` would be a patch.
+- **Case:** on a file system that ignores case (macOS's and Windows' defaults), `A.sav` and `a.sav` are one file, but
+  two saves in the run's table until the next start. The limit has counted them so since it was built.
+- **No status read on the game thread** for a voice or a song (the card's `ad_stat`, `psg_mstat`, `psg_sstat`): it
+  cannot be made the same on every run without changing sections 2 and 6.2, and the maintainer chose to add none
+  (2026-11-30); a game counts a play's or a song's length in updates ([`system-card.md`](system-card.md) 4.3 and 4.7).
+  `cd_pcmrd` (the music player's samples for a level) is not added until a game needs it.
+- **Not approved at 1.2:** a pause for a sample voice. The console's ADPCM had none either.
+- **The song player** ([`system-card.md`](system-card.md) section 8.1): the reset's divider and tempo, which the card
+  took from its modes 3 to 5, are given by the game; the playing mask has no way back to the game's thread (6.5's queue
+  runs one way); letting a game give its own pitches or tempos is a possible addition, not made.

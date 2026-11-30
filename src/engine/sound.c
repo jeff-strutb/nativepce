@@ -24,7 +24,7 @@
  * 3 (15 - the PSG's balance) dB; a side silent when any of the three is 0 or (15 - level / 2) + (15 - balance) +
  * (15 - the PSG's balance) > 15. A voice at full swings +-1/6 of the output's full scale.
  *
- * Provisional readings, where the documents are silent (README, stage 6): a period changed while a step plays
+ * Provisional readings, where the documents are silent (docs/hardware-rules.md section 12, docs/api.md section 13): a period changed while a step plays
  * takes effect from the next step; the output is centred, a step s being (s - 15.5) / 15.5 (P-7 OPEN); noise is a
  * 17-bit shift register x^17 + x^14 + 1 (P-8's register UNSOURCED), its rate changed from its next value; a voice
  * turned off keeps its step, and turned on (or given its wave) starts that step afresh at the period it has then;

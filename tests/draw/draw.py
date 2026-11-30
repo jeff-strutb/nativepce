@@ -77,7 +77,7 @@ def checks(tests, out, res, label="", only=None, keep=True):
             shutil.rmtree(shots)
         ok, text = run_check(exe, updates, env, res, shots)
         if shots and ok:
-            # the folder is not made here: the engine makes it (api.md 10; the README's rough edge 7)
+            # the folder is not made here: the engine makes it (api.md 10; docs/native-engine-plan.md stage 15, rough edge 7)
             got = len([f for f in os.listdir(shots) if f.endswith(".ppm")]) if os.path.isdir(shots) else 0
             if got != updates:
                 ok, text = False, f"FAIL --shots into a folder not yet made: {got} of {updates} pictures written"

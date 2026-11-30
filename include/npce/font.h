@@ -9,7 +9,7 @@
  * it): the caller gave a Shift-JIS code in _AX, a buffer in _BX and the size in _DH (bit 0: 12 dots), and got the
  * glyph's 32 bytes in its buffer, or A 1 for a code the card's font did not hold. The card's own font, in its own
  * banks, is gone: a game converted from such code supplies a font with the codes it used (its table can be made with
- * the same rules: README, the font), and calls npce_font_glyph where it called ex_getfnt.
+ * the same rules: docs/system-card.md section 8.2), and calls npce_font_glyph where it called ex_getfnt.
  */
 #ifndef NPCE_FONT_H
 #define NPCE_FONT_H

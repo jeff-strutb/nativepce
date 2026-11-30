@@ -293,7 +293,7 @@ def asset_checks(exe, out):
     cwd = os.path.join(out, "asset")
     fresh(cwd)
     game_part(exe, "asset", headless([], 3), cwd, "assets from PORT_RESDIR", env_extra={"PORT_RESDIR": ASSETS})
-    # the package as tools/npce-build headless makes it (stage 17, the README's rough edge 6): the program with its files
+    # the package as tools/npce-build headless makes it (stage 17; docs/native-engine-plan.md stage 15, rough edge 6): the program with its files
     # beside it, run from another folder with no PORT_RESDIR, reads them (api.md 8: from the game's package)
     if remote.target_of_env():
         not_run.append("assets beside the program: a wrapper stands for the program here, so it cannot be moved beside them")

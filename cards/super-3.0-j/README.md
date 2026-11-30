@@ -6,23 +6,16 @@ written inside the Rondo of Blood decompilation (rondoofblood) and brought here,
 `docs/rondo/PLAN.md`): assembly that reassembles to the card's image byte for byte, and C that
 does exactly what the assembly does. No ownership of it is claimed ([../NOTICE](../NOTICE)).
 
-## Keeping it separate
+## The standard, the filing and the tools
 
-- Everything of the card's lives under `cards/super-3.0-j/`: its source, assembly, names and docs.
-  The tools that read and check it are in `cards/tools/`.
-- Nothing here names or includes anything of a game's. Rondo is one caller among many.
-- A game reaches the card only through one interface header, typed functions named as
-  Hudson names the entries.
+Every record under `cards/` is held to one standard and filed the same way: [docs/cards.md](../../docs/cards.md) gives
+the standard (byte-exact assembly, behaviour-exact C, the image gate, the code map, M1 and M2), a routine's header and
+names, the typed access layer, the tools, and what you supply. What follows is particular to this card.
 
-## Filing
-
-Symbolic assembly under `cards/super-3.0-j/asm/`, byte exact against the card's own image
-(`cards/tools/image.py`), and proper C under `cards/super-3.0-j/src/`, behaviour exact.
-
-A routine is named by where it lies in the card's ROM, not on any disc: `@card BB:AAAA name`,
-the ROM bank and the address it runs at, then `WHAT IT DOES:` and `HOW:`. The header is the same
-above the C and above the assembly. Names are Hudson's where public notes give them, confirmed
-only by what the code does.
+- Everything of the card's lives under `cards/super-3.0-j/`: its source, assembly, names and docs. The tools that read
+  and check it are in `cards/tools/`.
+- Nothing here names or includes anything of a game's. A game reaches the card only through one interface header,
+  `include/syscard.h`, typed functions named as Hudson names the entries.
 
 ## What is known
 
@@ -137,7 +130,8 @@ them as MathRegs.
   it, so it is `vec_return_only`.
 - Open: the jumps through the RAM user vectors in bank 00 still count as the program's; the map roots the values
   the card stores there separately. Whether those count as card code is a question for a ruling.
-- The writers' handover notes, with how each bank was filed, are in the history (removed after commit 74fcd88).
+- The writers' three handover notes, with how each bank was filed, are in this repository's history (removed in
+  commit 58880c5); what they hold of method is in [docs/cards.md](../../docs/cards.md).
 
 ## Progress
 

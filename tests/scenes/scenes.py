@@ -2257,7 +2257,7 @@ def prove_sound(a):
         s = planted[name]
         od = os.path.join(a.out, "prove-sound", name)
         # the clean ROM first: what fails on the oracle without the plant is not the plant's (Beetle PCE's own levels
-        # below about -30 dB, README), so the plant must add failures, and only at its own rows
+        # below about -30 dB, docs/checks.md section 3), so the plant must add failures, and only at its own rows
         rom, _ = clean[name].build(os.path.join(od, "clean-rom"))
         _, _, sound = run_oracle(a, rom, od, "clean-run", s.frames)
         rows, _ = measure_side(clean[name], sound, ORACLE_RATE, oracle_frame(sound, s.frames))
