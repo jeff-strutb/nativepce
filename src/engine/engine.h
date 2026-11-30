@@ -25,7 +25,7 @@ void eng_input_start(const char *replay_path);
 void eng_input_event(const struct host_event *e);
 void eng_input_sample(npce_input *in, uint64_t n, int headless);
 
-/* the picture: stage 0's stub (stub.c) draws nothing; stage 3 replaces it */
+/* the picture (picture.c, compose.c) */
 struct rr_frame;
 void eng_picture_init(void);
 void eng_picture_begin(void);           /* draw is about to run */
@@ -37,7 +37,7 @@ float eng_picture_aspect(void);
 void eng_files_start(void);
 void eng_files_stop(void);
 
-/* the sound: stage 0's stub (stub.c) makes none */
+/* the sound: stage 0's stand-in (stub.c) makes none; stage 6 replaces it */
 void eng_sound_start(int headless, const char *sound_path);
 void eng_sound_stop(void);
 void eng_sound_advance(uint64_t updates, uint32_t update_hz);

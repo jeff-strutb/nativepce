@@ -14,8 +14,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 ## Where it stands (2026-11-29)
 
-**The engine does not exist yet.** Its API is written; nothing of the picture, sound or music player is built. What
-is here is stages 0 to 2 of the plan:
+**The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3) is
+built; sound, the music player, changes by line and SuperGrafx are not. What is here is stages 0 to 3 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -29,14 +29,20 @@ is here is stages 0 to 2 of the plan:
   [docs/api.md](docs/api.md), version 1.0, which maps every rule to a call or retires it;
   [docs/contract.md](docs/contract.md); and the header, [include/npce/npce.h](include/npce/npce.h), which declares all
   of 1.0.
-- **A temporary stand-in,** so that the copied layers build and run before the engine exists: a picture and sound
-  that do nothing (`src/engine/stub.c`). Most of the header's calls are declared and not yet defined. The stand-in
-  goes when stages 3 and 6 write the picture and the sound. `tools/npce-shaders` is copied but cannot run until the
-  engine has a drawing program of its own.
+- **The picture (stage 3):** `src/engine/picture.c` (the calls of `api.md` 3.1 to 3.4 and their
+  objects) and `src/engine/compose.c` (the picture as the renderer's draws), with the engine's programs in
+  `src/engine/shaders` (GLSL, compiled for every backend by `src/render/shaders/build.sh`). Tile sets, maps and the
+  palette are textures on the GPU and only changes cross; the layer is an instance a tile, sprites an instance a piece,
+  priority is depth, the first sprite to show a pixel keeps it by a stencil bit, the backdrop and border are rectangles
+  of their palette entries. Everything is drawn at the window's resolution; nothing makes a picture of the console's
+  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4), changes by line (stage 4),
+  SuperGrafx's second set (stage 5). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
+  maintainer: the console's levels are unsourced, C-1).
+- **A temporary stand-in for the sound** (`src/engine/stub.c`): no sound until stage 6. The calls of sections 4 and 6
+  onward are declared and not yet defined.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
-  calls; `tests/scenes/compare.py` compares two captures byte for byte. The engine side cannot be compared yet: it
-  draws nothing until stage 3 (see Checks).
+  calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
 - **The System Card 3.0 decompilation,** brought here from
   [rondoofblood](https://github.com/jeff-strutb/rondoofblood) with its history: [cards/super-3.0-j](cards/super-3.0-j).
 
@@ -105,7 +111,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
 ## Layout
 
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
-    src/engine, src/dsp      the loop, jobs, files, input, the temporary stand-in; the resampler
+    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound's stand-in; the resampler
     include/npce             the API's header, 1.0
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes
     cards/                   the System Card records, one folder per card, and their tools
@@ -155,9 +161,19 @@ cmake -B build/stage2 -DNPCE_TESTS=ON && cmake --build build/stage2 --target ora
 python3 tests/scenes/scenes.py --oracle build/stage2/tests/oracle --core build/beetle-pce/src/mednafen_pce_libretro.dylib --out build/scenes
 ```
 
-`--prove` plants one texel in one scene's ROM and must fail; `--list` gives every scene, its kind and its rules, and the
-rules with no scene. `--player PLAYER` plays each scene file on the engine and compares; until stage 3 there is no
-engine picture to compare, and the script says so rather than make one.
+With the engine, `--player` plays each COMPARE and DOCUMENT scene's file on it, headless at the capture's size, and
+compares (the player is `build/.../tests/scene_player`; on Vulkan on macOS it opens MoltenVK directly, so leave
+`DYLD_LIBRARY_PATH` unset, which would load the Vulkan loader, which hides MoltenVK):
+
+```bash
+python3 tests/scenes/scenes.py --oracle build/stage3-metal/tests/oracle --core build/beetle-pce/src/mednafen_pce_libretro.dylib --out build/scenes3 --player build/stage3-metal/tests/scene_player
+```
+
+`--prove` plants one texel in one scene's ROM and must fail; with `--player` it also plays that scene's file on the
+engine, which must match, and the same texel planted in the file, which must fail. `--list` gives every scene, its kind
+and its rules, and the rules with no scene. The engine is compared in the console's 9-bit colours: each picture's
+bytes are read back to 3-bit steps through its own maker's levels (Beetle PCE's 36 a step, the engine's n x 255 / 7),
+a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
 
 - **The oracle** (`tests/oracle/oracle.c`) loads the core you name, fixes its options (overscan shown, lines 0 to 242,
   its RGB colours, no sprite limit lifted, no blending, no overclock), runs a ROM for N frames with no button pressed,
@@ -187,7 +203,7 @@ On macOS (Apple clang 21), 2026-11-29:
 
 Stage 2, on macOS, 2026-11-29, with the core above:
 
-- 36 scenes (28 COMPARE, 1 DOCUMENT, 7 WITNESS), each built and run on the oracle twice for 60 frames: every pair of
+- 36 scenes (27 COMPARE, 1 DOCUMENT, 8 WITNESS), each built and run on the oracle twice for 60 frames: every pair of
   runs gave the same picture and the same sound, and every picture was the same at frames 59 and 60.
 - `--prove`: one texel planted in `tiles-map`'s ROM. It fails: "first difference at pixel (12, 3): #00fc6c and
   #b46c24; 4 of 68040 pixels differ", the four places that tile is shown.
@@ -198,10 +214,27 @@ Stage 2, on macOS, 2026-11-29, with the core above:
   the first 16 (V-18); grey with 141 levels (C-8); the same picture with the colour encoder's bit 2 set or clear (C-9);
   a 32-step wave at period 256 at 436.6 Hz (P-2 gives 437.0), its two sides apart for 21 ms after it starts, by
   Beetle PCE's staggered volume (P-6).
-- The oracle builds with no warnings. The scene player compiles with no warnings; it links at stage 3, when the
-  engine defines the 15 picture and PSG calls it uses (the stand-in has none, and none are added for it).
+- The oracle builds with no warnings. The scene player compiles with no warnings; it links from stage 3, its PSG
+  calls compiled in only with `PLAYER_SOUND` once the engine has sound (stage 6).
 
-Not run: the engine side of any scene (no picture until stage 3, no sound until stage 6); the scene player; the
+Stage 3, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
+
+- Built with no warnings: headless with no renderer, with Metal and with Vulkan (MoltenVK 1.4.2, opened directly),
+  and the macOS window host on Metal. The programs compiled with glslangValidator and spirv-cross from Homebrew, and
+  `dxc` from nativeshvc's own git-ignored `build/tools/dxc` (run only), into all three backends' headers.
+  `tests/link --headless --updates 5` passes with no renderer and with Metal.
+- `scenes.py --player`, on Metal and on Vulkan: all 27 COMPARE scenes match the oracle in 9-bit colour at the
+  capture's size; the DOCUMENT scene `layer-off-sprites` shows the backdrop where Beetle PCE shows the border, and
+  every one of the 57,164 pixels that differ is that (border on Beetle PCE, backdrop on the engine), no other.
+- `--prove` with `--player`, on each: the ROM plant fails (4 pixels at (12, 3)); the clean scene file matches; the
+  same texel planted in the scene file fails (4 pixels at (12, 3), the same 9-bit colour as the ROM plant's).
+- At 1280 x 960 with the console's shape: shown 1264 x 960 for 280 x 243 at the 256 width (1.3167; 8:7 gives 1.3169)
+  and the 512 width, 1270 x 960 for 375 x 243 at the 341 width (1.3229; 6:7 gives 1.3228); texels 4.5 pixels wide,
+  each texel edge one mixed pixel, looked at.
+- `npce_sprites_events` on five hand-worked cases (overlap, 17 sprites, see-through texels, a half see-through cell,
+  a sprite past the 16-cell limit).
+
+Not run: Direct3D 12 (its shaders are compiled; it cannot be built or run here); Vulkan on anything but MoltenVK; a
+window (the window host builds; pictures were read headless); the engine's sound (stage 6); the
 oracle on Linux or Windows; SuperGrafx scenes (the core in its SuperGrafx mode, stage 5); any sound standard
-(decision D); ADPCM, which in Beetle PCE needs the CD unit, so a System Card image and a disc image (stage 7). The macOS
-window host; the Vulkan and Direct3D 12 builds, and every host but macOS and headless.
+(decision D); ADPCM, which in Beetle PCE needs the CD unit, so a System Card image and a disc image (stage 7). Every host but macOS and headless.

@@ -3,8 +3,9 @@
  * (the PSG). Run headless with the picture at the console's own size, so that a window pixel is a picture pixel:
  * RR_SIZE=WxH (the oracle's shot's size) and SCENE_ASPECT=-1 (NPCE_ASPECT_FILL), with --shots DIR.
  *
- * Until stage 3 the engine has no picture and until stage 6 no sound (src/engine/stub.c): this player then draws
- * and plays nothing, and scenes.py says so; it makes no picture of its own.
+ * Until stage 6 the engine has no sound (src/engine/stub.c): the scene's PSG calls are made only when the player is
+ * built with PLAYER_SOUND, which the engine's sound will allow, and until then a scene's psg_ lines are said to be
+ * left unplayed. The player makes no picture or sound of its own.
  *
  * The file, a line a call (numbers in decimal, data in hex, words little-endian):
  *   screen W H PIXEL_WIDTH GREY BLANK BORDER_LEFT BORDER_RIGHT BORDER_TOP BORDER_BOTTOM
@@ -206,6 +207,11 @@ static void tick(void)
     if (done)
         return;
     done = 1;
+#ifndef PLAYER_SOUND
+    (void)i;
+    if (nsound)
+        fprintf(stderr, "player: %s: %d PSG calls not played: the engine has no sound until stage 6\n", scene_path, nsound);
+#else
     for (i = 0; i < nsound; i++) {
         char *sp = strchr(sound_of[i], ' ');
         int v[8];
@@ -230,6 +236,7 @@ static void tick(void)
         else if (!strncmp(sound_of[i], "psg_mode ", 9))
             npce_psg_mode((uint32_t)v[0], (npce_psg_kind)v[1]);
     }
+#endif
 }
 
 int main(int argc, char **argv)

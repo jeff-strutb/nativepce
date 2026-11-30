@@ -1,0 +1,102 @@
+/* common.glsl: what every program of the engine's shares: the renderer's
+ * bindings (rr.h) and the helpers for drawing texels sharply at any scale.
+ * Adapted from nativeshvc's (same owner and licence), with the SNES's colour
+ * maths and Mode 7 left out. */
+#include "programs.h"
+
+layout(std140, binding = 0) uniform D { vec4 f[8]; ivec4 i[8]; } u;
+layout(std430, binding = 1) readonly buffer W { uint w[]; } data;
+layout(binding = 2) uniform sampler2D tc0;     /* the palette: 512 entries in a row, as the window shows them */
+layout(binding = 5) uniform usampler2D ti0;    /* a tile set's texels: its atlas */
+layout(binding = 6) uniform usampler2D ti1;    /* a layer's map */
+layout(binding = 7) uniform usampler2D ti2;    /* a tile set's classes: a texel a tile, at the tile's place in the atlas's grid */
+
+/* a normalised point (-1 to 1, y down) as the clip space of the target it is
+   drawn into. u.f[0].w is the backend's code, a small whole number: bit 0, the
+   API's clip y is down (else up); bits 1-2, quarter turns clockwise; bit 3,
+   mirrored left to right first: a window-sized target the display is turned
+   from is drawn turned (the backend turns its viewport and scissors to match) */
+vec4 oriented(vec2 n, float depth)
+{
+    int code = int(u.f[0].w);
+    if ((code & 8) != 0)
+        n.x = -n.x;
+    switch ((code >> 1) & 3) {
+    case 1: n = vec2(-n.y, n.x); break;
+    case 2: n = -n; break;
+    case 3: n = vec2(n.y, -n.x); break;
+    }
+    return vec4(n.x, (code & 1) != 0 ? n.y : -n.y, depth, 1.0);
+}
+
+/* u.f[1].xy: the units of the picture's space (the screen's pixels and lines, its border included) */
+vec4 clip_at(vec2 p, float depth)
+{
+    return oriented(p * (2.0 / u.f[1].xy) - 1.0, depth);
+}
+
+/* the corner of a quad that vertex i of 6 is: two triangles */
+vec2 corner(int i)
+{
+    return vec2(i == 1 || i == 2 || i == 4 ? 1.0 : 0.0, i == 2 || i == 4 || i == 5 ? 1.0 : 0.0);
+}
+
+/* nowhere: an instance with nothing to draw */
+const vec4 NOWHERE = vec4(4.0, 4.0, 4.0, 1.0);
+
+/* the rectangle p0-p1 kept to r (x0, y0, x1, y1): false when nothing is left */
+bool keep_to(inout vec2 p0, inout vec2 p1, vec4 r)
+{
+    p0 = max(p0, r.xy);
+    p1 = min(p1, r.zw);
+    return p0.x < p1.x && p0.y < p1.y;
+}
+
+int imod(int a, int m) { int r = a % m; return r < 0 ? r + m : r; }
+int fdiv(int a, int m) { return (a - imod(a, m)) / m; }
+
+uint word(int k) { return data.w[k]; }
+
+/* palette entry e (0-511) as the window shows it */
+vec3 palette(uint e)
+{
+    return texelFetch(tc0, ivec2(int(e), 0), 0).rgb;
+}
+
+/* a texel's colour index with only some of its planes read: 0 all four; 1 planes 0 and 1; 2 planes 2 and 3, kept in
+   place (a layer's colours 0, 4, 8, 12) or, `down`, moved to colours 0-3 (a sprite's) */
+uint planes_of(uint c, int planes, bool down)
+{
+    if (planes == 1)
+        return c & 3u;
+    if (planes == 2)
+        return down ? (c >> 2) & 3u : c & 12u;
+    return c;
+}
+
+#ifdef FRAG
+/* Sharp texels: a pixel takes the texel it falls in, and the one pixel that
+   an edge between texels crosses mixes the two by how much of it each covers.
+   t is the pixel's centre in texels: k the nearest texel edge, w the part of
+   the pixel past it (texel k's share; texel k - 1 has the rest). */
+void sharp(vec2 t, out ivec2 k, out vec2 w)
+{
+    vec2 d = max(fwidth(t), vec2(1.0 / 256.0));
+    vec2 b = floor(t + 0.5);
+    w = clamp((t - b) / d + 0.5, 0.0, 1.0);
+    k = ivec2(b);
+}
+
+/* the weight of corner (i, j) of the 2 x 2 texels around edge k */
+float share(vec2 w, int i, int j)
+{
+    return (i == 0 ? 1.0 - w.x : w.x) * (j == 0 ? 1.0 - w.y : w.y);
+}
+#endif
+
+/* the samples a part `cover` of a pixel covers, as a sample mask; u.f[0].z the samples */
+int cover_mask(float cover)
+{
+    int n = int(cover * u.f[0].z + 0.5);
+    return n >= 31 ? -1 : int((1u << uint(n)) - 1u);
+}

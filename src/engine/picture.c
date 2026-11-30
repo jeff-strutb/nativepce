@@ -1,0 +1,637 @@
+/* picture.c: the game's picture calls (api.md 3.1 to 3.4). Tiles, maps and
+ * the palette are textures on the GPU: a write here records only the texels,
+ * words or entries that changed, as writes in the frame being filled. What
+ * draw sets is handed to compose.c, which turns it into the renderer's draws.
+ * No picture pixel is made here: the one thing worked out from texels on this
+ * thread is npce_sprites_events, a status the game asks for (api.md 3.4).
+ * The objects and texture writes are adapted from nativeshvc's picture.c
+ * (same owner and licence). */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "engine.h"
+#include "inspect.h"
+#include "picture.h"
+#include "rr.h"
+
+#define MAX_SPRITES 65536
+#define MAX_SIDE 8192           /* a texture's width or height: a map's, an atlas's */
+
+eng_tiles eng_tiles_of[ENG_OBJECTS];
+eng_map eng_maps_of[ENG_OBJECTS];
+uint32_t eng_ntiles = 1, eng_nmaps = 1;     /* 0: none */
+
+/* two frames: one being filled, one the render thread may be running */
+static rr_frame frames[2];
+static int cur;
+static uint32_t ntextures = 1;
+
+/* ---- this picture's settings: draw sets the whole picture ---- */
+static npce_screen screen;
+static npce_limits limits;
+static npce_layer layer;
+static npce_sprite *sprites;
+static uint32_t nsprites;
+static size_t cap_sprites;
+static int sprites_on = 1;
+
+/* the palette, kept between pictures: a 9-bit colour, or ENG_RGB | 0xRRGGBB; the entries changed since it was last
+   sent, lo to hi - 1 */
+static uint32_t palette[512];
+static uint32_t pal_lo = 0, pal_hi = 512;
+static uint32_t palette_tex;
+static int last_w = 256, last_h = 240;
+
+static void *grow(void *p, size_t *cap, size_t want, size_t size)
+{
+    size_t c;
+    void *n;
+    if (want <= *cap)
+        return p;
+    c = *cap ? *cap : 256;
+    while (c < want)
+        c *= 2;
+    if (!(n = realloc(p, c * size))) {
+        eng_report("nativepce", "no memory for %zu items", c);
+        exit(70);
+    }
+    *cap = c;
+    return n;
+}
+
+/* ---- textures ---- */
+uint32_t eng_texture_id(void) { return ntextures++; }
+
+void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format, int flags)
+{
+    rr_tex_op *o;
+    f->texops = (rr_tex_op *)grow(f->texops, &f->cap_texops, f->ntexops + 1, sizeof *f->texops);
+    o = &f->texops[f->ntexops++];
+    memset(o, 0, sizeof *o);
+    o->id = id;
+    o->op = RR_TEX_CREATE;
+    o->format = (uint8_t)format;
+    o->flags = (uint8_t)flags;
+    o->w = w;
+    o->h = h;
+}
+
+uint8_t *eng_texture_write(rr_frame *f, uint32_t id, uint32_t x, uint32_t y, uint32_t w, uint32_t h, int bytes)
+{
+    rr_tex_op *o;
+    size_t n = (size_t)w * h * (size_t)bytes, at = (f->upload_bytes + 15) & ~(size_t)15;
+    f->texops = (rr_tex_op *)grow(f->texops, &f->cap_texops, f->ntexops + 1, sizeof *f->texops);
+    f->upload = (uint8_t *)grow(f->upload, &f->upload_cap, at + n, 1);
+    o = &f->texops[f->ntexops++];
+    memset(o, 0, sizeof *o);
+    o->id = id;
+    o->op = RR_TEX_WRITE;
+    o->x = x;
+    o->y = y;
+    o->w = w;
+    o->h = h;
+    o->at = at;
+    f->upload_bytes = at + n;
+    return f->upload + at;
+}
+
+/* ---- tile sets ---- */
+npce_tiles npce_tiles_create(uint8_t size, uint32_t count, uint8_t tpp)
+{
+    static const char call[] = "npce_tiles_create";
+    npce_tiles r = { 0 };
+    eng_tiles *o;
+    uint32_t s, most_rows;
+    if (!eng_on(call, ENG_GAME))
+        return r;
+    if ((size != 8 && size != 16) || !count || !tpp || tpp > 16 || eng_ntiles == ENG_OBJECTS) {
+        eng_report(call, "size %u, count %u, texels_per_pixel %u", size, count, tpp);
+        return r;
+    }
+    /* the atlas: 16 tiles a row, more when it would be taller than MAX_SIDE */
+    s = (uint32_t)size * tpp;
+    most_rows = MAX_SIDE / s;
+    if ((uint64_t)count > (uint64_t)most_rows * most_rows) {
+        eng_report(call, "%u tiles of %u texels a side", count, s);
+        return r;
+    }
+    o = &eng_tiles_of[eng_ntiles];
+    o->cols = count < 16 ? count : 16;
+    if ((count + o->cols - 1) / o->cols > most_rows)
+        o->cols = (count + most_rows - 1) / most_rows;
+    o->rows = (count + o->cols - 1) / o->cols;
+    r.id = eng_ntiles++;
+    o->tex = eng_texture_id();
+    o->cls_tex = eng_texture_id();
+    o->count = count;
+    o->size = size;
+    o->tpp = tpp;
+    free(o->cls);
+    free(o->texels);
+    /* a tile never written reads 0, here as on the GPU (a new texture reads 0, rr.h): blank */
+    o->cls = (uint8_t *)calloc(count, 1);
+    o->texels = (uint8_t *)calloc((size_t)count * s * s, 1);
+    if (!o->cls || !o->texels) {
+        eng_report(call, "no memory for %u tiles", count);
+        exit(70);
+    }
+    eng_texture_create(&frames[cur], o->tex, o->cols * s, o->rows * s, RR_R8U, 0);
+    eng_texture_create(&frames[cur], o->cls_tex, o->cols, o->rows, RR_R8U, 0);
+    return r;
+}
+
+/* one tile in the console's planar format (V-1, V-12) as a byte a texel */
+static void planar(const uint8_t *in, uint32_t size, uint8_t *out)
+{
+    uint32_t x, y, p;
+    if (size == 8) {
+        /* words 0-7: planes 0 (low byte) and 1 (high) of a row; 8-15: planes 2 and 3; the leftmost texel bit 7 */
+        for (y = 0; y < 8; y++)
+            for (x = 0; x < 8; x++) {
+                uint32_t v = 0;
+                for (p = 0; p < 4; p++)
+                    v |= (uint32_t)((in[(p / 2) * 16 + y * 2 + (p & 1)] >> (7 - x)) & 1) << p;
+                out[y * 8 + x] = (uint8_t)v;
+            }
+        return;
+    }
+    /* 16 rows of plane 0, then planes 1, 2 and 3, a little-endian word a row; the leftmost texel bit 15 */
+    for (y = 0; y < 16; y++)
+        for (x = 0; x < 16; x++) {
+            uint32_t v = 0;
+            for (p = 0; p < 4; p++) {
+                uint32_t wd = (uint32_t)in[(p * 16 + y) * 2] | (uint32_t)in[(p * 16 + y) * 2 + 1] << 8;
+                v |= ((wd >> (15 - x)) & 1) << p;
+            }
+            out[y * 16 + x] = (uint8_t)v;
+        }
+}
+
+void npce_tiles_write(npce_tiles t, uint32_t first, const void *data, uint32_t count, npce_tile_format f)
+{
+    static const char call[] = "npce_tiles_write";
+    eng_tiles *o;
+    const uint8_t *in = (const uint8_t *)data;
+    uint32_t s, tb, n, a;
+    if (!eng_on(call, ENG_GAME))
+        return;
+    if (!t.id || t.id >= eng_ntiles || !data || (uint64_t)first + count > eng_tiles_of[t.id].count ||
+        (f != NPCE_TILES_PLANAR && f != NPCE_TILES_PACKED)) {
+        eng_report(call, "tile set %u, first %u, count %u, format %d", t.id, first, count, (int)f);
+        return;
+    }
+    if (!count)
+        return;
+    o = &eng_tiles_of[t.id];
+    if (f == NPCE_TILES_PLANAR && o->tpp != 1) {
+        eng_report(call, "the console's planar format has one texel a pixel");
+        return;
+    }
+    s = o->size * o->tpp;
+    tb = s * s;
+    for (n = 0; n < count; n++) {
+        uint8_t *tx = o->texels + (size_t)(first + n) * tb;
+        uint32_t i, nz = 0;
+        if (f == NPCE_TILES_PLANAR)
+            planar(in + (size_t)n * (o->size == 8 ? 32 : 128), o->size, tx);
+        else
+            for (i = 0; i < tb; i++)
+                tx[i] = in[(size_t)n * tb + i] & 15;
+        /* the tile's class over all its texels, for the layer, which draws only the tiles that need it */
+        for (i = 0; i < tb; i++)
+            nz += tx[i] != 0;
+        o->cls[first + n] = (uint8_t)(nz == 0 ? ENG_TILE_BLANK : nz == tb ? ENG_TILE_SOLID : ENG_TILE_MIXED);
+    }
+    /* a write of texels and of classes for each run of tiles along a row of the atlas */
+    for (a = first; a < first + count;) {
+        uint32_t row = a / o->cols, b = (row + 1) * o->cols, k, y;
+        uint8_t *out;
+        if (b > first + count)
+            b = first + count;
+        out = eng_texture_write(&frames[cur], o->tex, (a % o->cols) * s, row * s, (b - a) * s, s, 1);
+        for (y = 0; y < s; y++)
+            for (k = a; k < b; k++)
+                memcpy(out + (size_t)y * (b - a) * s + (size_t)(k - a) * s, o->texels + (size_t)k * tb + (size_t)y * s, s);
+        memcpy(eng_texture_write(&frames[cur], o->cls_tex, a % o->cols, row, b - a, 1, 1), o->cls + a, b - a);
+        a = b;
+    }
+}
+
+/* ---- maps ---- */
+npce_map npce_map_create(uint32_t w, uint32_t h)
+{
+    static const char call[] = "npce_map_create";
+    npce_map r = { 0 };
+    eng_map *o;
+    if (!eng_on(call, ENG_GAME))
+        return r;
+    if (!w || !h || w > MAX_SIDE || h > MAX_SIDE || eng_nmaps == ENG_OBJECTS) {
+        eng_report(call, "%u x %u", w, h);
+        return r;
+    }
+    r.id = eng_nmaps++;
+    o = &eng_maps_of[r.id];
+    o->tex = eng_texture_id();
+    o->w = w;
+    o->h = h;
+    eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U, 0);
+    return r;
+}
+
+static uint32_t *map_args(const char *call, npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void *data)
+{
+    if (!eng_on(call, ENG_GAME))
+        return NULL;
+    if (!m.id || m.id >= eng_nmaps || !data || !w || !h || (uint64_t)x + w > eng_maps_of[m.id].w ||
+        (uint64_t)y + h > eng_maps_of[m.id].h) {
+        eng_report(call, "map %u, at %u,%u, %u x %u", m.id, x, y, w, h);
+        return NULL;
+    }
+    return (uint32_t *)(void *)eng_texture_write(&frames[cur], eng_maps_of[m.id].tex, x, y, w, h, 4);
+}
+
+void npce_map_write(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const npce_map_entry *e)
+{
+    uint32_t *out = map_args("npce_map_write", m, x, y, w, h, e), k;
+    if (!out)
+        return;
+    for (k = 0; k < w * h; k++)
+        out[k] = (uint32_t)e[k].tile | (uint32_t)(e[k].palette & 15) << 16;
+}
+
+/* the console's words (V-2): the tile in bits 0-11, the palette in 12-15 */
+void npce_map_write_pce(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *words)
+{
+    uint32_t *out = map_args("npce_map_write_pce", m, x, y, w, h, words), k;
+    if (!out)
+        return;
+    for (k = 0; k < w * h; k++)
+        out[k] = (uint32_t)(words[k] & 0xFFF) | (uint32_t)(words[k] >> 12) << 16;
+}
+
+/* ---- the palette ---- */
+static int palette_args(const char *call, uint32_t first, uint32_t count, const void *c)
+{
+    if (!eng_on(call, ENG_GAME))
+        return 0;
+    if (!c || (uint64_t)first + count > 512) {
+        eng_report(call, "first %u, count %u: the palette has 512 entries", first, count);
+        return 0;
+    }
+    if (count) {
+        if (first < pal_lo || pal_lo >= pal_hi)
+            pal_lo = first;
+        if (first + count > pal_hi || pal_lo >= pal_hi)
+            pal_hi = first + count;
+    }
+    return 1;
+}
+
+void npce_palette_write(uint32_t first, uint32_t count, const uint16_t *c)
+{
+    uint32_t i;
+    if (palette_args("npce_palette_write", first, count, c))
+        for (i = 0; i < count; i++)
+            palette[first + i] = c[i] & 0x1FFu;
+}
+
+void npce_palette_write_rgb(uint32_t first, uint32_t count, const uint32_t *c)
+{
+    uint32_t i;
+    if (palette_args("npce_palette_write_rgb", first, count, c))
+        for (i = 0; i < count; i++)
+            palette[first + i] = ENG_RGB | (c[i] & 0xFFFFFFu);
+}
+
+/* An entry as the window shows it, 0xFFRRGGBB. A 9-bit colour's three bits a channel n (blue 0-2, red 3-5, green
+   6-8, C-1) show as the level n x 255 / 7, rounded to the nearest: 0, 36, 73, 109, 146, 182, 219, 255. The levels
+   the console's video output gives are UNSOURCED (hardware-rules.md C-1): this rule is the engine's own, OPEN for
+   the maintainer. A colour of the scenes is compared in its 9 bits (tests/scenes/compare.py), not in these levels. */
+static uint32_t shown(uint32_t e)
+{
+    uint32_t b, r, g;
+    if (e & ENG_RGB)
+        return 0xFF000000u | (e & 0xFFFFFFu);
+    b = (e & 7) * 255 / 7 + ((e & 7) * 255 % 7 >= 4);
+    r = ((e >> 3) & 7) * 255 / 7 + (((e >> 3) & 7) * 255 % 7 >= 4);
+    g = ((e >> 6) & 7) * 255 / 7 + (((e >> 6) & 7) * 255 % 7 >= 4);
+    return 0xFF000000u | r << 16 | g << 8 | b;
+}
+
+/* ---- settings for this picture ---- */
+#define IN_DRAW(call) eng_on(call, ENG_GAME)
+
+void npce_screen_set(const npce_screen *s)
+{
+    if (!IN_DRAW("npce_screen_set") || !s)
+        return;
+    if (s->width < 0 || s->height < 0 || s->width > MAX_SIDE || s->height > MAX_SIDE || s->pixel_width > NPCE_PIXEL_512 ||
+        s->border_left < 0 || s->border_right < 0 || s->border_top < 0 || s->border_bottom < 0 ||
+        s->border_left > MAX_SIDE || s->border_right > MAX_SIDE || s->border_top > MAX_SIDE || s->border_bottom > MAX_SIDE) {
+        eng_report("npce_screen_set", "%d x %d, pixel width %u, border %d %d %d %d", s->width, s->height, s->pixel_width,
+                   s->border_left, s->border_right, s->border_top, s->border_bottom);
+        return;
+    }
+    if (s->grey)
+        /* the greys are UNSOURCED (hardware-rules.md C-8): no rule has been settled for the engine to draw */
+        eng_report("npce_screen_set", "grey: not drawn until its rule is settled (hardware-rules.md C-8)");
+    screen = *s;
+}
+
+void npce_limits_set(const npce_limits *l) { if (IN_DRAW("npce_limits_set") && l) limits = *l; }
+
+void npce_layer_set(uint8_t n, const npce_layer *l)
+{
+    if (!IN_DRAW("npce_layer_set") || !l)
+        return;
+    if (n != 0) {
+        eng_report("npce_layer_set", "layer %u: the SuperGrafx's second is stage 5's", n);
+        return;
+    }
+    if (l->image.id || l->draw_list.id) {
+        eng_report("npce_layer_set", "an image or draw list as a layer is section 4's, not yet built");
+        return;
+    }
+    if (l->enabled && (!l->tiles.id || l->tiles.id >= eng_ntiles || eng_tiles_of[l->tiles.id].size != 8 || !l->map.id ||
+                       l->map.id >= eng_nmaps || l->planes > NPCE_PLANES_23)) {
+        eng_report("npce_layer_set", "tiles %u (of 8 x 8 tiles), map %u, planes %u", l->tiles.id, l->map.id, l->planes);
+        return;
+    }
+    layer = *l;
+}
+
+void npce_sprites_set(uint8_t set, const npce_sprite *list, uint32_t count)
+{
+    static const char call[] = "npce_sprites_set";
+    uint32_t i;
+    if (!IN_DRAW(call))
+        return;
+    if (set != 0) {
+        eng_report(call, "set %u: the SuperGrafx's second is stage 5's", set);
+        return;
+    }
+    if ((count && !list) || count > MAX_SPRITES) {
+        eng_report(call, "%u sprites", count);
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        const npce_sprite *s = &list[i];
+        if (!s->width || !s->height || s->width % 16 || s->height % 16 || !s->tiles.id || s->tiles.id >= eng_ntiles ||
+            eng_tiles_of[s->tiles.id].size != 16 || s->palette > 15 || s->planes > NPCE_PLANES_23) {
+            eng_report(call, "sprite %u: %u x %u, tiles %u (of 16 x 16 cells), palette %u, planes %u", i, s->width, s->height,
+                       s->tiles.id, s->palette, s->planes);
+            return;
+        }
+    }
+    sprites = (npce_sprite *)grow(sprites, &cap_sprites, count + 1, sizeof *sprites);
+    if (count)
+        memcpy(sprites, list, count * sizeof *sprites);
+    nsprites = count;
+}
+
+void npce_sprites_show(uint8_t set, uint8_t on)
+{
+    if (!IN_DRAW("npce_sprites_show"))
+        return;
+    if (set != 0) {
+        eng_report("npce_sprites_show", "set %u: the SuperGrafx's second is stage 5's", set);
+        return;
+    }
+    sprites_on = on != 0;
+}
+
+/* ---- the line limit ---- */
+static int pic_w(void) { return screen.width > 0 ? screen.width : 256; }
+static int pic_h(void) { return screen.height > 0 ? screen.height : 240; }
+
+void eng_sprite_cells(eng_cells *c, const npce_sprite *list, uint32_t n, int lines, uint32_t cells)
+{
+    size_t total = 0, ne = 0;
+    uint32_t i;
+    int y;
+    c->start = (size_t *)grow(c->start, &c->cap_start, (size_t)n + 1, sizeof *c->start);
+    for (i = 0; i < n; i++) {
+        c->start[i] = total;
+        total += list[i].height;
+    }
+    c->start[n] = total;
+    c->kept = (int32_t *)grow(c->kept, &c->cap_kept, total + 1, sizeof *c->kept);
+    for (i = 0; i < n; i++) {
+        uint32_t r;
+        for (r = 0; r < list[i].height; r++)
+            c->kept[c->start[i] + r] = list[i].width / 16;
+    }
+    if (!cells || lines <= 0)
+        return;
+    /* each picture line's sprites, in the list's order */
+    c->row_n = (int32_t *)grow(c->row_n, &c->cap_rn, (size_t)lines + 1, sizeof *c->row_n);
+    c->row_at = (int32_t *)grow(c->row_at, &c->cap_ra, (size_t)lines + 1, sizeof *c->row_at);
+    memset(c->row_n, 0, ((size_t)lines + 1) * sizeof *c->row_n);
+    for (i = 0; i < n; i++) {
+        int64_t y0 = list[i].y, y1 = y0 + list[i].height;
+        for (y = (int)(y0 < 0 ? 0 : y0); y < lines && y < y1; y++)
+            c->row_n[y]++;
+    }
+    for (y = 0; y < lines; y++) {
+        c->row_at[y] = (int32_t)ne;
+        ne += (size_t)c->row_n[y];
+    }
+    c->entries = (int32_t *)grow(c->entries, &c->cap_e, ne + 1, sizeof *c->entries);
+    memset(c->row_n, 0, ((size_t)lines + 1) * sizeof *c->row_n);
+    for (i = 0; i < n; i++) {
+        int64_t y0 = list[i].y, y1 = y0 + list[i].height;
+        for (y = (int)(y0 < 0 ? 0 : y0); y < lines && y < y1; y++)
+            c->entries[c->row_at[y] + c->row_n[y]++] = (int32_t)i;
+    }
+    for (y = 0; y < lines; y++) {
+        int32_t k;
+        uint32_t left = cells;
+        for (k = 0; k < c->row_n[y]; k++) {
+            uint32_t s = (uint32_t)c->entries[c->row_at[y] + k], want = list[s].width / 16, keep = want < left ? want : left;
+            c->kept[c->start[s] + (size_t)(y - list[s].y)] = (int32_t)keep;
+            left -= keep;
+        }
+    }
+}
+
+/* ---- what the console's sprite status told a game (api.md 3.4, V-19, V-20) ---- */
+
+/* sprite s's texel at its own pixel (px, py), its flips and planes done: 0 see-through */
+static uint32_t sprite_texel(const npce_sprite *s, int px, int py)
+{
+    const eng_tiles *t = &eng_tiles_of[s->tiles.id];
+    uint32_t first, step, cell, c, side = 16 * t->tpp, tx, ty;
+    if (s->hflip)
+        px = s->width - 1 - px;
+    if (s->vflip)
+        py = s->height - 1 - py;
+    first = s->cell;
+    step = s->width <= 32 ? 2 : s->width / 16u;
+    if (s->width <= 32) {
+        if (s->width == 32)
+            first &= ~1u;
+        if (s->height == 32)
+            first &= ~2u;
+        else if (s->height == 64)
+            first &= ~6u;
+    }
+    cell = first + (uint32_t)px / 16 + step * ((uint32_t)py / 16);
+    if (cell >= t->count)
+        return 0;
+    tx = (uint32_t)(px % 16) * t->tpp + t->tpp / 2;      /* the texel at the pixel's centre */
+    ty = (uint32_t)(py % 16) * t->tpp + t->tpp / 2;
+    c = t->texels[(size_t)cell * side * side + ty * side + tx];
+    return s->planes == NPCE_PLANES_01 ? c & 3 : s->planes == NPCE_PLANES_23 ? (c >> 2) & 3 : c;
+}
+
+npce_sprite_events npce_sprites_events(uint8_t set)
+{
+    static eng_cells cl;
+    npce_sprite_events ev = { -1, -1 };
+    int w = pic_w(), h = pic_h(), y;
+    uint32_t i;
+    if (!eng_on("npce_sprites_events", ENG_GAME))
+        return ev;
+    if (set != 0) {
+        eng_report("npce_sprites_events", "set %u: the SuperGrafx's second is stage 5's", set);
+        return ev;
+    }
+    if (!nsprites)
+        return ev;
+    /* the console's limit, 16 cells a line, whatever npce_limits says: overflow is the first line on which it left
+       a cell of a sprite out */
+    eng_sprite_cells(&cl, sprites, nsprites, h, 16);
+    for (y = 0; y < h && ev.overflow_line < 0; y++) {
+        uint32_t want = 0;
+        for (i = 0; i < nsprites; i++)
+            if (sprites[i].y <= y && y < sprites[i].y + (int)sprites[i].height)
+                want += sprites[i].width / 16u;
+        if (want > 16)
+            ev.overflow_line = y;
+    }
+    /* the first line on which a texel (not 0) of the first sprite fell on another kept sprite's texel (not 0),
+       within the picture */
+    {
+        const npce_sprite *a = &sprites[0];
+        for (y = a->y < 0 ? 0 : a->y; y < h && y < a->y + (int)a->height && ev.hit_line < 0; y++) {
+            int ka = cl.kept[cl.start[0] + (size_t)(y - a->y)];
+            for (i = 1; i < nsprites && ev.hit_line < 0; i++) {
+                const npce_sprite *b = &sprites[i];
+                int kb, x0, x1, x;
+                if (y < b->y || y >= b->y + (int)b->height)
+                    continue;
+                kb = cl.kept[cl.start[i] + (size_t)(y - b->y)];
+                x0 = a->x > b->x ? a->x : b->x;
+                x1 = a->x + 16 * ka < b->x + 16 * kb ? a->x + 16 * ka : b->x + 16 * kb;
+                if (x0 < 0)
+                    x0 = 0;
+                if (x1 > w)
+                    x1 = w;
+                for (x = x0; x < x1; x++)
+                    if (sprite_texel(a, x - a->x, y - a->y) && sprite_texel(b, x - b->x, y - b->y)) {
+                        ev.hit_line = y;
+                        break;
+                    }
+            }
+        }
+    }
+    return ev;
+}
+
+/* ---- the picture ---- */
+
+/* the shape the screen is shown at: the game's, else the console's pixels against a 4:3 picture: 8:7 at 256,
+   6:7 at 341 and 4:7 at 512 (hardware-rules.md C-6: a general source, provisional) */
+float eng_picture_aspect(void)
+{
+    static const float shape[3] = { 8.0f / 7.0f, 6.0f / 7.0f, 4.0f / 7.0f };
+    int sw = pic_w() + screen.border_left + screen.border_right, sh = pic_h() + screen.border_top + screen.border_bottom;
+    if (screen.aspect != 0.0f)
+        return screen.aspect;
+    return (float)sw * shape[screen.pixel_width <= 2 ? screen.pixel_width : 0] / (float)sh;
+}
+
+/* the screen last drawn, its border included, in its pixels and lines */
+void eng_picture_size(int *w, int *h)
+{
+    *w = last_w;
+    *h = last_h;
+}
+
+void eng_picture_init(void) {}
+
+void eng_picture_begin(void)
+{
+    memset(&screen, 0, sizeof screen);
+    memset(&limits, 0, sizeof limits);
+    memset(&layer, 0, sizeof layer);
+    nsprites = 0;
+    sprites_on = 1;
+}
+
+static void inspect(FILE *f)
+{
+    uint32_t k;
+    fprintf(f, "picture\n  screen %d x %d pixel width %u grey %u blank %u border %d %d %d %d aspect %g\n", screen.width,
+            screen.height, screen.pixel_width, screen.grey, screen.blank, screen.border_left, screen.border_right,
+            screen.border_top, screen.border_bottom, (double)screen.aspect);
+    fprintf(f, "  limits cells %u clip %u\n", limits.sprite_cells_per_line, limits.sprites_clip);
+    fprintf(f, "  layer enabled %u tiles %u map %u scroll %d,%d sub %d,%d outside %u planes %u\n", layer.enabled, layer.tiles.id,
+            layer.map.id, layer.scroll_x, layer.scroll_y, layer.scroll_x_sub, layer.scroll_y_sub, layer.outside, layer.planes);
+    fprintf(f, "  palette");
+    for (k = 0; k < 512; k++)
+        fprintf(f, "%s%03x", k % 16 ? " " : "\n    ", palette[k]);
+    fprintf(f, "\n  sprites %u shown %d\n", nsprites, sprites_on);
+    for (k = 0; k < nsprites; k++)
+        fprintf(f, "    %u at %d,%d size %ux%u tiles %u cell %u palette %u front %u flips %u%u planes %u\n", k, sprites[k].x,
+                sprites[k].y, sprites[k].width, sprites[k].height, sprites[k].tiles.id, sprites[k].cell, sprites[k].palette,
+                sprites[k].in_front, sprites[k].hflip, sprites[k].vflip, sprites[k].planes);
+    fflush(f);
+}
+
+rr_frame *eng_picture_end(void)
+{
+    rr_frame *done = &frames[cur];
+    eng_picture p;
+    FILE *f;
+    if ((f = eng_inspect_take()))
+        inspect(f);
+    /* the palette: a row of 512 entries, only those changed since it was last sent */
+    if (!palette_tex) {
+        palette_tex = eng_texture_id();
+        eng_texture_create(done, palette_tex, 512, 1, RR_BGRA8, 0);
+    }
+    if (pal_lo < pal_hi) {
+        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, pal_lo, 0, pal_hi - pal_lo, 1, 4), k;
+        for (k = pal_lo; k < pal_hi; k++)
+            out[k - pal_lo] = shown(palette[k]);
+        pal_lo = pal_hi = 0;
+    }
+    memset(&p, 0, sizeof p);
+    p.w = pic_w();
+    p.h = pic_h();
+    p.left = screen.border_left;
+    p.top = screen.border_top;
+    p.sw = p.w + screen.border_left + screen.border_right;
+    p.sh = p.h + screen.border_top + screen.border_bottom;
+    p.blank = screen.blank != 0;
+    p.limits = limits;
+    p.layer = layer;
+    p.sprites = sprites;
+    p.nsprites = nsprites;
+    p.sprites_on = sprites_on;
+    p.palette_tex = palette_tex;
+    done->width = p.sw;
+    done->height = p.sh;
+    done->aspect = eng_picture_aspect();
+    eng_compose(done, &p);
+    last_w = p.sw;
+    last_h = p.sh;
+    cur ^= 1;
+    /* the frame to fill next was drawn before the one just finished */
+    frames[cur].ntexops = 0;
+    frames[cur].upload_bytes = 0;
+    frames[cur].nshaders = 0;
+    return done;
+}

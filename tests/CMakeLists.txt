@@ -1,7 +1,7 @@
 # The checks (NPCE_TESTS): outside the engine, never linked into it.
 #   link          the engine links and its loop runs (stage 0)
 #   oracle        a HuCard test ROM run on a libretro PC Engine core the user supplies (stage 2; tests/oracle)
-#   scene_player  a scene file (tests/scenes/scenes.py) played through the engine's API (stage 2)
+#   scene_player  a scene file (tests/scenes/scenes.py) played through the engine's API (stage 2; links from stage 3)
 add_executable(link link.c)
 target_link_libraries(link PRIVATE npce)
 
@@ -13,9 +13,8 @@ if(NOT MSVC)
 endif()
 set_target_properties(oracle PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 
-# not in the default build until stage 3 defines the picture calls it uses (stage 6 the PSG's): until then it
-# compiles and does not link. cmake --build ... --target scene_player builds it on its own
-add_executable(scene_player EXCLUDE_FROM_ALL scenes/player.c)
+# the scene's PSG calls are compiled in only with PLAYER_SOUND, once the engine has sound (stage 6)
+add_executable(scene_player scenes/player.c)
 target_link_libraries(scene_player PRIVATE npce)
 if(NOT MSVC)
   target_compile_options(scene_player PRIVATE -Wall -Wextra)

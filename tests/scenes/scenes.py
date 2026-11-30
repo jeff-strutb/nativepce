@@ -688,8 +688,41 @@ def main():
         planted, _, _ = run_oracle(a, rom, od, "planted-run")
         why = cmp.compare(clean, planted)
         print(f"{'FAIL' if why else 'same'} {PLANT}, one texel planted in its ROM: {why or 'no difference found'}")
-        print("(prove: the planted scene must fail)")
-        return 0 if why else 1
+        ok = bool(why)
+        if a.player:
+            # the same texel planted in the engine's input, its scene file, played and held to the clean ROM's picture
+            _, scene = s.build(os.path.join(od, "engine"))
+            with open(scene) as f:
+                text = f.read().split("\n")
+            k = next(i for i, l in enumerate(text) if l.startswith("tiles 1 "))
+            m = next(l for l in text if l.startswith("map 1 "))
+            first = int(m.split()[4][0:4][2:4] + m.split()[4][0:4][0:2], 16)        # the top left map word
+            f_ = text[k].split()
+            data = bytearray(bytes.fromhex(f_[6]))
+            data[((first & 0xFFF) - BG_TILE0) * 32] ^= 0x80                            # plane 0, first row, leftmost texel
+            f_[6] = data.hex()
+            text[k] = " ".join(f_)
+            planted_scene = os.path.join(od, "engine", PLANT + "-planted.scene")
+            with open(planted_scene, "w") as f:
+                f.write("\n".join(text))
+            w, h, _ = cmp.read_ppm(clean)
+            env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            for tag, sc in (("clean", scene), ("planted", planted_scene)):
+                sd = os.path.join(od, "engine", tag)
+                os.makedirs(sd, exist_ok=True)
+                shot = os.path.join(sd, "000000.ppm")
+                if os.path.exists(shot):
+                    os.remove(shot)
+                run([a.player, "--headless", "--updates", "1", "--scene", sc, "--shots", sd], env=env)
+                why = cmp.compare_9bit(clean, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS) if os.path.exists(shot) else "no picture"
+                if tag == "clean":
+                    print(f"{'FAIL' if why else 'same'} {PLANT}, its scene file on the engine: {why or 'matches the oracle'}")
+                    ok = ok and not why
+                else:
+                    print(f"{'FAIL' if why else 'same'} {PLANT}, one texel planted in its scene file: {why or 'no difference found'}")
+                    ok = ok and bool(why)
+        print("(prove: the planted scene must fail" + (", and the clean one on the engine match)" if a.player else ")"))
+        return 0 if ok else 1
     bad = 0
     ctx = {}
     for s in all_:
@@ -712,10 +745,13 @@ def main():
         reading = ""
         if s.analyse:
             reading = s.analyse(s, ppm, dict(ctx, path=p1, sound=snd1))
-        engine = "engine not run (no picture until stage 3)"
+        engine = "engine not run (no --player)" if not a.player else "engine not run (WITNESS)"
         if a.player and s.kind != "WITNESS":
             w, h = ppm[0], ppm[1]
             env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            shot = os.path.join(od, "000000.ppm")
+            if os.path.exists(shot):
+                os.remove(shot)                 # a shot from an earlier run is no picture of this one
             run([a.player, "--headless", "--updates", "1", "--scene", scene, "--shots", od], env=env)
             shot = os.path.join(od, "000000.ppm")
             if not os.path.exists(shot):
@@ -723,7 +759,9 @@ def main():
                 if s.kind == "COMPARE":
                     bad += 1
             else:
-                why = cmp.compare(p1, shot)
+                # in the console's 9-bit colours: the two makers' levels for a 3-bit step differ by choice, not by rule
+                # (hardware-rules.md C-1, UNSOURCED; the engine's is OPEN for the maintainer)
+                why = cmp.compare_9bit(p1, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS)
                 if s.kind == "COMPARE":
                     engine = f"FAIL against the oracle: {why}" if why else "matches the oracle"
                     bad += 1 if why else 0

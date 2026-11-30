@@ -6,6 +6,10 @@
 Pictures are binary PPMs (P6, 255): the first difference is reported as its pixel (x, y from the top left) with
 both colours, and the count of pixels that differ; pictures of different sizes differ by their sizes and are not
 compared further. Any other file (a sound capture) is compared as bytes: the first differing offset, and the count.
+
+compare_9bit(A, LEVELS_A, B, LEVELS_B) compares two pictures in the console's own colours: each channel's byte is read
+back to its 3-bit step through the levels that picture's maker shows the eight steps at (Beetle PCE's own, 36 a step;
+the engine's, n x 255 / 7 rounded), a byte that is no level of its maker's counting as a difference wherever it is.
 """
 import sys
 
@@ -68,6 +72,41 @@ def compare(a, b):
     first = next((k for k in range(n) if xa[k] != xb[k]), n)
     count = sum(1 for k in range(n) if xa[k] != xb[k]) + abs(len(xa) - len(xb))
     return f"first difference at byte {first}; sizes {len(xa)} and {len(xb)}; {count} bytes differ"
+
+
+# the eight levels each maker shows a channel's 3-bit step at (hardware-rules.md C-1: UNSOURCED for the console)
+BEETLE_LEVELS = [36 * n for n in range(8)]
+ENGINE_LEVELS = [n * 255 // 7 + (n * 255 % 7 >= 4) for n in range(8)]   # src/engine/picture.c shown(): OPEN
+
+
+def compare_9bit(a, levels_a, b, levels_b):
+    """None when the two are the same picture in 9-bit colours; else what differs, first difference first"""
+    pa, pb = read_ppm(a), read_ppm(b)
+    if not (pa and pb):
+        return "not two pictures"
+    (wa, ha, xa), (wb, hb, xb) = pa, pb
+    if (wa, ha) != (wb, hb):
+        return f"sizes differ: {wa} x {ha} and {wb} x {hb}"
+    def table(levels, off):
+        t = bytearray([off] * 256)          # no level: a sentinel of this picture's own, never equal to the other's
+        for n, v in enumerate(levels):
+            t[v] = n
+        return bytes(t)
+    ta, tb = xa.translate(table(levels_a, 0xFE)), xb.translate(table(levels_b, 0xFF))
+    if ta == tb:
+        return None
+    first, count = None, 0
+    for k in range(0, len(ta), 3):
+        if ta[k:k + 3] != tb[k:k + 3]:
+            count += 1
+            if first is None:
+                first = k // 3
+    def nine(t, k):
+        r, g, b = t[k * 3:k * 3 + 3]
+        return "no level" if max(r, g, b) > 7 else f"grb {g}{r}{b}"
+    x, y = first % wa, first // wa
+    return (f"first difference at pixel ({x}, {y}): #{xa[first * 3:first * 3 + 3].hex()} ({nine(ta, first)}) and "
+            f"#{xb[first * 3:first * 3 + 3].hex()} ({nine(tb, first)}); {count} of {wa * ha} pixels differ in 9-bit colour")
 
 
 def main():

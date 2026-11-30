@@ -85,10 +85,10 @@
 #include <stdint.h>
 
 #define RR_SIDES 8              /* the most side targets a frame draws into */
-#define RR_PROGRAMS 3           /* programs compiled into the backend: the renderer's own: stage 0 has none of the engine's */
-#define RR_SHOW 0               /* a texture copied a pixel for a pixel (binding 2, the target's size; i[0].y mirrored, then i[0].x quarter turns clockwise: the engine sets neither, the backend does where it gives an interlaced picture back unturned) */
-#define RR_MIPS 1               /* a level made from the one before (binding 2): each texel the mean of four, rounded half up in the shader, the same on every GPU */
-#define RR_MIPS_LAYER 2         /* the same for a layer of an array (binding 2, an array of one layer) */
+#define RR_PROGRAMS 7           /* programs compiled into the backend: the engine's (engine/shaders/programs.h), then the renderer's own */
+#define RR_SHOW 4               /* a texture copied a pixel for a pixel (binding 2, the target's size; i[0].y mirrored, then i[0].x quarter turns clockwise: the engine sets neither, the backend does where it gives an interlaced picture back unturned) */
+#define RR_MIPS 5               /* a level made from the one before (binding 2): each texel the mean of four, rounded half up in the shader, the same on every GPU */
+#define RR_MIPS_LAYER 6         /* the same for a layer of an array (binding 2, an array of one layer) */
 #define RR_TEX_SLOTS 11         /* bindings 2, 3, 4: colour textures; 5, 6, 7: integer textures; 8, 9, 10: colour arrays; 11, 12: colour textures */
 
 /* texture formats */
