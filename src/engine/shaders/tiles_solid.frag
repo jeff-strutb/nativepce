@@ -6,10 +6,10 @@
 layout(location = 0) in vec2 v_t;
 layout(location = 1) flat in uint v_pal;
 layout(location = 2) flat in ivec2 v_o;
+layout(location = 3) flat in ivec4 v_r;
 layout(location = 0) out vec4 o;
 void main()
 {
-    int s = 8 * u.i[2].x;
     ivec2 k;
     vec2 w;
     vec4 acc = vec4(0.0);
@@ -19,7 +19,7 @@ void main()
             float wt = share(w, i, j);
             if (wt <= 0.0)
                 continue;
-            ivec2 q = clamp(k - 1 + ivec2(i, j), ivec2(0), ivec2(s - 1));
+            ivec2 q = clamp(k - 1 + ivec2(i, j), v_r.xy, v_r.zw);
             acc += vec4(palette(v_pal * 16u + texelFetch(ti0, v_o + q, 0).r) * wt, wt);
         }
     o = vec4(acc.rgb / acc.a, 1.0);

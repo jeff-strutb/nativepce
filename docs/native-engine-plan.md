@@ -1,7 +1,7 @@
 # NativePCE: architecture and plan
 
-**Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stage 3 is built and its checks are met on
-Metal and Vulkan (MoltenVK), not on Direct3D 12 (section 9). Decisions 1 to 4 (section 2) and A to C and
+**Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 and 4 are built and their checks
+are met on Metal and Vulkan (MoltenVK), not on Direct3D 12 (section 9). Decisions 1 to 4 (section 2) and A to C and
 E to I (section 10) are settled. Decision D is open and blocks stage 6.**
 
 ## 1. What NativePCE is
@@ -241,6 +241,25 @@ grey (C-8 has no rule), an image or draw list as a layer (section 4). Provisiona
 in 9-bit colour, the engine's levels (n x 255 / 7), the pixel shape by C-6's general figures.
 
 **4. Changes by line.** Scroll, enables, palette, width and the border by line. *Done when:* its scenes match.
+
+*Where it stands (2026-11-29):* built for the one layer and sprite set (`api.md` 3.6): `npce_line`, `npce_line_from`
+and `npce_lines` for the layer's scroll (V-5's value + 1 kept), enable, planes and fractions, the sprites shown, each
+line's width, pixel width, left border and blank, and palette entries from a line or a column of one. Each capability's
+rows and columns of equal values are a strip, drawn with those values in the one pass at the window's resolution; a
+palette change is a version of the palette, a row of its texture; the CPU only finds the strips. The common unit is a
+quarter of a `NPCE_PIXEL_256` pixel across (`_256` 4, `_341` 3, `_512` 2), so lines of each pixel width lie in one
+frame. Scenes (`scenes.py --list`: 49, 36 COMPARE, 3 DOCUMENT, 10 WITNESS): the test ROMs change values by the raster
+compare and a handler written from V-23; a by-line scene holds the rows away from each change and records the rows
+around it as WITNESS, since the line and dot a write reaches are OPEN. On Metal and Vulkan (MoltenVK) all 36 COMPARE
+scenes match in the rows they hold, the 3 DOCUMENT scenes differ only as their documents say, `--prove` fails on both
+sides and on a fault by line in a scene file, and `look.py` finds no seam or stray texel at two window sizes that are
+not the console's (README, What has been run). Not built: grey by line (C-8 has no rule: reported), the windows and
+regions by line (stage 5). Not run: Direct3D 12. Readings chosen where the API is silent, for the maintainer: the
+left border and a column of `npce_line_from` are in the line's own pixels, a column from the picture's first pixel
+(negative into the border); `NPCE_LINE_BLANK` shows the backdrop over the line's picture and leaves its margins the
+border (`npce.h`'s "the backdrop's colour"; V-16 OPEN, Beetle PCE agrees); a change at line 0 of
+`NPCE_LINE_SCROLL_Y` is value + 1 as at any line; changes past the picture's last line draw nothing; the rows below the
+picture take the palette as the picture ended.
 
 **5. SuperGrafx.** The second layer and sprite set, the two windows, the order. *Done when:* its scenes match.
 

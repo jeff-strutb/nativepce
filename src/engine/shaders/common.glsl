@@ -29,7 +29,8 @@ vec4 oriented(vec2 n, float depth)
     return vec4(n.x, (code & 1) != 0 ? n.y : -n.y, depth, 1.0);
 }
 
-/* u.f[1].xy: the units of the picture's space (the screen's pixels and lines, its border included) */
+/* u.f[1].xy: the units of the picture's space: the screen's width in quarters of a NPCE_PIXEL_256 pixel, its lines
+   (its border included; compose.c) */
 vec4 clip_at(vec2 p, float depth)
 {
     return oriented(p * (2.0 / u.f[1].xy) - 1.0, depth);
@@ -57,10 +58,29 @@ int fdiv(int a, int m) { return (a - imod(a, m)) / m; }
 
 uint word(int k) { return data.w[k]; }
 
-/* palette entry e (0-511) as the window shows it */
+/* palette entry e (0-511) of version v, the palette's row by line changes (picture.c), as the window shows it */
+vec3 palette_of(uint e, int v)
+{
+    return texelFetch(tc0, ivec2(int(e), v), 0).rgb;
+}
+
+/* entry e of the draw's version, u.i[7].x */
 vec3 palette(uint e)
 {
-    return texelFetch(tc0, ivec2(int(e), 0), 0).rgb;
+    return palette_of(e, u.i[7].x);
+}
+
+/* The texels a quad shows, as a range for the sharp texels' 2 x 2 (sharp()):
+   t0 and t1 its corners in texels, the first and last texel it covers, at
+   most 0 and last. A pixel the quad's edge crosses takes, for the samples the
+   quad covers, the texels inside it only: so at a strip's edge it never mixes
+   in a texel of a row or column the strip does not show */
+ivec4 shown_texels(vec2 t0, vec2 t1, ivec2 last)
+{
+    vec2 a = min(t0, t1), b = max(t0, t1);
+    ivec2 lo = clamp(ivec2(floor(a + 1.0 / 1024.0)), ivec2(0), last);
+    ivec2 hi = clamp(ivec2(ceil(b - 1.0 / 1024.0)) - 1, lo, last);
+    return ivec4(lo, hi);
 }
 
 /* a texel's colour index with only some of its planes read: 0 all four; 1 planes 0 and 1; 2 planes 2 and 3, kept in

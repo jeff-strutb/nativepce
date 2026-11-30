@@ -109,6 +109,51 @@ def compare_9bit(a, levels_a, b, levels_b):
             f"#{xb[first * 3:first * 3 + 3].hex()} ({nine(tb, first)}); {count} of {wa * ha} pixels differ in 9-bit colour")
 
 
+def rows_9bit(path, levels, none=0xFE):
+    """(width, height, each row's 9-bit values as bytes, each pixel three channels' steps, `none` where no level)"""
+    w, h, px = read_ppm(path)
+    t = bytearray([none] * 256)
+    for n, v in enumerate(levels):
+        t[v] = n
+    x = px.translate(bytes(t))
+    return w, h, [x[y * w * 3:(y + 1) * w * 3] for y in range(h)]
+
+
+def row_diff(ra, rb):
+    """(pixels that differ, the first's x, the last's x) between two rows of 9-bit values"""
+    n, first, last = 0, None, None
+    for k in range(0, min(len(ra), len(rb)), 3):
+        if ra[k:k + 3] != rb[k:k + 3]:
+            n += 1
+            first = k // 3 if first is None else first
+            last = k // 3
+    return n, first, last
+
+
+def compare_rows_9bit(a, levels_a, b, levels_b, pairs):
+    """None when each pair (row of a, row of b[, the columns compared, from 0]) is the same in 9-bit colour; else what
+    differs, first first"""
+    wa, ha, ra = rows_9bit(a, levels_a)
+    wb, hb, rb = rows_9bit(b, levels_b, 0xFF)       # no level: a sentinel of each picture's own, never equal
+    if (wa, ha) != (wb, hb):
+        return f"sizes differ: {wa} x {ha} and {wb} x {hb}"
+    count, first = 0, None
+    for pair in pairs:
+        ya, yb = pair[0], pair[1]
+        if not (0 <= ya < ha and 0 <= yb < hb):
+            continue
+        xa, xb = (ra[ya], rb[yb]) if len(pair) < 3 else (ra[ya][:3 * pair[2]], rb[yb][:3 * pair[2]])
+        if xa == xb:
+            continue
+        n, x0, _ = row_diff(xa, xb)
+        count += n
+        first = first if first is not None else (x0, ya, yb)
+    if not count:
+        return None
+    x, ya, yb = first
+    return f"first difference at pixel ({x}, {ya}) against ({x}, {yb}); {count} pixels differ in 9-bit colour in the rows held"
+
+
 def main():
     if len(sys.argv) != 3:
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)

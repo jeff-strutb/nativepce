@@ -67,6 +67,16 @@ PLACE = {
 
 # ---- the engine's side: npce_line_field and npce_planes, as include/npce/npce.h numbers them ----
 PLANES_ALL, PLANES_01, PLANES_23 = 0, 1, 2
+L_SCROLL_X, L_SCROLL_Y, L_LAYER_ON, L_SPRITES_ON, L_PLANES = 0, 2, 4, 6, 12
+L_WIDTH, L_PIXEL_WIDTH, L_GREY, L_BORDER_LEFT, L_BLANK, L_PALETTE = 16, 17, 18, 19, 20, 1024
+
+# Changes by line. A scene's change "from line n" (the engine's npce_line(n, ...)) is made on the console by a raster
+# compare of 64 + n - 1 and its handler (pcetest.s): the reading of [MAC-PCE] (the count is 64 at the display's first
+# line, V-23) with V-5 and V-6 (a write during a line shows from the next). Which line a write reaches is OPEN (V-23:
+# the count one line apart in the documents; where in the line the interrupt falls; C-4: where along a line a colour
+# lands), so a COMPARE scene holds only the rows of each strip away from its edges: the rows from n - WITNESS_BEFORE to
+# n + WITNESS_AFTER - 1 around each change are WITNESS rows, recorded with no verdict.
+WITNESS_BEFORE, WITNESS_AFTER = 2, 2
 
 
 def grb9_hex(words):
@@ -92,6 +102,12 @@ class Scene:
         self.sprites = []
         self.sound = []                 # the engine's PSG calls, made once by the music code
         self.analyse = None             # a WITNESS or DOCUMENT scene's reading of the oracle's picture
+        self.entries = {}               # changes by line: engine line n -> (the console's writes, the engine's changes)
+        self.shift = False              # a strip held up to a whole-line offset (the vertical scroll's count, V-5)
+        self.doc_lines = None           # DOCUMENT by line: the picture lines the document says Beetle PCE differs on
+        self.doc_pixel = None           # and what each differing pixel there must be: f(oracle rgb, engine rgb)
+        self.twin = None                # an engine-only twin scene and the rows it must equal (api.md's rule, held)
+        self.cols = None                # f(engine line): the capture's columns held on it, from 0 (None: all)
 
     # -- the ROM's steps --
     def vdc(self, reg, v):
@@ -214,6 +230,67 @@ class Scene:
     def psg(self, reg, v):
         self.poke(PSG + reg, v)
 
+    # -- changes by line --
+    def at(self, n, console, engine):
+        """a change from picture line n: the console's writes, made in the raster handler at the compare 64 + n - 1
+        (('vdc', r, v), ('vce', v): the colour encoder's control, ('pal', e, c)); the engine's npce_line changes
+        ((field, value), or (field, value, column, line) for npce_line_from at a line and column of its own)"""
+        c, e = self.entries.setdefault(n, ([], []))
+        c += console
+        e += engine
+
+    def boundaries(self):
+        return sorted(self.entries)
+
+    def witness_lines(self):
+        """the picture lines around each change that are not held"""
+        out = set()
+        for n in self.entries:
+            for e in self.entries[n][1]:
+                if len(e) == 4:         # npce_line_from at a line of its own: around that line too
+                    out.update(range(e[3] - WITNESS_BEFORE, e[3] + WITNESS_AFTER))
+            out.update(range(n - WITNESS_BEFORE, n + WITNESS_AFTER))
+        return sorted(y for y in out if 0 <= y < self.height)
+
+    def cr_start(self):
+        """CR as the picture starts: bit 3 the vertical blank (the ROM's waits, and with changes by line its interrupt),
+        bit 2 the raster compare's interrupt where the scene has changes by line"""
+        return self.cr | (0x04 if self.entries else 0) | (0x80 if self.bg_on else 0) | (0x40 if self.spr_on else 0)
+
+    def line_table(self, clk, scroll, cr0):
+        """lines.inc: at the vertical blank every value a change touches put back as the picture starts, then each
+        change's writes, at the raster compare 64 + n - 1 (pcetest.s)"""
+        start = {BXR: scroll[0], BYR: scroll[1], CR: cr0, MWR: self.mwr, HSR: clk["hsr"], HDR: clk["hdr"]}
+        def op(w):
+            if w[0] == "vdc":
+                return bytes([1, w[1], w[2] & 255, w[2] >> 8 & 255])
+            if w[0] == "vce":
+                return bytes([4, VCE_CONTROL & 255, VCE_CONTROL >> 8, w[1]])
+            return bytes([7, w[1] & 255, w[1] >> 8, w[2] & 255, w[2] >> 8])
+        def rcr(n):
+            return bytes([(64 + n - 1) & 255, (64 + n - 1) >> 8])
+        if not self.entries:
+            return bytes([0xFF, 0, 0])
+        lines = self.boundaries()
+        back, seen = b"", set()
+        for n in lines:
+            for w in self.entries[n][0]:
+                key = (w[0], w[1] if w[0] != "vce" else 0)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if w[0] == "vdc":
+                    back += op(("vdc", w[1], start[w[1]]))
+                elif w[0] == "vce":
+                    back += op(("vce", (clk["vce"] | (0x80 if getattr(self, "grey", 0) else 0)) ^ getattr(self, "vce_xor", 0)))
+                else:
+                    back += op(("pal", w[1], self.palette[w[1]]))
+        out = back + b"\xFF" + rcr(lines[0])
+        for k, n in enumerate(lines):
+            out += b"".join(op(w) for w in self.entries[n][0]) + b"\xFF"
+            out += rcr(lines[k + 1]) if k + 1 < len(lines) else bytes([0, 0])
+        return out
+
     # -- the ROM and the scene file --
     def build(self, outdir, plant=False):
         """steps.inc, data.bin, the ROM, and NAME.scene in outdir; returns (rom, scene)"""
@@ -255,12 +332,19 @@ class Scene:
         self.vdc(DCR, 0x0010)           # the sprite table copied at every vertical blank (V-21, SETTLED bit 4)
         self.vdc(SATB, SAT_AT)
         self.steps += s                 # the scene's own steps (sound)
-        self.vdc(CR, self.cr | (0x80 if self.bg_on else 0) | (0x40 if self.spr_on else 0))
+        cr0 = self.cr_start()
+        self.vdc(CR, cr0)
+        if self.entries:
+            self.steps += b"\7"        # the line table from the next picture on
         self.steps += b"\0"
         os.makedirs(outdir, exist_ok=True)
         with open(os.path.join(outdir, "steps.inc"), "w") as f:
             for k in range(0, len(self.steps), 16):
                 f.write("    .byte " + ", ".join(f"${b:02X}" for b in self.steps[k:k + 16]) + "\n")
+        with open(os.path.join(outdir, "lines.inc"), "w") as f:
+            table = self.line_table(clk, scroll, cr0)
+            for k in range(0, len(table), 16):
+                f.write("    .byte " + ", ".join(f"${b:02X}" for b in table[k:k + 16]) + "\n")
         data = bytes(self.data) + b"\xFF" * (-len(self.data) % 0x2000)
         with open(os.path.join(outdir, "data.bin"), "wb") as f:
             f.write(data)
@@ -268,7 +352,7 @@ class Scene:
         obj = os.path.join(outdir, "pcetest.o")
         run([os.path.join(CC65, "ca65"), "-I", outdir, "--bin-include-dir", outdir, "-o", obj, os.path.join(HERE, "pcetest.s")])
         run([os.path.join(CC65, "ld65"), "-C", os.path.join(HERE, "pcetest.cfg"), "-o", rom, obj])
-        if len(self.steps) > 0x2000 - 0x400:
+        if len(self.steps) + len(self.line_table(clk, scroll, cr0)) > 0x2000 - 0x400:
             raise RuntimeError(f"{self.name}: {len(self.steps)} bytes of steps do not fit in bank 0")
         # the engine's scene file
         w, h, left, top = PLACE.get((self.clock, self.height), (clk["width"], self.height, 0, 0))
@@ -282,6 +366,12 @@ class Scene:
             (sx, sy), planes = self.layer
             out.append(f"layer 0 1 1 1 {sx} {sy} 0 {planes}")
         out.append(f"sprites_show 0 {int(self.spr_on)}")
+        for n in self.boundaries():
+            for e in self.entries[n][1]:
+                if len(e) == 2:
+                    out.append(f"line {n} {e[0]} {e[1]}")
+                else:
+                    out.append(f"line_from {e[3]} {e[2]} {e[0]} {e[1]}")
         out += self.sound
         scene = os.path.join(outdir, self.name + ".scene")
         with open(scene, "w") as f:
@@ -456,6 +546,103 @@ def scenes():
         s.mwr |= 0x03 | cm << 7
         out.append(s)
 
+    # -- changes by line (stage 4). Each note says what the scene should show. "Held" is the rows away from each
+    # change (WITNESS_BEFORE, WITNESS_AFTER); the rows around it are recorded. Reading Beetle PCE's source before any
+    # run (vdc.cpp IncRCR, HDS_Start, the HDS phases): its raster interrupt comes at the start of the line its count
+    # names (64 at the display's first line), and the scrolls and CR are taken at each line's start, so a write in the
+    # handler at 64 + n - 1 shows from line n; a colour shows at once (C-4), from a column of line n - 1. --
+    s = base("line-scroll-x", "COMPARE", ["V-5", "V-23"],
+             note="the horizontal scroll from five lines, across the map's edge: held rows match; Beetle PCE expected to "
+                  "take each from line n, the rows around it as the engine's")
+    s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(17, 9))
+    s.spr_cells(32); s.random_sprites(12, [(16, 16), (32, 32)])
+    for n, v in ((40, 300), (81, 1000), (122, 5), (163, 513), (204, 0)):
+        s.at(n, [("vdc", BXR, v)], [(L_SCROLL_X, v)])
+    out.append(s)
+
+    s = base("line-scroll-y", "COMPARE", ["V-5", "V-23"],
+             note="the vertical scroll from four lines (V-5's value + 1): each strip held up to a whole-line offset, "
+                  "expected 0; the engine held to its twin, the same rows by npce_layer's scroll v + 1 - n")
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 64); s.bg(scroll=(0, 20))
+    for n, v in ((50, 300), (101, 7), (152, 511), (203, 100)):
+        s.at(n, [("vdc", BYR, v)], [(L_SCROLL_Y, v)])
+    s.shift = True
+    t = base("line-scroll-y", "COMPARE", ["V-5"])        # its twin: the same tiles, map and palette (one seed)
+    t.bg_tiles(128, zero=0.3); t.bg_map(32, 64); t.bg(scroll=(0, 7 + 1 - 101))
+    s.twin = (t, [(PLACE[(0, 240)][3] + y,) * 2 for y in range(101 + WITNESS_AFTER, 152 - WITNESS_BEFORE)],
+              "lines 103 to 149, from npce_line(101, NPCE_LINE_SCROLL_Y, 7)", "engine")
+    out.append(s)
+
+    s = base("line-palette", "COMPARE", ["C-4", "C-2", "C-3", "V-23"],
+             note="the backdrop, the border, a layer entry and a sprite entry from three lines: held rows match; "
+                  "Beetle PCE expected to show each from a column of line n - 1")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(3, 5))
+    s.spr_cells(32); s.random_sprites(16, [(16, 16), (32, 32)])
+    s.at(60, [("pal", 0, 0o157), ("pal", 256, 0o612)], [(L_PALETTE + 0, 0o157), (L_PALETTE + 256, 0o612)])
+    s.at(120, [("pal", 16 * 3 + 5, 0o444), ("pal", 256 + 16 * 2 + 7, 0o033)],
+         [(L_PALETTE + 16 * 3 + 5, 0o444), (L_PALETTE + 256 + 16 * 2 + 7, 0o033)])
+    s.at(180, [("pal", 0, 0o700), ("pal", 256, 0o007), ("pal", 1, 0o070)],
+         [(L_PALETTE + 0, 0o700), (L_PALETTE + 256, 0o007), (L_PALETTE + 1, 0o070)])
+    out.append(s)
+
+    s = base("line-palette-column", "COMPARE", ["C-4", "V-23"],
+             note="the backdrop from column 128 of line 100, the border from column 262 of line 150 (npce_line_from): "
+                  "held rows match; the engine's split at those columns checked; Beetle PCE's column recorded (C-4 OPEN), "
+                  "expected on line 100 and 150 themselves (V-23 as [MAC-PCE])")
+    s.palette[0], s.palette[256] = 0o070, 0o707
+    s.bg_tiles(1, data=bytes(32)); s.bg_map(32, 32, entries=[BG_TILE0] * 1024); s.bg()
+    s.at(101, [("pal", 0, 0o222)], [(L_PALETTE + 0, 0o222, 128, 100)])
+    s.at(151, [("pal", 256, 0o555)], [(L_PALETTE + 256, 0o555, 262, 150)])
+    s.columns = [(100, 128, 0o070, 0o222), (150, 262, 0o707, 0o555)]
+    out.append(s)
+
+    s = base("line-sprites-on", "COMPARE", ["V-16", "V-23"],
+             note="the sprites off from line 70 to 149, the layer on: held rows match")
+    s.bg_tiles(128, zero=0.4); s.bg_map(32, 32); s.bg(scroll=(9, 2))
+    s.spr_cells(32); s.random_sprites(24, [(16, 16), (32, 32), (32, 64)])
+    s.at(70, [("vdc", CR, 0x8C)], [(L_SPRITES_ON, 0)])
+    s.at(150, [("vdc", CR, 0xCC)], [(L_SPRITES_ON, 1)])
+    out.append(s)
+
+    s = base("line-width", "COMPARE", ["V-8", "V-11", "V-23"],
+             note="192 pixels from line 80 to 159 (the display width 23, its end 12, so the line keeps its length), "
+                  "the sprites kept to it: held rows match, the border from 192 on")
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg(scroll=(4, 4))
+    s.spr_cells(32); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.at(80, [("vdc", HDR, 0x0C17)], [(L_WIDTH, 192)])
+    s.at(160, [("vdc", HDR, 0x041F)], [(L_WIDTH, 256)])
+    out.append(s)
+
+    s = base("line-border-left", "COMPARE", ["V-8", "V-9", "V-23"],
+             note="the display start 4 (its end 2) from line 80 to 159: the picture 16 pixels to the right there "
+                  "([HU-VDC]: the start in 8-pixel units), the border left of it: held rows match")
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg(scroll=(4, 4))
+    s.spr_cells(32); s.random_sprites(20, [(16, 16), (32, 32)])
+    s.at(80, [("vdc", HSR, 0x0402), ("vdc", HDR, 0x021F)], [(L_BORDER_LEFT, PLACE[(0, 240)][2] + 16)])
+    s.at(160, [("vdc", HSR, 0x0202), ("vdc", HDR, 0x041F)], [(L_BORDER_LEFT, PLACE[(0, 240)][2])])
+    out.append(s)
+
+    for c in (1, 2):
+        k = CLOCKS[c]
+        s = base(f"line-pixel-width-c{c}", "COMPARE", ["C-5", "C-7", "V-8", "V-23"],
+                 note=f"pixel clock {c} ({k['width']} pixels) from line 80 to 159, clock 0 elsewhere: a capture of "
+                      f"{'1120' if c == 1 else '560'} x 243, each line's pixels repeated {'4, 3' if c == 1 else '2, 1'} "
+                      f"times by its clock; each strip held up to a whole-line offset (Beetle PCE's lines, from a clock "
+                      f"changed within a line, one television line higher: C-7 OPEN)" +
+                      ("; on clock 1's lines the capture's last column, which Beetle PCE leaves unwritten (373 pixels x 3 "
+                       "of 1120), is not held" if c == 1 else ""))
+        s.shift = True
+        if c == 1:
+            s.cols = lambda y: 1119 if 80 <= y < 160 else None
+        s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(5, 3))
+        s.spr_cells(32); s.random_sprites(16, [(16, 16), (32, 32)])
+        s.at(80, [("vce", k["vce"]), ("vdc", HSR, k["hsr"]), ("vdc", HDR, k["hdr"])],
+             [(L_PIXEL_WIDTH, c), (L_WIDTH, k["width"]), (L_BORDER_LEFT, PLACE[(c, 240)][2])])
+        k0 = CLOCKS[0]
+        s.at(160, [("vce", k0["vce"]), ("vdc", HSR, k0["hsr"]), ("vdc", HDR, k0["hdr"])],
+             [(L_PIXEL_WIDTH, 0), (L_WIDTH, 256), (L_BORDER_LEFT, PLACE[(0, 240)][2])])
+        out.append(s)
+
     # -- DOCUMENT: held to the document, Beetle PCE expected to differ --
     s = base("layer-off-sprites", "DOCUMENT", ["V-6"],
              note="the layer off, the sprites on: the backdrop shows under them (SETTLED; Beetle PCE: the border)")
@@ -465,6 +652,35 @@ def scenes():
     for k in range(6):                      # in the middle, away from the top left the reading looks at
         s.sprite(100 + 40 * (k % 3), 140 + 40 * (k // 3), 32, 32, SPR_CELL0 + 4 * k, pal=k)
     s.analyse = analyse_under_sprites
+    out.append(s)
+
+    s = base("line-layer-off", "DOCUMENT", ["V-6", "V-23"],
+             note="the layer off from line 100 to 159, the sprites on: the backdrop under them (SETTLED), Beetle PCE "
+                  "expected to show the border there; the rest held")
+    s.palette[0], s.palette[256] = 0o070, 0o707
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(32)
+    for k in range(6):
+        s.sprite(60 + 50 * (k % 3), 150 + 40 * (k // 3), 32, 32, SPR_CELL0 + 4 * k, pal=k)
+    s.at(100, [("vdc", CR, 0x4C)], [(L_LAYER_ON, 0)])
+    s.at(160, [("vdc", CR, 0xCC)], [(L_LAYER_ON, 1)])
+    s.doc_lines = list(range(100 + WITNESS_AFTER, 160 - WITNESS_BEFORE))
+    s.doc_pixel = lambda o, e, b=steps9(0o707), k=steps9(0o070): o == b and e == k
+    out.append(s)
+
+    s = base("four-colour-by-line", "DOCUMENT", ["V-7", "V-23"],
+             note="planes 2-3 from line 100 to 169, 0-1 elsewhere ([HU-VDC]: the choice from the next line); Beetle PCE "
+                  "takes it once a picture (vdc.cpp MWR_cache, at the vertical sync), so expected to show planes 0-1 "
+                  "throughout: its lines there equal to the engine's twin with planes 0-1")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg(planes=PLANES_01)
+    s.mwr |= 0x03
+    s.at(100, [("vdc", MWR, s.mwr | 0x80)], [(L_PLANES, PLANES_23)])
+    s.at(170, [("vdc", MWR, s.mwr)], [(L_PLANES, PLANES_01)])
+    s.doc_lines = list(range(100 + WITNESS_AFTER, 170 - WITNESS_BEFORE))
+    s.doc_pixel = lambda o, e: True
+    t = base("four-colour-by-line", "DOCUMENT", ["V-7"])
+    t.bg_tiles(128, zero=0.2); t.bg_map(32, 32); t.bg(planes=PLANES_01)
+    s.twin = (t, [(PLACE[(0, 240)][3] + y,) * 2 for y in s.doc_lines], "lines 102 to 167 with planes 0-1", "oracle")
     out.append(s)
 
     # -- WITNESS: OPEN or UNSOURCED, recorded with no verdict --
@@ -505,6 +721,26 @@ def scenes():
     s.analyse = analyse_against("vce-bit-2-set")
     out.append(s)
 
+    s = base("line-blank", "WITNESS", ["V-16", "V-23"],
+             note="the layer and the sprites off from line 100 to 139: the backdrop or the border there is OPEN; Beetle "
+                  "PCE expected (vdc.cpp: both off fills 0) to show the backdrop")
+    s.palette[0], s.palette[256] = 0o070, 0o707
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(32); s.random_sprites(12, [(16, 16), (32, 32)])
+    s.at(100, [("vdc", CR, 0x0C)], [(L_BLANK, 1)])
+    s.at(140, [("vdc", CR, 0xCC)], [(L_BLANK, 0)])
+    s.analyse = analyse_lines_colour(range(102, 138), "the picture's columns")
+    out.append(s)
+
+    s = base("line-grey", "WITNESS", ["C-8", "V-23"],
+             note="the colour burst off from line 100 to 139: the greys are UNSOURCED; recorded whether Beetle PCE takes "
+                  "it by line")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg()
+    s.at(100, [("vce", CLOCKS[0]["vce"] | 0x80)], [(L_GREY, 1)])
+    s.at(140, [("vce", CLOCKS[0]["vce"])], [(L_GREY, 0)])
+    s.analyse = analyse_grey_lines
+    out.append(s)
+
     s = base("psg-tone", "WITNESS", ["P-1", "P-2", "P-3", "P-5"],
              note="voice 1 playing a 32-step wave at period 256, every volume at its top: what the PSG's standard holds "
                   "it to is decision D, open")
@@ -524,6 +760,7 @@ def scenes():
 
 
 PLANT = "tiles-map"             # --prove plants one texel in this scene's ROM
+LINE_PLANT = "line-scroll-x"    # and with --player a fault by line in this scene's file: its first change's value + 3
 
 
 # ---- the readings of WITNESS and DOCUMENT scenes ----
@@ -596,6 +833,41 @@ def analyse_against(other):
     return f
 
 
+def steps9(grb9):
+    """a 9-bit colour as compare.rows_9bit gives a pixel: its red, green and blue steps"""
+    return bytes([grb9 >> 3 & 7, grb9 >> 6 & 7, grb9 & 7])
+
+
+def analyse_lines_colour(lines, what):
+    def f(s, ppm, ctx):
+        clk = CLOCKS[s.clock]
+        w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+        back, border = rgb(s.palette[0]), rgb(s.palette[256])
+        n = {"backdrop": 0, "border": 0, "other": 0}
+        for y in lines:
+            for x in range(left, left + clk["width"]):
+                c = pixel(ppm, x, top + y)
+                n["backdrop" if c == back else "border" if c == border else "other"] += 1
+        return (f"lines {min(lines)} to {max(lines)}, {what}: {n['backdrop']} pixels the backdrop (entry 0), "
+                f"{n['border']} the border (entry 256), {n['other']} neither")
+    return f
+
+
+def analyse_grey_lines(s, ppm, ctx):
+    w, h, px = ppm
+    top = PLACE[(0, 240)][3]
+    def grey(y):
+        return all(px[k] == px[k + 1] == px[k + 2] for k in range(y * w * 3, (y + 1) * w * 3, 3))
+    g = [y - top for y in range(h) if top <= y < top + s.height and grey(y)]
+    runs = []
+    for y in g:
+        if runs and runs[-1][1] == y - 1:
+            runs[-1][1] = y
+        else:
+            runs.append([y, y])
+    return "picture lines all grey: " + (", ".join(f"{a}-{b}" for a, b in runs) or "none")
+
+
 def analyse_sound(s, ppm, ctx):
     """the tone's period, from the autocorrelation of the last half second of the left channel"""
     import array
@@ -627,17 +899,12 @@ def rules_with_scenes(all_):
 
 
 NO_SCENE = {
-    "V-5": "scroll by line and its value + 1: a change during the picture (stage 4)",
-    "V-16": "COMPARE covers both off for the whole picture; both off from a line inside a picture is OPEN and by line (stage 4)",
     "V-19": "overflow is a status read by a game, not a picture; line-limit records Beetle PCE's line count only",
     "V-20": "collision is a status read by a game; its timing is OPEN",
     "V-21": "retired (api.md 12); the ROMs set its auto-repeat so every picture has the table",
     "V-22": "retired: video memory and its copies",
-    "V-23": "raster compare: by line (stage 4)",
     "V-24": "retired: a picture shorter than the frame",
-    "C-4": "a colour written during the picture: by line and within a line (stage 4)",
     "C-6": "pixel shape: not in a capture at the console's size",
-    "C-7": "the pixel clock by line (stage 4)",
     "C-10": "retired: smears from writing colours during the display",
     "C-11": "retired: composite blending",
     "S-1..S-5": "SuperGrafx: needs the core in its SuperGrafx mode (a ROM named .sgx); stage 5",
@@ -647,6 +914,108 @@ NO_SCENE = {
     "B-1..B-3": "backup memory (stage 8)",
     "T-1": "the timer: the music code's tick (stage 6)",
 }
+
+
+def judge_lines(s, oracle, shot):
+    """A scene with changes by line, on the engine: (what fails, or None; the reading). The rows held are the margins'
+    and the picture lines away from each change; with `shift`, each strip's rows up to a whole-line offset d of -2 to
+    2 (the oracle's row y against the engine's y - d), d recorded; the WITNESS rows around each change are recorded
+    as they are; DOCUMENT lines are checked pixel by pixel by the document's rule"""
+    w, h, ro = cmp.rows_9bit(oracle, cmp.BEETLE_LEVELS)
+    _, _, re_ = cmp.rows_9bit(shot, cmp.ENGINE_LEVELS, 0xFF)
+    clk = CLOCKS[s.clock]
+    _, _, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    wit = set(s.witness_lines())
+    doc = set(s.doc_lines or [])
+    held_lines = [y for y in range(s.height) if y not in wit and y not in doc]
+    margins = [r for r in range(h) if not top <= r < top + s.height]
+    fails, notes = [], []
+    def check(pairs, what):
+        why = cmp.compare_rows_9bit(oracle, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS, pairs)
+        if why:
+            fails.append(f"{what}: {why}")
+        return why is None
+    check([(r, r) for r in margins], "the margins")
+    def pair(ya, yb):
+        n = s.cols(yb - top) if s.cols else None
+        return (ya, yb) if n is None else (ya, yb, n)
+    if not s.shift:
+        check([pair(top + y, top + y) for y in held_lines], "the rows held")
+    else:
+        edges = [0] + s.boundaries() + [s.height]
+        ds = []
+        for a_, b_ in zip(edges, edges[1:]):
+            ys = [y for y in held_lines if a_ <= y < b_]
+            if not ys:
+                continue
+            found = None
+            for d in (0, -1, 1, -2, 2) if a_ else (0,):
+                pairs = [pair(top + y, top + y - d) for y in ys]
+                if cmp.compare_rows_9bit(oracle, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS, pairs) is None:
+                    found = d
+                    break
+            if found is None:
+                check([pair(top + y, top + y) for y in ys], f"the strip from line {a_}, at no offset of -2 to 2")
+                ds.append(f"{a_}: none")
+            else:
+                ds.append(f"{a_}: {found:+d}")
+        notes.append("each strip's offset (the oracle's line y shows the engine's y - d): " + ", ".join(ds))
+    if doc:
+        bad = 0
+        for y in sorted(doc):
+            a_, b_ = ro[top + y], re_[top + y]
+            for k in range(0, len(a_), 3):
+                if a_[k:k + 3] != b_[k:k + 3] and not s.doc_pixel(a_[k:k + 3], b_[k:k + 3]):
+                    bad += 1
+        n = sum(cmp.row_diff(ro[top + y], re_[top + y])[0] for y in doc)
+        notes.append(f"lines {min(doc)} to {max(doc)}, the document's: {n} pixels differ from the oracle, "
+                     f"{bad} of them not as the document says")
+        if bad:
+            fails.append(f"{bad} pixels of the document's lines differ otherwise than the document says")
+        if not n:
+            notes.append("the oracle agrees with the document there: look at it")
+    # a change from a column of a line (npce_line_from): the engine's line the old colour left of it and the new from it;
+    # the column the oracle's colour changed at, recorded
+    for line, col, old, new in getattr(s, "columns", []):
+        e, o = re_[top + line], ro[top + line]
+        wrong = sum(1 for x in range(w) if e[3 * x:3 * x + 3] == (steps9(new) if x < left + col else steps9(old)))
+        if wrong:
+            fails.append(f"line {line}: {wrong} pixels of the engine's not as npce_line_from's column {col} gives")
+        xs = [x for x in range(w) if o[3 * x:3 * x + 3] == steps9(new)]
+        notes.append(f"line {line}, the engine's split at column {col}: {'as given' if not wrong else 'NOT as given'}; "
+                     f"the oracle's new colour on it " + (f"from x {xs[0]} (column {xs[0] - left})" if xs else "nowhere"))
+    # what the oracle shows at each change, against the engine's lines as the scene gives them
+    for n in s.boundaries():
+        seen = []
+        for y in range(n - WITNESS_BEFORE, n + WITNESS_AFTER):
+            if not 0 <= y < s.height:
+                continue
+            d, x0, x1 = cmp.row_diff(ro[top + y], re_[top + y])
+            seen.append(f"{y} same" if not d else f"{y} {d}px at x {x0}-{x1}")
+        notes.append(f"at {n}: " + ", ".join(seen))
+    return ("; ".join(fails) or None), "; ".join(notes)
+
+
+def run_twin(a, s, od, shot, oracle, size):
+    """the scene's twin (the same picture by other calls) on the engine, whose rows given must equal exactly the
+    scene's own engine rows (`against` "engine": the API's own rule, held on the engine) or the oracle's ("oracle":
+    what the document says Beetle PCE shows)"""
+    twin, pairs, what, against = s.twin
+    td = os.path.join(od, "twin")
+    _, scene = twin.build(td)
+    tshot = os.path.join(td, "000000.ppm")
+    if os.path.exists(tshot):
+        os.remove(tshot)
+    env = dict(os.environ, RR_SIZE=size, SCENE_ASPECT="-1")
+    run([a.player, "--headless", "--updates", "1", "--scene", scene, "--shots", td], env=env)
+    if not os.path.exists(tshot):
+        return "the twin made no picture"
+    if against == "engine":
+        why = cmp.compare_rows_9bit(shot, cmp.ENGINE_LEVELS, tshot, cmp.ENGINE_LEVELS, pairs)
+        return f"FAIL the engine against its twin ({what}): {why}" if why else f"the engine equals its twin ({what})"
+    why = cmp.compare_rows_9bit(oracle, cmp.BEETLE_LEVELS, tshot, cmp.ENGINE_LEVELS, pairs)
+    return f"FAIL the oracle against the engine's twin ({what}): {why}" if why else \
+        f"the oracle equals the engine's twin ({what})"
 
 
 def run_oracle(a, rom, od, tag):
@@ -721,6 +1090,38 @@ def main():
                 else:
                     print(f"{'FAIL' if why else 'same'} {PLANT}, one texel planted in its scene file: {why or 'no difference found'}")
                     ok = ok and bool(why)
+            # a fault by line on the engine's side: one change's value moved by 3 pixels in the scene file
+            s = next(x for x in all_ if x.name == LINE_PLANT)
+            ld = os.path.join(od, "line")
+            rom, scene = s.build(ld)
+            oracle, _, _ = run_oracle(a, rom, ld, "run")
+            with open(scene) as f:
+                text = f.read().split("\n")
+            k = next(i for i, l in enumerate(text) if l.startswith("line "))
+            f_ = text[k].split()
+            f_[3] = str(int(f_[3]) + 3)
+            planted_line = " ".join(f_)
+            text[k] = planted_line
+            planted_scene = os.path.join(ld, LINE_PLANT + "-planted.scene")
+            with open(planted_scene, "w") as f:
+                f.write("\n".join(text))
+            w, h, _ = cmp.read_ppm(oracle)
+            env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            for tag, sc in (("clean", scene), ("planted", planted_scene)):
+                sd = os.path.join(ld, tag)
+                os.makedirs(sd, exist_ok=True)
+                shot = os.path.join(sd, "000000.ppm")
+                if os.path.exists(shot):
+                    os.remove(shot)
+                run([a.player, "--headless", "--updates", "1", "--scene", sc, "--shots", sd], env=env)
+                why = judge_lines(s, oracle, shot)[0] if os.path.exists(shot) else "no picture"
+                if tag == "clean":
+                    print(f"{'FAIL' if why else 'same'} {LINE_PLANT}, its scene file on the engine: {why or 'holds'}")
+                    ok = ok and not why
+                else:
+                    print(f"{'FAIL' if why else 'same'} {LINE_PLANT}, '{planted_line}' planted in its scene file: "
+                          f"{why or 'no difference found'}")
+                    ok = ok and bool(why)
         print("(prove: the planted scene must fail" + (", and the clean one on the engine match)" if a.player else ")"))
         return 0 if ok else 1
     bad = 0
@@ -762,7 +1163,18 @@ def main():
                 # in the console's 9-bit colours: the two makers' levels for a 3-bit step differ by choice, not by rule
                 # (hardware-rules.md C-1, UNSOURCED; the engine's is OPEN for the maintainer)
                 why = cmp.compare_9bit(p1, cmp.BEETLE_LEVELS, shot, cmp.ENGINE_LEVELS)
-                if s.kind == "COMPARE":
+                if s.entries:
+                    why, lread = judge_lines(s, p1, shot)
+                    reading = lread + ("; " + reading if reading else "")
+                    if s.twin:
+                        t = run_twin(a, s, od, shot, p1, f"{w}x{h}")
+                        reading += "; " + t
+                        if t.startswith("FAIL") or t.startswith("the twin made"):
+                            why = (why + "; " if why else "") + t
+                if s.entries and s.kind == "DOCUMENT":
+                    engine = f"FAIL: {why}" if why else "holds the rows held and the document's lines as it says"
+                    bad += 1 if why else 0
+                elif s.kind == "COMPARE":
                     engine = f"FAIL against the oracle: {why}" if why else "matches the oracle"
                     bad += 1 if why else 0
                 else:

@@ -14,8 +14,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 ## Where it stands (2026-11-29)
 
-**The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3) is
-built; sound, the music player, changes by line and SuperGrafx are not. What is here is stages 0 to 3 of the plan:
+**The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3) and its
+changes by line (stage 4) are built; sound, the music player and SuperGrafx are not. What is here is stages 0 to 4 of
+the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -35,9 +36,17 @@ built; sound, the music player, changes by line and SuperGrafx are not. What is 
   palette are textures on the GPU and only changes cross; the layer is an instance a tile, sprites an instance a piece,
   priority is depth, the first sprite to show a pixel keeps it by a stencil bit, the backdrop and border are rectangles
   of their palette entries. Everything is drawn at the window's resolution; nothing makes a picture of the console's
-  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4), changes by line (stage 4),
-  SuperGrafx's second set (stage 5). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
+  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4), SuperGrafx's second set
+  (stage 5). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
   maintainer: the console's levels are unsourced, C-1).
+- **Changes by line (stage 4):** `npce_line`, `npce_line_from` and `npce_lines` for every field of `api.md` 3.6 that
+  the one layer and sprite set have: the layer's scroll (with V-5's value + 1), enable, planes and fractions; the
+  sprites shown; each line's width, pixel width, left border and blank; and palette entries, from a line or from a
+  column of one. They become strips: each capability's rows (and columns) of equal values are drawn together with those
+  values, in the same one pass at the window's resolution, a palette change being a version of the palette, a row of
+  its texture. The frame's unit across is a quarter of a `NPCE_PIXEL_256` pixel, so lines of every pixel width lie in
+  one frame (`picture.h` `ENG_UNITS`). A pixel at a strip's edge takes, for the part the strip covers, only texels the
+  strip shows. Grey by line is reported, not drawn (C-8 has no rule); windows and regions by line are stage 5's.
 - **A temporary stand-in for the sound** (`src/engine/stub.c`): no sound until stage 6. The calls of sections 4 and 6
   onward are declared and not yet defined.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
@@ -113,7 +122,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
     src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound's stand-in; the resampler
     include/npce             the API's header, 1.0
-    tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes
+    tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
@@ -185,6 +194,19 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   against Beetle PCE: the oracle is expected to differ, and what it shows is recorded) or WITNESS (OPEN or UNSOURCED:
   recorded, no verdict). The margins around a picture in a capture are Beetle PCE's placement, measured, so a COMPARE
   scene holds their colour (the border, entry 256) and not their width.
+- **Changes by line.** A test ROM changes values down the picture as the console did: its raster compare and a handler
+  (`pcetest.s`, V-23), a change "from line n" being the compare 64 + n - 1 (the count as [MAC-PCE] has it, and a write
+  shown from the next line, V-5). Which line, and where in it, a write reaches is OPEN (V-5, V-23, C-4, C-7), so a
+  by-line scene holds only the rows away from each change: the two lines before and the two from it are WITNESS rows,
+  recorded against the engine's, with no verdict. Where a strip's content depends on the line it starts on (the
+  vertical scroll's count; a pixel clock changed within a line, after which Beetle PCE's lines run one television line
+  higher), each strip is held up to a whole-line offset of -2 to 2, recorded. An engine-only twin holds the engine to
+  the API's own rule where Beetle PCE cannot (V-5's value + 1). `--prove` with `--player` also plants a fault by line in
+  a scene file (one change's value + 3), which must fail.
+- **The look** (`tests/scenes/look.py`): a picture with several changes by line, drawn at window sizes that are not
+  the console's, with colours chosen so that a texel from a row a strip does not show (blue), or a gap in a sprite
+  across a strip's edge at a fraction of a line (red), cannot hide; `--plant blue` and `--plant red` show each check
+  failing. It writes a PNG of each size to look at.
 
 ## What has been run
 
@@ -233,6 +255,31 @@ Stage 3, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
   each texel edge one mixed pixel, looked at.
 - `npce_sprites_events` on five hand-worked cases (overlap, 17 sprites, see-through texels, a half see-through cell,
   a sprite past the 16-cell limit).
+
+Stage 4, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
+
+- Built with no warnings: headless with no renderer, with Metal and with Vulkan (MoltenVK 1.4.2, opened directly: its
+  library seen loaded), and the macOS window host on Metal; the programs recompiled for all three backends (`dxc` as
+  before, run only). `tests/link --headless --updates 5` passes with no renderer and with Metal.
+- `scenes.py --list`: 49 scenes, 36 COMPARE, 3 DOCUMENT, 10 WITNESS. With `--player`, on Metal and on Vulkan, the same
+  results: all 36 COMPARE scenes match (stage 3's 27 unchanged, and 9 by line in the rows they hold); `layer-off-sprites`
+  as before; `line-layer-off`: in its off lines 11,103 pixels differ, each the border on Beetle PCE and the backdrop on
+  the engine (V-6); `four-colour-by-line`: Beetle PCE keeps the picture's first plane choice in every line, equal there
+  to the engine's picture with planes 0-1 throughout, where [HU-VDC] gives the change from the next line (V-7).
+- `--prove`, on each: the ROM plant and the scene-file plant fail as at stage 3; `line-scroll-x`'s file played clean
+  holds, and with its first change's value + 3 fails (8,095 pixels in the rows held).
+- What Beetle PCE showed at each change (the compare 64 + n - 1): the scrolls, CR and the display width and start from
+  line n; a colour from column 65 or 66 of line n - 1 (the raster interrupt at the start of the line its count names,
+  64 at the display's first line: [MAC-PCE]'s reading of V-23), not at the same pixel in every picture (pictures 59
+  and 60 differ there in 3 pixels); a display width
+  widened back from the line it was written on; with a pixel clock changed within a line, its lines one television line
+  higher from there to the picture's end, its last line all border, and on clock 1's lines in its 1,120-wide capture
+  the last column unwritten (black); V-5's value + 1 at the line the engine was told (offset 0 in every strip); both
+  the layer and sprites off from a line: the backdrop (V-16, OPEN); grey by line: only the lines asked for (C-8).
+- `look.py` at 1280 x 960 and 1000 x 777 (the console's shape) on Metal and on Vulkan: no texel of a row a strip does
+  not show, no gap in the sprite across its strips' edge at y_sub 128; each plant fails (9,322 and 8,294 blue pixels;
+  1,476 and 970 red). Looked at: texels 3.57 pixels wide on clock 0's lines and 2.68 on clock 1's, each texel edge
+  one mixed pixel; no row at a change mostly the backdrop.
 
 Not run: Direct3D 12 (its shaders are compiled; it cannot be built or run here); Vulkan on anything but MoltenVK; a
 window (the window host builds; pictures were read headless); the engine's sound (stage 6); the

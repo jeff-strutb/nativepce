@@ -28,17 +28,42 @@ extern eng_tiles eng_tiles_of[ENG_OBJECTS];
 extern eng_map eng_maps_of[ENG_OBJECTS];
 extern uint32_t eng_ntiles, eng_nmaps;
 
+/* The frame's units (api.md 3.1, 3.6). Down, a line. Across, a quarter of a
+   pixel of NPCE_PIXEL_256: a pixel of _256 is 4 units, of _341 3, of _512 2,
+   so a line of each width (341 of _341 as wide as 256 of _256) lies in one
+   frame with its edges on whole units. A shape, not a clock: nothing counts
+   them. */
+#define ENG_UNITS(pixel_width) (4 - (int)(pixel_width))
+
+/* the values a line can change (api.md 3.6), as they stand on a part of a
+   row. `row0` is the layer's row at picture line 0 by the count the line is
+   in: line y shows the layer's row row0 + y (V-5: a change of the vertical
+   scroll at line n to v makes it v + 1 - n). `width` 0 is a row of the
+   border's alone (above and below the picture) */
+typedef struct {
+    int32_t scroll_x, row0;
+    int16_t scroll_x_sub, scroll_y_sub;
+    uint8_t layer_on, planes, sprites_on, blank, pixel_width;
+    int32_t width, border_left;
+    int32_t pal;                /* the palette's version: its row of the palette texture */
+} eng_state;
+typedef struct { int32_t x0; uint32_t state; } eng_part;   /* from the frame's unit x0 on */
+typedef struct { uint32_t first, count; } eng_row;
+
 /* the picture as draw left it, for compose.c */
 typedef struct {
-    int w, h;                   /* the picture, in its pixels and lines */
-    int left, top;              /* where it starts in the screen (its border margins), in the same units */
-    int sw, sh;                 /* the screen: the picture and its border */
+    int w, h;                   /* the picture, in its pixels and lines, as npce_screen_set gave it */
+    int left, top;              /* where it starts in the screen (its border margins), in its pixels and lines */
+    int sw, sh;                 /* the screen: the picture and its border, in its pixels and lines */
+    int uw;                     /* the screen's width in the frame's units */
     int blank;
     npce_limits limits;
-    npce_layer layer;
+    npce_layer layer;           /* its tiles, map and outside; the rest is each row's (states) */
     const npce_sprite *sprites;
     uint32_t nsprites;
-    int sprites_on;
+    const eng_row *rows;        /* sh of them, the screen's rows from its top */
+    const eng_part *parts;
+    const eng_state *states;
     uint32_t palette_tex;
 } eng_picture;
 

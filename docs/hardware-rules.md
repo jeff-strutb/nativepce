@@ -80,6 +80,9 @@ fetched, chosen by a bit: planes 0 and 1 (colours 0-3) or planes 2 and 3 (colour
 reading 0). The choice takes effect on the next line; the slowest setting itself at the vertical blank.
 Docs: [HU-VDC] (11)(a)(d) (H7-8, H7-9), 2.3.5 (H7-18); [AP-6270] "VRAM pixel width"; [MAC-PCE] 5.1 register 9.
 Beetle: `vdc.cpp:783-791, 803, 812-832`.
+**SETTLED** (stage 4, under the maintainer's direction of 2026-11-29): the plane choice from the next line, by Hudson's
+manual. Beetle PCE takes the whole register once a picture, at the vertical sync (`vdc.cpp:383, 500, 787`), so it
+keeps the picture's first choice throughout (`scenes.py` `four-colour-by-line`, DOCUMENT).
 
 **V-8. Picture width.** The picture is (display width + 1) x 8 pixels, the display width a 7-bit setting. The
 horizontal settings can change on any line. Where a line has no picture, the border colour shows. Working widths

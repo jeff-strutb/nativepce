@@ -6,14 +6,14 @@
 #include "common.glsl"
 layout(location = 0) in vec2 v_t;
 layout(location = 1) flat in uvec4 v_s;
+layout(location = 2) flat in ivec4 v_r;
 layout(location = 0) out vec4 o;
 void main()
 {
     int tpp = u.i[0].z, s = 16 * tpp, cols = u.i[0].y;
-    uint size = v_s.x, first = v_s.y, n = v_s.z;
+    uint first = v_s.y, n = v_s.z;
     uint step = n & 0xFFFFu, pal = (n >> 16) & 15u;
     int planes = int((n >> 24) & 3u);
-    ivec2 last = ivec2(int(size & 0xFFFFu), int(size >> 16)) * tpp - 1;
     ivec2 k;
     vec2 w;
     vec4 acc = vec4(0.0);
@@ -23,7 +23,7 @@ void main()
             float wt = share(w, i, j);
             if (wt <= 0.0)
                 continue;
-            ivec2 q = clamp(k - 1 + ivec2(i, j), ivec2(0), last);
+            ivec2 q = clamp(k - 1 + ivec2(i, j), v_r.xy, v_r.zw);
             uint cell = first + uint(q.x / s) + step * uint(q.y / s);
             if (cell >= uint(u.i[0].w))
                 continue;

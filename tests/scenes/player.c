@@ -13,9 +13,11 @@
  *   palette FIRST HEX                       9-bit colours
  *   tiles ID SIZE COUNT FIRST N HEX         a set of COUNT tiles, N of them written from FIRST, planar
  *   map ID W H HEX                          the console's map words
- *   layer N ENABLED TILES MAP SX SY OUTSIDE PLANES
- *   sprite SET X Y W H TILES CELL PALETTE IN_FRONT HFLIP VFLIP PLANES
+ *   layer N ENABLED TILES MAP SX SY OUTSIDE PLANES [SX_SUB SY_SUB]
+ *   sprite SET X Y W H TILES CELL PALETTE IN_FRONT HFLIP VFLIP PLANES [X_SUB Y_SUB]
  *   sprites_show SET ON
+ *   line LINE FIELD VALUE                   npce_line: FIELD as npce_line_field numbers it
+ *   line_from LINE COLUMN FIELD VALUE       npce_line_from
  *   psg_balance L R | psg_wave V HEX | psg_period V P | psg_volume V LEVEL L R | psg_mode V MODE
  */
 #include <stdio.h>
@@ -173,6 +175,8 @@ static void draw(float between)
             a.scroll_y = v[5];
             a.outside = (uint8_t)v[6];
             a.planes = (uint8_t)v[7];
+            a.scroll_x_sub = (int16_t)v[8];
+            a.scroll_y_sub = (int16_t)v[9];
             npce_layer_set((uint8_t)v[0], &a);
         } else if (!strcmp(cmd, "sprite")) {
             npce_sprite *s;
@@ -191,8 +195,14 @@ static void draw(float between)
             s->hflip = (uint8_t)v[9];
             s->vflip = (uint8_t)v[10];
             s->planes = (uint8_t)v[11];
+            s->x_sub = (int16_t)v[12];
+            s->y_sub = (int16_t)v[13];
         } else if (!strcmp(cmd, "sprites_show")) {
             npce_sprites_show((uint8_t)v[0], (uint8_t)v[1]);
+        } else if (!strcmp(cmd, "line")) {
+            npce_line((uint32_t)v[0], (npce_line_field)v[1], v[2]);
+        } else if (!strcmp(cmd, "line_from")) {
+            npce_line_from((uint32_t)v[0], v[1], (npce_line_field)v[2], v[3]);
         } else
             fail(cmd);
     }

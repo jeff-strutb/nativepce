@@ -20,11 +20,25 @@
 ;                               (its vertical blank bit is raised only with CR bit 3 set; scenes.py sets it)
 ;   06 alo ahi rlo rhi          the byte at logical address a copied to logical address r (a status or a
 ;                               read-back into RAM, which the oracle's --ram gives)
+;   07                          start the changes by line: the VDC's interrupt (IRQ1) unmasked and interrupts
+;                               taken, so that the line table (lines.inc) runs from the next picture on
+;
+; Changes by line (lines.inc, made by scenes.py), the console's raster compare and its handler (V-23): the VDC
+; interrupts at the line its raster compare register (RCR, 64 at the display's first line) names, and at the
+; vertical blank, when CR bits 2 and 3 ask for them. The table is entries of writes, each ended by $FF and followed
+; by the RCR value of the next entry's line (0 for none, a value the count never reaches). The first entry is run at
+; each vertical blank (it puts back the values the picture starts with) and the next at each raster interrupt:
+;   01 r lo hi                  the VDC's register r := hi:lo
+;   04 alo ahi v                the byte v to the logical address a (the colour encoder's control, $0400)
+;   07 elo ehi clo chi          the colour encoder's entry e := c
+;   FF rlo rhi                  the entry's end, and the RCR value for the next
 .setcpu "huc6280"
 
 VdcPort      = $0000            ; write: register select; read: status
 VdcDataLo    = $0002
 VdcDataHi    = $0003
+VceAddrLo    = $0402
+VceAddrHi    = $0403
 VceDataLo    = $0404
 VceDataHi    = $0405
 TimerControl = $0C01
@@ -38,6 +52,9 @@ bank = $07
 vlo  = $08
 vhi  = $09
 tmp  = $0A
+hp   = $10                      ; the line table's pointer (the handler's own)
+st   = $12                      ; the VDC's status as the handler read it
+pa   = $13                      ; a poke's address (the handler's own)
 
 .segment "CODE"
 reset:
@@ -64,7 +81,7 @@ next:
     jmp (ops,x)
 
 ops:
-    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy
+    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy, op_lines
 
 getb:
     lda (stp)
@@ -222,15 +239,102 @@ op_copy:
     sta (dp)
     jmp next
 
+op_lines:
+    lda a:VdcPort               ; a status raised before now, cleared
+    lda #$05
+    sta a:IrqDisable            ; IRQ1 (the VDC) taken; IRQ2 and the timer masked
+    cli
+    jmp next
+
+; ---- changes by line: the VDC's interrupt ----
+irq_vdc:
+    pha
+    phx
+    phy
+    lda a:VdcPort               ; the status, which the read clears
+    sta z:st
+    and #$20                    ; the vertical blank: the first entry, from the table's start
+    beq @raster
+    lda #<lines
+    sta z:hp
+    lda #>lines
+    sta z:hp+1
+    jsr entry
+    bra @done
+@raster:
+    lda z:st
+    and #$04                    ; the raster compare: the next entry
+    beq @done
+    jsr entry
+@done:
+    ply
+    plx
+    pla
+    rti
+
+; the next byte of the table
+hpb:
+    lda (hp)
+    inc z:hp
+    bne :+
+    inc z:hp+1
+:   rts
+
+; one entry's writes, then the RCR value for the next
+entry:
+    jsr hpb
+    cmp #$FF
+    beq @rcr
+    cmp #$01
+    beq @vdc
+    cmp #$04
+    beq @poke
+    jsr hpb                     ; 07: a colour
+    sta a:VceAddrLo
+    jsr hpb
+    sta a:VceAddrHi
+    jsr hpb
+    sta a:VceDataLo
+    jsr hpb
+    sta a:VceDataHi
+    bra entry
+@vdc:
+    jsr hpb
+    sta a:VdcPort
+    jsr hpb
+    sta a:VdcDataLo
+    jsr hpb
+    sta a:VdcDataHi
+    bra entry
+@poke:
+    jsr hpb
+    sta z:pa
+    jsr hpb
+    sta z:pa+1
+    jsr hpb
+    sta (pa)
+    bra entry
+@rcr:
+    lda #$06
+    sta a:VdcPort
+    jsr hpb
+    sta a:VdcDataLo
+    jsr hpb
+    sta a:VdcDataHi
+    rts
+
 irq_stub:
     rti
 
 steps:
     .include "steps.inc"
 
+lines:
+    .include "lines.inc"
+
 .segment "VECTORS"
     .word irq_stub              ; $FFF6 IRQ2 and BRK
-    .word irq_stub              ; $FFF8 IRQ1 (the VDC)
+    .word irq_vdc               ; $FFF8 IRQ1 (the VDC)
     .word irq_stub              ; $FFFA the timer
     .word irq_stub              ; $FFFC NMI
     .word reset                 ; $FFFE reset

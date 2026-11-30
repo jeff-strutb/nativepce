@@ -1,7 +1,12 @@
-/* picture.c: the game's picture calls (api.md 3.1 to 3.4). Tiles, maps and
+/* picture.c: the game's picture calls (api.md 3.1 to 3.4, and 3.6's changes
+ * by line). Tiles, maps and
  * the palette are textures on the GPU: a write here records only the texels,
  * words or entries that changed, as writes in the frame being filled. What
  * draw sets is handed to compose.c, which turns it into the renderer's draws.
+ * Changes by line become the screen's rows, each a run of parts (from a unit
+ * of the frame on) with the values in force there (eng_state): bookkeeping of
+ * values, not of pixels; a change of a palette entry makes a new version of
+ * the palette, a row of its texture.
  * No picture pixel is made here: the one thing worked out from texels on this
  * thread is npce_sprites_events, a status the game asks for (api.md 3.4).
  * The objects and texture writes are adapted from nativeshvc's picture.c
@@ -40,8 +45,14 @@ static int sprites_on = 1;
    sent, lo to hi - 1 */
 static uint32_t palette[512];
 static uint32_t pal_lo = 0, pal_hi = 512;
-static uint32_t palette_tex;
+static uint32_t palette_tex, palette_rows;
 static int last_w = 256, last_h = 240;
+
+/* ---- changes by line (api.md 3.6): this picture's, in the order made ---- */
+#define WHOLE_LINE INT32_MIN    /* npce_line's: the line from its left edge, its border included */
+typedef struct { uint32_t line, order; int32_t column; int field; int32_t value; } Change;
+static Change *changes;
+static size_t nchanges, cap_changes;
 
 static void *grow(void *p, size_t *cap, size_t want, size_t size)
 {
@@ -401,6 +412,115 @@ void npce_sprites_show(uint8_t set, uint8_t on)
     sprites_on = on != 0;
 }
 
+/* ---- changes by line (api.md 3.6) ---- */
+
+/* 1 when the field and value are ones this engine draws, else 0 and reported */
+static int line_field_ok(const char *call, uint32_t line, int field, int32_t v)
+{
+    int base = field >= NPCE_LINE_PALETTE ? NPCE_LINE_PALETTE : field < NPCE_LINE_WIDTH ? field & ~1 : field;
+    int which = field < NPCE_LINE_WIDTH ? field & 1 : 0;
+    switch (base) {
+    case NPCE_LINE_SCROLL_X: case NPCE_LINE_SCROLL_Y: case NPCE_LINE_LAYER_ON: case NPCE_LINE_SCROLL_X_SUB:
+    case NPCE_LINE_SCROLL_Y_SUB:
+        if (which) {
+            eng_report(call, "line %u, field %d: the SuperGrafx's second layer is stage 5's", line, field);
+            return 0;
+        }
+        if ((base == NPCE_LINE_SCROLL_X_SUB || base == NPCE_LINE_SCROLL_Y_SUB) && (v < -32768 || v > 32767)) {
+            eng_report(call, "line %u, field %d: a fraction of %d 256ths", line, field, (int)v);
+            return 0;
+        }
+        return 1;
+    case NPCE_LINE_PLANES:
+        if (which || v < NPCE_PLANES_ALL || v > NPCE_PLANES_23) {
+            eng_report(call, "line %u, field %d, planes %d", line, field, (int)v);
+            return 0;
+        }
+        return 1;
+    case NPCE_LINE_SPRITES_ON:
+        if (which) {
+            eng_report(call, "line %u, field %d: the SuperGrafx's second set is stage 5's", line, field);
+            return 0;
+        }
+        return 1;
+    case NPCE_LINE_WIDTH: case NPCE_LINE_BORDER_LEFT:
+        if (v < 0 || v > MAX_SIDE) {
+            eng_report(call, "line %u, field %d, %d pixels", line, field, (int)v);
+            return 0;
+        }
+        return 1;
+    case NPCE_LINE_PIXEL_WIDTH:
+        if (v < NPCE_PIXEL_256 || v > NPCE_PIXEL_512) {
+            eng_report(call, "line %u, pixel width %d", line, (int)v);
+            return 0;
+        }
+        return 1;
+    case NPCE_LINE_BLANK:
+        return 1;
+    case NPCE_LINE_GREY:
+        /* as npce_screen_set's grey: the greys are UNSOURCED (hardware-rules.md C-8) */
+        eng_report(call, "line %u: grey is not drawn until its rule is settled (hardware-rules.md C-8)", line);
+        return 0;
+    case NPCE_LINE_PALETTE:
+        if (field - NPCE_LINE_PALETTE < 512)
+            return 1;
+        break;
+    default:
+        if (field >= NPCE_LINE_WINDOW_RIGHT && field < NPCE_LINE_REGION + 4) {
+            eng_report(call, "line %u, field %d: the SuperGrafx's windows and regions are stage 5's", line, field);
+            return 0;
+        }
+        break;
+    }
+    eng_report(call, "line %u: no field %d", line, field);
+    return 0;
+}
+
+static void change_add(uint32_t line, int32_t column, int field, int32_t value)
+{
+    changes = (Change *)grow(changes, &cap_changes, nchanges + 1, sizeof *changes);
+    changes[nchanges].line = line;
+    changes[nchanges].order = (uint32_t)nchanges;
+    changes[nchanges].column = column;
+    changes[nchanges].field = field;
+    changes[nchanges].value = value;
+    nchanges++;
+}
+
+void npce_line(uint32_t line, npce_line_field f, int32_t v)
+{
+    if (IN_DRAW("npce_line") && line_field_ok("npce_line", line, (int)f, v))
+        change_add(line, WHOLE_LINE, (int)f, v);
+}
+
+void npce_line_from(uint32_t line, int32_t column, npce_line_field f, int32_t v)
+{
+    if (!IN_DRAW("npce_line_from"))
+        return;
+    if (column == WHOLE_LINE) {
+        eng_report("npce_line_from", "line %u, column %d", line, (int)column);
+        return;
+    }
+    if (line_field_ok("npce_line_from", line, (int)f, v))
+        change_add(line, column, (int)f, v);
+}
+
+void npce_lines(uint32_t first, uint32_t count, npce_line_field f, const int32_t *v)
+{
+    uint32_t i;
+    if (!IN_DRAW("npce_lines"))
+        return;
+    if ((count && !v) || (uint64_t)first + count > (uint64_t)UINT32_MAX + 1) {
+        eng_report("npce_lines", "first %u, count %u", first, count);
+        return;
+    }
+    for (i = 0; i < count; i++)
+        if (!line_field_ok("npce_lines", first + i, (int)f, v[i]))
+            return;             /* one report a call */
+    for (i = 0; i < count; i++)
+        change_add(first + i, WHOLE_LINE, (int)f, v[i]);
+}
+
 /* ---- the line limit ---- */
 static int pic_w(void) { return screen.width > 0 ? screen.width : 256; }
 static int pic_h(void) { return screen.height > 0 ? screen.height : 240; }
@@ -568,6 +688,7 @@ void eng_picture_begin(void)
     memset(&layer, 0, sizeof layer);
     nsprites = 0;
     sprites_on = 1;
+    nchanges = 0;
 }
 
 static void inspect(FILE *f)
@@ -583,6 +704,13 @@ static void inspect(FILE *f)
     for (k = 0; k < 512; k++)
         fprintf(f, "%s%03x", k % 16 ? " " : "\n    ", palette[k]);
     fprintf(f, "\n  sprites %u shown %d\n", nsprites, sprites_on);
+    fprintf(f, "  line changes %zu\n", nchanges);
+    for (k = 0; k < nchanges; k++)
+        if (changes[k].column == WHOLE_LINE)
+            fprintf(f, "    line %u field %d value %d\n", changes[k].line, changes[k].field, (int)changes[k].value);
+        else
+            fprintf(f, "    line %u from %d field %d value %d\n", changes[k].line, (int)changes[k].column, changes[k].field,
+                    (int)changes[k].value);
     for (k = 0; k < nsprites; k++)
         fprintf(f, "    %u at %d,%d size %ux%u tiles %u cell %u palette %u front %u flips %u%u planes %u\n", k, sprites[k].x,
                 sprites[k].y, sprites[k].width, sprites[k].height, sprites[k].tiles.id, sprites[k].cell, sprites[k].palette,
@@ -590,39 +718,198 @@ static void inspect(FILE *f)
     fflush(f);
 }
 
+/* ---- the rows: the values in force on each part of each of the screen's rows ---- */
+static eng_row *rows;
+static size_t cap_rows;
+static eng_part *parts;
+static size_t cap_parts;
+static eng_state *states;
+static size_t cap_states;
+static uint32_t *versions;      /* the palette's versions past the first, 512 entries each (the first is `palette`) */
+static size_t cap_versions;
+#define MAX_VERSIONS 4096       /* rows of the palette texture */
+
+static int change_cmp(const void *a, const void *b)
+{
+    const Change *x = (const Change *)a, *y = (const Change *)b;
+    if (x->line != y->line)
+        return x->line < y->line ? -1 : 1;
+    if (x->column != y->column)             /* npce_line's (WHOLE_LINE) first, then by column */
+        return x->column < y->column ? -1 : 1;
+    return x->order < y->order ? -1 : x->order > y->order;
+}
+
+static void apply(eng_state *n, uint32_t *pal, const Change *c, int *pal_changed)
+{
+    int32_t v = c->value;
+    int f = c->field;
+    if (f >= NPCE_LINE_PALETTE) {
+        pal[f - NPCE_LINE_PALETTE] = (uint32_t)v & 0x1FFu;
+        *pal_changed = 1;
+        return;
+    }
+    switch (f) {
+    case NPCE_LINE_SCROLL_X: n->scroll_x = v; break;
+    /* V-5, as api.md 3.6 keeps it: from line n the layer shows its row v + 1, and the lines after the rows after */
+    case NPCE_LINE_SCROLL_Y: n->row0 = (int32_t)((int64_t)v + 1 - (int64_t)c->line); break;
+    case NPCE_LINE_LAYER_ON: n->layer_on = v != 0; break;
+    case NPCE_LINE_SPRITES_ON: n->sprites_on = v != 0; break;
+    case NPCE_LINE_SCROLL_X_SUB: n->scroll_x_sub = (int16_t)v; break;
+    case NPCE_LINE_SCROLL_Y_SUB: n->scroll_y_sub = (int16_t)v; break;
+    case NPCE_LINE_PLANES: n->planes = (uint8_t)v; break;
+    case NPCE_LINE_WIDTH: n->width = v; break;
+    case NPCE_LINE_PIXEL_WIDTH: n->pixel_width = (uint8_t)v; break;
+    case NPCE_LINE_BORDER_LEFT: n->border_left = v; break;
+    case NPCE_LINE_BLANK: n->blank = v != 0; break;
+    default: break;             /* refused when it was made (line_field_ok) */
+    }
+}
+
+/* The screen's rows, from the picture's values and its changes: a row above
+   the picture is the border's, as the picture begins; a row of the picture is
+   its line's parts, from the unit of the frame at which each change takes
+   effect (npce_line's from the line's left edge, npce_line_from's from its
+   column of the picture, in the line's pixels as they stood before it); a row
+   below is the border's, as the picture ended. Returns the palette's versions. */
+static uint32_t build(int top, int h, int sh)
+{
+    eng_state n;
+    size_t c = 0, np = 0, ns = 0, now, bottom = 0;
+    uint32_t npal = 1, cur_pal[512];
+    int r;
+    memset(&n, 0, sizeof n);
+    n.scroll_x = layer.scroll_x;
+    n.row0 = layer.scroll_y;
+    n.scroll_x_sub = layer.scroll_x_sub;
+    n.scroll_y_sub = layer.scroll_y_sub;
+    n.layer_on = layer.enabled != 0;
+    n.planes = layer.planes;
+    n.sprites_on = (uint8_t)sprites_on;
+    n.pixel_width = screen.pixel_width;
+    n.width = pic_w();
+    n.border_left = screen.border_left;
+    memcpy(cur_pal, palette, sizeof cur_pal);
+    if (nchanges)
+        qsort(changes, nchanges, sizeof *changes, change_cmp);
+    rows = (eng_row *)grow(rows, &cap_rows, (size_t)sh + 1, sizeof *rows);
+    parts = (eng_part *)grow(parts, &cap_parts, (size_t)sh + nchanges + 1, sizeof *parts);
+    states = (eng_state *)grow(states, &cap_states, nchanges + 3, sizeof *states);
+    states[ns] = n;
+    states[ns++].width = 0;     /* above the picture: the border */
+    states[ns] = n;
+    now = ns++;
+    for (r = 0; r < sh; r++) {
+        uint32_t count = 1;
+        rows[r].first = (uint32_t)np;
+        parts[np].x0 = 0;
+        if (r < top) {
+            parts[np].state = 0;
+        } else if (r >= top + h) {
+            if (r == top + h) {
+                states[ns] = states[now];
+                states[ns].width = 0;   /* below it: the border, as the picture ended */
+                bottom = ns++;
+            }
+            parts[np].state = (uint32_t)bottom;
+        } else {
+            uint32_t line = (uint32_t)(r - top);
+            parts[np].state = (uint32_t)now;
+            while (c < nchanges && changes[c].line < line)
+                c++;            /* none: each line's are taken on it */
+            while (c < nchanges && changes[c].line == line) {
+                int32_t col = changes[c].column;
+                const eng_state *was = &states[now];
+                int64_t x = col == WHOLE_LINE ? 0 : ((int64_t)was->border_left + col) * ENG_UNITS(was->pixel_width);
+                int pal_changed = 0;
+                eng_part *last;
+                if (x < 0)
+                    x = 0;
+                if (x > INT32_MAX)
+                    x = INT32_MAX;
+                while (c < nchanges && changes[c].line == line && changes[c].column == col)
+                    apply(&n, cur_pal, &changes[c++], &pal_changed);
+                if (pal_changed) {
+                    if (npal == MAX_VERSIONS) {
+                        eng_report("nativepce", "more than %d versions of the palette in a picture: the last is kept", MAX_VERSIONS);
+                    } else {
+                        versions = (uint32_t *)grow(versions, &cap_versions, (size_t)npal * 512, 4);
+                        memcpy(versions + (size_t)(npal - 1) * 512, cur_pal, sizeof cur_pal);
+                        n.pal = (int32_t)npal++;
+                    }
+                }
+                states[ns] = n;
+                now = ns++;
+                /* from x on; a change at or before the last part's start takes that part */
+                last = &parts[np + count - 1];
+                if (x <= last->x0)
+                    last->state = (uint32_t)now;
+                else {
+                    parts[np + count].x0 = (int32_t)x;
+                    parts[np + count].state = (uint32_t)now;
+                    count++;
+                }
+            }
+        }
+        rows[r].count = count;
+        np += count;
+    }
+    return npal;
+}
+
 rr_frame *eng_picture_end(void)
 {
     rr_frame *done = &frames[cur];
     eng_picture p;
     FILE *f;
+    uint32_t npal, k;
+    int sw, sh;
     if ((f = eng_inspect_take()))
         inspect(f);
-    /* the palette: a row of 512 entries, only those changed since it was last sent */
-    if (!palette_tex) {
+    sw = pic_w() + screen.border_left + screen.border_right;
+    sh = pic_h() + screen.border_top + screen.border_bottom;
+    npal = build(screen.border_top, pic_h(), sh);
+    /* the palette: a row of 512 entries a version. The first is kept between pictures and sent only where it changed;
+       the others are this picture's, from its changes by line */
+    if (!palette_tex)
         palette_tex = eng_texture_id();
-        eng_texture_create(done, palette_tex, 512, 1, RR_BGRA8, 0);
+    if (npal > palette_rows) {
+        uint32_t want = palette_rows ? palette_rows : 1;
+        while (want < npal)
+            want *= 2;
+        palette_rows = want;
+        eng_texture_create(done, palette_tex, 512, palette_rows, RR_BGRA8, 0);
+        pal_lo = 0;             /* a texture made again holds nothing */
+        pal_hi = 512;
     }
     if (pal_lo < pal_hi) {
-        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, pal_lo, 0, pal_hi - pal_lo, 1, 4), k;
+        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, pal_lo, 0, pal_hi - pal_lo, 1, 4);
         for (k = pal_lo; k < pal_hi; k++)
             out[k - pal_lo] = shown(palette[k]);
         pal_lo = pal_hi = 0;
+    }
+    if (npal > 1) {
+        uint32_t *out = (uint32_t *)(void *)eng_texture_write(done, palette_tex, 0, 1, 512, npal - 1, 4);
+        for (k = 0; k < (npal - 1) * 512; k++)
+            out[k] = shown(versions[k]);
     }
     memset(&p, 0, sizeof p);
     p.w = pic_w();
     p.h = pic_h();
     p.left = screen.border_left;
     p.top = screen.border_top;
-    p.sw = p.w + screen.border_left + screen.border_right;
-    p.sh = p.h + screen.border_top + screen.border_bottom;
+    p.sw = sw;
+    p.sh = sh;
+    p.uw = sw * ENG_UNITS(screen.pixel_width);
     p.blank = screen.blank != 0;
     p.limits = limits;
     p.layer = layer;
     p.sprites = sprites;
     p.nsprites = nsprites;
-    p.sprites_on = sprites_on;
+    p.rows = rows;
+    p.parts = parts;
+    p.states = states;
     p.palette_tex = palette_tex;
-    done->width = p.sw;
+    done->width = p.sw;         /* the renderer's units for a target of no size given: the screen's own pixels */
     done->height = p.sh;
     done->aspect = eng_picture_aspect();
     eng_compose(done, &p);

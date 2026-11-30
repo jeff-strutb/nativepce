@@ -1,36 +1,44 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-/* sprites: an instance for each piece of a sprite (the whole sprite, or the rows and columns of it the line limit
-   keeps), eleven words: the piece's rectangle (x0, y0, x1, y1) and the sprite's top left (x, y), in the picture's
-   units; width | height << 16, in pixels; its first cell, the bits the console's sizes replace cleared; the cells a
-   row of the sprite steps by | palette << 16 | hflip << 20 | vflip << 21 | in front << 22 | planes << 24; and its
-   place's fraction x, y in 256ths of a pixel: the piece is moved by the fraction, then kept to the rectangle drawn.
-   f[2]: the rectangle drawn (the picture, or the whole screen with the sprites not kept to it); f[3]: the depth in
-   front of the layer, behind it
-   i[0]: the pieces' first word, the atlas's cells a row, texels a pixel, the set's cell count
+/* sprites: over one strip, an instance for each piece of a sprite (the whole sprite, or the rows and columns of it the
+   line limit keeps), eleven words: the piece's rectangle (x0, y0, x1, y1) and the sprite's top left (x, y), in the
+   picture's pixels and lines; width | height << 16, in pixels; its first cell, the bits the console's sizes replace
+   cleared; the cells a row of the sprite steps by | palette << 16 | hflip << 20 | vflip << 21 | in front << 22 |
+   planes << 24; and its place's fraction x, y in 256ths of a pixel: the piece is moved by the fraction, then kept to
+   the rectangle drawn.
+   f[2]: the rectangle drawn, in the frame's units (the strip, kept to its lines' picture, or not with the sprites not
+   kept to it); f[3]: the depth in front of the layer, behind it; f[4]: where the picture's column 0 and line 0 are in
+   the frame's units, and the units a pixel of the strip's lines (compose.c)
+   i[0]: the pieces' first word, the atlas's cells a row, texels a pixel, the set's cell count; i[7].x the palette's
+   version
    ti0: the cells */
 #include "common.glsl"
 layout(location = 0) out vec2 v_t;          /* the pixel in the sprite's texels, the flips done */
 layout(location = 1) flat out uvec4 v_s;    /* width | height << 16, first cell, the word of steps and flags */
+layout(location = 2) flat out ivec4 v_r;    /* the sprite's texels the piece shows in the strip: first x, y, last x, y */
 void main()
 {
     int k = u.i[0].x + gl_InstanceIndex * 11;
+    vec2 scale = vec2(u.f[4].z, 1.0), at = u.f[4].xy;
     vec2 fr = vec2(float(int(word(k + 9))), float(int(word(k + 10)))) / 256.0;
-    vec2 p0 = vec2(float(int(word(k))), float(int(word(k + 1)))) + fr;
-    vec2 p1 = vec2(float(int(word(k + 2))), float(int(word(k + 3)))) + fr;
-    vec2 o = vec2(float(int(word(k + 4))), float(int(word(k + 5)))) + fr;
+    vec2 p0 = at + (vec2(float(int(word(k))), float(int(word(k + 1)))) + fr) * scale;
+    vec2 p1 = at + (vec2(float(int(word(k + 2))), float(int(word(k + 3)))) + fr) * scale;
+    vec2 o = at + (vec2(float(int(word(k + 4))), float(int(word(k + 5)))) + fr) * scale;
     uint size = word(k + 6), n = word(k + 8);
     if (!keep_to(p0, p1, u.f[2])) {
         gl_Position = NOWHERE;
         return;
     }
-    vec2 p = mix(p0, p1, corner(gl_VertexIndex));
-    vec2 t = p - o, wh = vec2(float(size & 0xFFFFu), float(size >> 16));
-    if (((n >> 20) & 1u) != 0u)
-        t.x = wh.x - t.x;
-    if (((n >> 21) & 1u) != 0u)
-        t.y = wh.y - t.y;
-    v_t = t * float(u.i[0].z);
+    vec2 wh = vec2(float(size & 0xFFFFu), float(size >> 16));
+    bvec2 flip = bvec2(((n >> 20) & 1u) != 0u, ((n >> 21) & 1u) != 0u);
+    float tpp = float(u.i[0].z);
+    /* a point of the frame as the sprite's texels, the flips done */
+    vec2 t0 = (p0 - o) / scale, t1 = (p1 - o) / scale;
+    t0 = mix(t0, wh - t0, vec2(flip));
+    t1 = mix(t1, wh - t1, vec2(flip));
+    vec2 c = corner(gl_VertexIndex);
+    v_t = mix(t0, t1, c) * tpp;
     v_s = uvec4(size, word(k + 7), n, 0u);
-    gl_Position = clip_at(p, ((n >> 22) & 1u) != 0u ? u.f[3].x : u.f[3].y);
+    v_r = shown_texels(t0 * tpp, t1 * tpp, ivec2(wh * tpp) - 1);
+    gl_Position = clip_at(mix(p0, p1, c), ((n >> 22) & 1u) != 0u ? u.f[3].x : u.f[3].y);
 }
