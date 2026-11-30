@@ -1,0 +1,49 @@
+# Glowjar's replay (docs/api.md 7): each line is an update, then what is held from it on, until the next line.
+# The title; Return starts the run; the keyboard walks and hops; P pauses and unpauses; a controller walks and hops;
+# the mouse walks toward the pointer and hops; touch presses the drawn buttons (picture places in the headless window,
+# which is the picture: 336 x 224); M mutes and unmutes; the run goes on until its lives are gone.
+0
+40 key=0D
+42
+60 key=27
+90 key=27 key=5A
+92 key=27
+150 key=27 key=5A
+152 key=27
+210 key=27 key=20
+212 key=27
+260 key=27 key=50
+262 key=27
+300 key=27 key=50
+302 key=27
+330 key=27 key=26
+332 key=27
+380 controller=0,2000
+420 controller=0,2001
+422 controller=0,2000
+470 controller=0,2001
+472 controller=0,2000
+520 stick=0,1,0,0,0
+560 stick=0,1,0,0,0 controller=0,0001
+562 stick=0,0,0,0,0
+600 pointer=300,150,1
+640 pointer=300,40,1
+642 pointer=300,150,1
+680
+700 touch=1,64,200
+740 touch=1,64,200 touch=2,310,200
+742 touch=1,64,200
+790 touch=1,64,200 touch=2,310,200
+792 touch=1,64,200
+840 key=4D
+842 key=27
+900 key=27 key=4D
+902 key=27
+960 key=27 key=5A
+962 key=27
+1020 key=27 key=5A
+1022 key=27
+1080 key=27 key=5A
+1082 key=27
+1140 key=27 key=5A
+1142 key=27

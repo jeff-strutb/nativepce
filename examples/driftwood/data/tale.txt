@@ -1,0 +1,20 @@
+# Driftwood's story. A page: P its number, its picture, its narration's clip; T its text; then its two choices,
+# each a line of C, the page it leads to and what it says (an ending has one choice, back to the start).
+P 0 0 0
+T The tide brought a green bottle to the foot of the lighthouse, and left it there in the wet sand.
+C 1 Open it.
+C 2 Give it back to the sea.
+P 1 1 1
+T Inside was a letter: "Whoever finds this, light the lamp at dusk. My boat is lost in the fog."
+C 3 Light the lamp now.
+C 4 Wait for dusk, and listen.
+P 2 2 2
+T The bottle rolled back into the waves. That night, a small boat's bell rang out in the fog.
+C 3 Light the lamp.
+C 4 Ring the tower's bell in reply.
+P 3 3 3
+T The beam swept the water. A little boat turned toward the light and came safely in. The end.
+C 0 Begin again.
+P 4 4 4
+T Bell answered bell across the dark, until a lantern came bobbing to the jetty. The end.
+C 0 Begin again.

@@ -8,6 +8,7 @@
 #                   (none: the app supplies host.h's functions itself)
 #   NPCE_RENDER    none (no picture; the default with the null host) | metal | vulkan | d3d12
 #   NPCE_TESTS     build the checks (tests/)
+#   NPCE_EXAMPLES  build the examples (examples/)
 cmake_minimum_required(VERSION 3.16)
 project(nativepce VERSION 1.1.0 LANGUAGES C)
 
@@ -28,6 +29,7 @@ if(NPCE_HOST STREQUAL "linux" OR NPCE_HOST STREQUAL "android")
 endif()
 set(NPCE_RENDER "${_render_default}" CACHE STRING "the renderer: none, metal, vulkan, d3d12")
 option(NPCE_TESTS "build the checks (tests/)" OFF)
+option(NPCE_EXAMPLES "build the examples (examples/)" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
@@ -128,6 +130,11 @@ endif()
 if(NOT WIN32)
   target_link_libraries(npce PUBLIC m)
 endif()
+if(APPLE)
+  # a game that links a module (below) has libnpce.a named again after the module that needs it: right for a linker that
+  # reads a library once (GNU ld), and harmless to Apple's, which reads each whole but warns at the repeat
+  target_link_options(npce INTERFACE "LINKER:-no_warn_duplicate_libraries")
+endif()
 
 # The optional modules (docs/native-engine-plan.md, section 8): each a library of its own, which a game links only if it
 # used that code. Each uses only include/npce/npce.h, as a game does, and takes its data from the game: none needs a
@@ -145,4 +152,8 @@ _npce_module(npce_songs src/modules/songs.c)
 
 if(NPCE_TESTS)
   add_subdirectory(tests)
+endif()
+
+if(NPCE_EXAMPLES)
+  add_subdirectory(examples)
 endif()

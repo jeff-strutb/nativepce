@@ -6,7 +6,7 @@ and its checks are met; stage 8 is built and its checks are met on macOS and hea
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
 run listed (section 9); stage 10's three modules are built and checked on macOS headless; stage 12's integration kit is built and checked
 on macOS headless; API 1.1 (the room left and the list of saves, section 9 after stage 12) is built and checked on
-macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
+macOS headless; stage 15's two examples are built for every platform and run on macOS, Windows and Linux (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -509,6 +509,22 @@ and `pce-decomp-learnings.md` (from rondoofblood's PLAN, PROCEDURE and HANDBOOK)
 `comet` does. A small original second example: music from a sound file, ADPCM, saves and the two modules. The System Card's
 own CD player and CD+G player are not converted: they exist to read a disc, which the engine does not do. So
 there is no full-scale worked example in this repository until a game is converted.
+
+*Where it stands (2026-11-30):* built and checked (README, the examples). `examples/glowjar`, in a HuCard's manner, uses
+the picture (a scrolling layer and its streamed map, sprites of four sizes with flips and priority, the palette, the
+middle pixel width, changes by line of scroll, palette, layer and region, the SuperGrafx's second layer and sprite set,
+a window, the line limit), the PSG through its own music code, every kind of input, full screen, a save, jobs and
+profiling. `examples/driftwood`, in a CD game's manner, uses the music player (a FLAC loop that joins exactly, pause,
+fade), ADPCM narration whose end the game counts from its length and rate, a looping sample faded, `npce_songs`,
+`npce_font`, `npce_canvas`, saves under 2 KB with the room left, the list and a delete, typed names and packaged files.
+Both are built with no warnings for macOS, headless, Windows (Direct3D 12 and Vulkan), Linux, the iOS Simulator, iOS
+and Android, by `tools/npce-build` and by `examples/CMakeLists.txt`; run headless from their replays on macOS, Windows
+and Linux with the same state hash and the same sound file byte for byte on all three, under varied thread timing; run
+live in a window on macOS. Their pictures and sound were looked at and measured; no one listened. Not done: a window on
+Windows or Linux, the iOS Simulator, Android, a phone. Section 4 (images, draw lists, shaders, meshes) and the overlays
+are declared and not built, so neither example uses them, against the stage's own wish for a draw list or shader as
+`comet` has. Two engine faults were found and fixed (a message sent from `init` refused; a link warning for every
+game with a module), and eleven gaps and awkward calls are listed for the maintainer (README, the examples).
 
 **16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles.
 

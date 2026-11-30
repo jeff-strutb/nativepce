@@ -661,6 +661,18 @@ static void silent_thread(void *arg)
     }
 }
 
+/* the one-way queue, made before the game's init: init is the game thread's, and may send (api.md 2, 6.1); what it sends
+   waits for the music code's first tick */
+void eng_sound_queue(const npce_music *m)
+{
+    if (m->queue_bytes && !queue) {
+        queue_size = m->queue_bytes + 1;
+        queue = (uint8_t *)malloc(queue_size);
+        if (!queue)
+            exit(70);
+    }
+}
+
 void eng_sound_start(const npce_music *m, int headless, const char *sound_path)
 {
     int rate;
@@ -669,12 +681,7 @@ void eng_sound_start(const npce_music *m, int headless, const char *sound_path)
         music.tick = NULL;
     if (!music.tick)
         music.hz = 1;               /* (no ticks: only the tick's arithmetic is set) */
-    if (music.queue_bytes) {
-        queue_size = music.queue_bytes + 1;
-        queue = (uint8_t *)malloc(queue_size);
-        if (!queue)
-            exit(70);
-    }
+    eng_sound_queue(m);
     if (sound_path && !(sound_file = fopen(sound_path, "wb")))
         fprintf(stderr, "nativepce: cannot write %s\n", sound_path);
     if (headless) {

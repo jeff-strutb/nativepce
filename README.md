@@ -18,7 +18,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5), the PSG with the music code
 (stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built, and
 the hosts and backends have been built and run where this Mac and two test machines allow (stage 9: What has been run).
-What is here is stages 0 to 9 of the plan:
+Not built: `api.md` section 4 (images, draw lists, game shaders, meshes) and the overlays of section 5, which `npce.h`
+declares. What is here is stages 0 to 10, 12 and 15 of the plan, and API 1.1:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -79,6 +80,9 @@ What is here is stages 0 to 9 of the plan:
   and instruments; pitch and tempo are computed); `npce_font` (a font the game supplies, in the module's own format);
   `npce_canvas` (the card's drawing on a bitmap of the module's own). Each is held to the card's own C, run as it is
   (Checks, the modules). For converting a game: The modules, below.
+- **The examples (stage 15):** two small original games, [examples/glowjar](examples/glowjar) and
+  [examples/driftwood](examples/driftwood), that use the API together as a game does, built for every platform and run
+  on three machines (The examples, below, with what they found).
 - **The integration kit (stage 12):** [docs/conversion-guide.md](docs/conversion-guide.md),
   [docs/system-card.md](docs/system-card.md) (why there is no System Card, and every one of its 119 entries and
   commands with what replaces it), `tools/npce-find-hardware` and `tools/npce-check`, held to the record and the
@@ -113,8 +117,23 @@ Read [docs/api.md](docs/api.md) for the contract and [docs/conversion-guide.md](
 game to the engine. A game written for a System Card also needs [docs/system-card.md](docs/system-card.md): why
 NativePCE has no System Card, every one of the card's 119 entries and commands with what replaces it, and each area of a
 card game (reading data, CD audio, ADPCM, backup memory, the pad, video set-up, the PSG player, text, the canvas, math,
-the boot and interrupts) converted before and after. There is no worked example of a whole game here until one is
-converted (the plan, stage 15).
+the boot and interrupts) converted before and after.
+
+Two small original games show the whole API used together, the way a game uses it, each built for every platform with
+one command and each with a README that maps every piece of it to `docs/api.md`:
+
+- [examples/glowjar](examples/glowjar): in the manner of a HuCard. A scrolling lane and its map written as the camera
+  moves; sprites of four sizes with flips and priority; a picture 336 pixels wide at the middle pixel width; a split
+  status bar, a raster sky, a mirrored pond and palette changes by line; the SuperGrafx's second layer, second sprite
+  set, a window and regions; the line limit; the PSG through its own music code; keys, controllers, the mouse and touch;
+  full screen, a pause, a save.
+- [examples/driftwood](examples/driftwood): in the manner of a CD-ROM game. Music from a FLAC file with a loop that joins;
+  ADPCM narration timed by the game from its length and rate; a looping wave faded; a tune through `npce_songs`; four
+  named saves under the console's 2 KB with the room left and the list; text from its own font through `npce_font`;
+  pictures drawn with `npce_canvas`; every file opened with `npce_asset_open`.
+
+They are not conversions: there is no worked example of a whole converted game here until one is converted (the plan,
+stage 15).
 
 | Tool | What it does |
 |---|---|
@@ -190,6 +209,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
                              music (the sample voices, ADPCM and the music player), feature (input and saves),
                              modules (the song player, the font and the canvas, against the card's own C),
                              kit (the guides against the record and the headers, their examples, the two tools)
+    examples/                two small original games that use the whole API (stage 15): glowjar, driftwood
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract, the conversion guide and the
                              System Card guide
@@ -397,6 +417,117 @@ folder as it is now. The new checks ran on macOS headless; the macOS app's own s
 passed unchanged. With them, as at stage 12: `scenes.py --player` on Metal (56 COMPARE held), `--prove` and
 `--prove-sound`, `music.py --prove`, `feature.py --prove` (17 plants), `modules.py --prove` and `kit.py --prove`. Not
 run: Windows, Linux, iOS and Android; no host's code changed, but the two calls are built there only with the engine.
+
+## The examples (stage 15)
+
+Two small original games, [examples/glowjar](examples/glowjar) (a HuCard's manner: the picture, the PSG, input and saves)
+and [examples/driftwood](examples/driftwood) (a CD game's: the music player, ADPCM, saves, the three modules). Each is one
+C file of its own art, sound and font, made in the file or by a script in its folder; each folder's README says what each
+piece shows, against `docs/api.md`. They are the first programs to use the API together as a game does, and what that
+found is below.
+
+**Checks (2026-11-30).**
+
+| Platform | Built (no warnings) | Run | Seen |
+|---|---|---|---|
+| macOS, Metal | both, `tools/npce-build macos`, and by `-DNPCE_EXAMPLES=ON` | headless from each replay, and live in a window | the pictures read back, headless and from the window |
+| headless (no renderer) | both | from each replay | (no picture) |
+| Windows, Direct3D 12 and Vulkan (the AMD machine, cross-built here) | both | headless from each replay | Direct3D 12's pictures read back |
+| Linux, Vulkan (lavapipe; built there) | both | headless from each replay | pictures read back |
+| iOS Simulator, iOS device, Android | both | not run | not seen |
+
+- **The same state and the same sound everywhere.** Each game prints a hash of its state at the end. From its replay
+  (`replay.txt` in its folder: keys, a controller's buttons and stick, the mouse and touch; Glowjar 1,600 updates,
+  Driftwood 2,400), every run gave the same hash: three runs each with no renderer and with Metal, idle, with all 14 of
+  this Mac's cores kept busy, and at background priority; twice on Direct3D 12 and once on Vulkan on Windows; twice on
+  Linux. Every sound file was the same byte for byte on all three machines. A live run in a window from a replay of keys
+  and a controller (590 updates of Glowjar at 60 a second, 593 pictures) ended in the headless run's state. A replay's
+  pointer and fingers are window pixels, so a window of another size replays them elsewhere: that is the file's
+  meaning, not a difference in the engine.
+- **The pictures**, looked at: the split status bar, the wipe, the hedges in front of the fireflies, the mirrored and
+  tinted pond, the sky graded by line, the far layer and clouds, the touch buttons; Driftwood's title, each page, the
+  letterbox, the pause's banner over the canvas, the log. Glowjar's picture at frame 720 differs between Metal, Direct3D 12 and lavapipe
+  in 117 to 305 of its 75,264 pixels, each by 1 of 255, all on lines placed between pixels (its scroll and its
+  lamplighter move by 256ths): a pixel two texels share, resolved with each GPU's samples, as stage 9 found. Driftwood's
+  picture is the same on all three.
+- **The sound, measured** (no one listened). Glowjar: the lead's A4 at 440 Hz with the bass's A2 at 110 Hz, then E5 and
+  F2 where the tune has them; a pause 18 dB down (the PSG's balance 9 for 15, 6 steps of 3 dB) from update 260 exactly;
+  silence while muted from update 840 to 900 exactly. Driftwood: from the loop's join (20 s) the mix equals itself 16
+  s later in every sample (576,000 compared at each of five places); its narration measured apart (two runs differing
+  only in whether a page opens, subtracted) starts at update 68.06, gives way to the chime at update 231.8 where the game
+  counted 232, and ends at 258.79 where it counted 259; the jingle's D5, F#5, A5 and D6 an eighth apart over its D3 and
+  A3; the pause silent; the ending's fade over 4 s.
+- **The sources**: neither has any `#if`, `#ifdef` or other conditional line, or any platform's name; neither includes
+  anything but `npce/npce.h`, the modules' headers and the C library. Every file of Driftwood's `data/` is made by
+  `make_data.py`, which makes the same bytes on each run; Glowjar reads no file.
+- **The existing suites**, on the engine as changed below, all passed on macOS: `scenes.py --player` on Metal (all 56
+  COMPARE held), its `--prove` and `--prove-sound` (each plant failing, only where planted), `look.py` and `look.py --sgx`
+  at both sizes (no blue, no red, no seam), `music.py --prove` and `feature.py --prove` (with the app) on a debug build
+  with no renderer, `modules.py --prove` and `kit.py --prove`. (Run first on a release build, `music.py` failed one
+  check, `limit-voices`, which needs a debug build's stop at a refused call; a release build reports it and goes on, as
+  `api.md` 0 says.) Not run on Windows or Linux: the engine's change there is the same C.
+
+**Engine faults found and fixed** (each for every game):
+
+1. **A message sent from `init` was refused.** `api.md` 2 lets the game thread call `npce_music_send`, `init` included,
+   and a game sets up its sound there; but the queue was made in `eng_sound_start`, which `loop.c` calls after `init`, so
+   the call reported "no queue: music.queue_bytes is 0" with 1,024 given (Driftwood's first run). The queue is now made
+   before `init` (`eng_sound_queue`, `sound.c`; called in `loop.c`), and what `init` sends waits for the music code's
+   first tick. Glowjar's save of a muted game and Driftwood's set-up message both rely on it.
+2. **Every game that links a module warned at link on Apple's linker** ("ignoring duplicate libraries: libnpce.a"):
+   CMake names `libnpce.a` again after the module that needs it, which a linker that reads once (GNU ld) needs. The engine
+   now gives Apple's linker `-no_warn_duplicate_libraries` (`CMakeLists.txt`); nothing else changes.
+
+**What the API lacked, made awkward or did not say**, each with what the examples did and a proposal; nothing here was
+changed in the engine:
+
+1. **Section 4 is not built, nor `npce_overlay_set`.** Every call of `api.md` 4 (images, draw lists, game shaders,
+   meshes, depth state) and the overlays of 5 are declared in `npce.h` and defined nowhere; `npce_layer_set` reports "an
+   image or draw list as a layer is section 4's, not yet built". The stage asked for a draw list or game shader as
+   nativeshvc's comet uses one, and touch buttons drawn as overlays: neither could be done. Glowjar's far sky is a tile
+   layer and its touch buttons sprites; Driftwood's planned mesh title was dropped. For the maintainer: building section
+   4 (it is the largest part of the API no program has run), or saying in `api.md` and `npce.h` that it is not built.
+2. **`npce_pause` cannot be undone by the player.** While it is on the engine calls no `update`, so no input reaches the
+   game and nothing can turn it off; headless runs ignore it. nativeshvc's comet has the same: it pauses and never
+   resumes. Both examples pause in their own state, `update` running on. Proposal: input given to the game while paused
+   (an `update` the game knows is paused, or a call that reads the devices from `draw`), or the call documented as the
+   system's suspension only.
+3. **A game cannot know the ADPCM base rate.** To count a clip's end from `adpcm_rate`, as `system-card.md` 4.3 says,
+   Driftwood copies 32,087,500 from the documents; if the engine's base (OPEN, A-3) changes, the count and the sound
+   part. Proposal: the base in `npce.h` (`NPCE_ADPCM_BASE_MHZ`), or the guide telling games to give `rate_mhz` always.
+4. **`sample_bytes` counts every sample**, though `api.md` and `npce.h` call it the console's ADPCM memory: a game cannot
+   keep its ADPCM to 64 KB and also play 16-bit or step samples. Driftwood's 128 KB sea was refused under 65,536; it
+   sets no limit and its script holds the ADPCM to 64 KB. Proposal: count ADPCM samples only, or a field for each.
+5. **Keys type into the text buffer while text input is off**, up to 64 characters (`input.c`), so a game that turns
+   it on first reads letters typed long before (a replay's S and L, here). Driftwood reads the buffer empty first.
+   Proposal: empty it at `npce_text_input(1)`, or type only while it is on.
+6. **A headless build does not find its own files.** The null host reads files from the working folder or
+   `PORT_RESDIR`, not from the package `npce-build headless` makes, so the conversion guide's check command fails for a
+   game with files; `PORT_RESDIR` and `PORT_SAVEDIR` are not in `api.md` or the guide. Proposal: the null host reading
+   from the program's package as the others do, or both settings documented.
+7. **`--shots` needs its folder to exist**, and otherwise prints "cannot write" for every picture and goes on.
+   Proposal: make the folder, or stop with one message.
+8. **`npce_sprites_events` cannot be game state** in a game that interpolates: it answers for the list set in a picture,
+   and how many pictures an update gets varies with timing. Not used. Proposal: say so in `api.md` 3.4 (it serves a
+   converted game whose `draw` places sprites where its update left them).
+9. **A replay's pointer and fingers are window pixels**, so the same replay in a window of another size presses other
+   places. Proposal: `pointer=` and `touch=` in the picture's pixels as well, for replays meant to be played anywhere.
+10. **`npce_font_tiles` writes four tiles a glyph** whatever the font's width: Driftwood's 6-dot glyphs use the left two,
+    and the game must know to map only those. Small; a note in `font.h` would do.
+11. **No pause for a sample voice.** The console's ADPCM had none either; Driftwood hushes the voice on a pause and shows
+    the page whole on resuming. Noted, not proposed.
+12. **Surprises that are as documented:** the canvas's flood fill leaks under a sloped line, as the card's routine did
+    (`canvas.h`): Driftwood draws the beach's slope a column at a time. `npce_save_read` waits for every write still
+    being made, so reading saves in `draw` would stall a picture after each save: Driftwood keeps what its log shows in
+    its state. The headless picture includes the border (`npce_screen.border_*`), so a replay's pointer is offset by it.
+
+**What was easy, which says as much:** the console's rules carried straight across: the vertical scroll's value + 1
+made the pond's mirror right first time, the split, the raster sky, the palette by line and from a column, the windows
+and regions by line, the line limit and every sprite size, flip and priority did exactly what `api.md` says. The music
+player looped a file with no seam and paused, faded and stopped as documented; a clip's end counted from its length and
+rate matched the sound within a tick of the music code; the room left and the list of saves answered at once after a
+write and a refusal; mapping every device in the game was a few lines each. The engine owned the loop and the threads
+and nothing in either game needed to know which platform it ran on.
 
 ## The modules (stage 10): for a game written for a System Card
 
