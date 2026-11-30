@@ -75,28 +75,37 @@ for the map, `--check` for the filed routines against it, `--progress` for the p
 
 `include/card.h`: `rd8` and `wr8` on logical addresses, `tma` and `tam`, `cli`, and `csl` and
 `csh` for the CPU's clock, which the backup memory's routines change and leave changed for their
-caller. Registers and flags appear only in `abi_` wrappers and `_shim` functions.
+caller. Registers and flags appear only in `abi_` wrappers and `_shim` functions, and in bank 3's math, which passes
+them as MathRegs.
 
-## Status, 2026-11-28
+## Status, 2026-11-29
 
-- 392 routines filed as C and assembly, in banks 00, 01, 02 and 03. The card's image rebuilds with all of them in place,
-  0 differing bytes, and every C file compiles.
-- Bank 02, Hudson's PSG BIOS player, is finished: its 21 entries at $FE2D (psg_on to psg_dcnt, in Hudson's order,
+- Every routine the card's code map finds is filed: 713 in assembly across banks 00, 01, 02, 03, 04 and 17, and
+  711 in C. The other two, bank 17's $591C and $5922, are bank 04's player_bcd_increment and decrement byte for
+  byte: they are filed as assembly for their labels, and the C calls bank 04's. The card's image rebuilds with
+  all of them in place, 0 differing bytes, and every C file compiles and links (`tools/rondo/ccheck.py`).
+- Bank 00: the 81-entry jump table, the reset (`reset.c`), cd_exec, the interrupt handlers and the BIOS calls
+  under them. Bank 01: what the reset maps at $C000.
+- Bank 02, Hudson's PSG BIOS player: its 21 entries at $FE2D (psg_on to psg_dcnt, in Hudson's order,
   `psg_bios.c`), the two tracks' steps (psg_sub_step $CD12, psg_main_step $C2EF), readers, notes and command handlers
   (`psg_track.c`), and the channel routines (`psg_driver.c`). The two tracks keep the same code twice; their C is one body
-  for both. Its tables are named: the command handlers (PsgSubCommands, PsgMainCommands), the octaves, the note
-  frequencies, the tempos, the call stacks' places and psg_init's tables. $C02A-$C042 is Hudson's text, not code.
+  for both. $C02A-$C042 is Hudson's text, not code.
+- Bank 03: the math ($CD10-$CEDC) and the ten math entries over it (`math.c`): each routine takes and gives the
+  registers and flags as MathRegs. Decimal mode is taken as clear.
+- Bank 04: the CD player (`player_*.c`, `include/player.h`), from its start at $4000 through every command of
+  its main loop.
+- Bank 17: the CD+G player (banks 17-1B at $4000, reached from the CD player's command 8 through $E133;
+  `player17_*.c`, `include/player17.h`).
+- What still jumps to original code (`call_original_at`) goes to the program the card runs, not to the card: the
+  loaded program at cd_exec's end, the program's interrupt vectors and soft reset in RAM, and one RTS-made return.
 - On the HuC6280, BIT with an immediate operand sets N and V from the operand's bits 7 and 6, as BIT does from memory (MAME's
   h6280 core: opcode $89 calls the same `bit()`); the WDC 65C02 sets only Z. psg_mstop, psg_sstop, psg_fdout and command $FE
   leave V 1 by it.
-- M1 and M2 cover every filed routine; run_bank2_tasks now calls the two steps' C.
-- Banks 01 and 02 are finished. Of bank 00, what is left tail-jumps or calls into the programs of banks 03, 04 and 17,
-  and is filed with them: the reset ($E0F3), cd_exec ($EBEC, which goes to the reset on a failed read), bank 3's entry
-  ($FE57) and their jump table entries.
-- Bank 3's math ($CD10-$CEDC) and the ten math entries over it are filed (`math.c`): each routine takes and gives the
-  registers and flags as MathRegs. Decimal mode is taken as clear.
 - The jump table's $E066 goes to an RTS. Public notes give that entry as ex_joyrep; nothing in this card's code confirms
   it, so it is `vec_return_only`.
+- Open: the jumps through the RAM user vectors in bank 00 still count as the program's; the map roots the values
+  the card stores there separately. Whether those count as card code is a question for a ruling.
+- The writers' handover notes, with how each bank was filed, are in the history (removed after commit a4d7d2fc).
 
 ## Progress
 
