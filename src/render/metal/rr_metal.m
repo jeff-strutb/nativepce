@@ -14,6 +14,7 @@
  */
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#include <TargetConditionals.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -697,7 +698,6 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
 
 /* What the display did with the pictures shown (from Metal's presented handler, on its own thread): the host clock's
    time of the newest one it showed, and how many shown in a row it did not (a covered window: nothing on screen) */
-static _Atomic uint64_t presented_ns;
 static _Atomic unsigned unseen;
 #define UNSEEN_UNPACED 3
 #define DRAWABLES 2                     /* the layer's drawables (CAMetalLayer's own is 3) */                /* so many not seen in a row: the pictures are not paced by the display */
@@ -705,6 +705,12 @@ static _Atomic unsigned unseen;
 /* NPCE_DEV_PRESENT_LOG=FILE, the developer's: a line a picture shown, as the display showed it: the game update it
    was drawn after, its between, the host clock's time it was handed to Metal and the time it was on screen (0: not
    seen), in nanoseconds */
+#if TARGET_OS_SIMULATOR
+/* the iOS Simulator's SDK has no presented handler (addPresentedHandler:, presentedTime): every picture shown is
+   taken as seen, so it is paced by the display (nextDrawable waits for it), as before the handler was watched */
+static void present_watch(id<CAMetalDrawable> dr, const rr_frame *f) { (void)dr; (void)f; }
+#else
+static _Atomic uint64_t presented_ns;
 static FILE *present_log;
 
 static void present_watch(id<CAMetalDrawable> dr, const rr_frame *f)
@@ -741,6 +747,7 @@ static void present_watch(id<CAMetalDrawable> dr, const rr_frame *f)
         }
     }];
 }
+#endif
 
 int rr_draw(rr_frame *f)
 {

@@ -2,8 +2,9 @@
 
 **Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 to 5 are built and their checks
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met; stage 7 is built
-and its checks are met; stage 8 is built and its checks are met on macOS and headless, not on the other hosts
-(section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+and its checks are met; stage 8 is built and its checks are met on macOS and headless, and at stage 9 on Windows and
+Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
+run listed (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -388,6 +389,19 @@ the mouse on a device.
 **9. Hosts and build.** Copied, so this stage is verification. *Done when:* one test game builds for every
 platform with one command and has been seen on each, or is listed as not seen.
 
+*Where it stands (2026-11-30):* done as far as this Mac, a Windows 11 machine (AMD RX 6950 XT) and an Ubuntu machine
+allow, both virtual (README, What has been run, stage 9, which has the table). The test game is the scene player
+packaged (`tests/scenes/package`, its picture `look.py --sgx`'s); `tools/npce-build` builds it with one command for
+headless, macOS, iOS, the iOS Simulator (a platform added), Windows on Direct3D 12 and Vulkan, Linux and Android. Seen:
+macOS; Windows in a window on both backends; Linux in a window (lavapipe); the Android emulator. Not seen: the iOS
+Simulator's screen showed black while the drawable it was given held the right picture (open, cause not found); a real
+phone. The checks ran on each backend through `tests/remote.py` (stage 13, below). Faults found and fixed, each from
+its error: Windows programs needing MinGW's threads DLL (every Windows build static); paths that a buffer could cut in
+the save folder's copy and the Linux host (checked, refused); the Windows window larger than its screen (fitted to the
+work area); the iOS Simulator SDK's missing presented handler; Android's undeclared `funopen` (stage 7's Android file
+access had never compiled). Direct3D 12, never built before, built and ran with no change, stage 5's stencil mode with
+it.
+
 **10. The modules.** The PSG player and the font, converted from the record (section 8), and the drawing routines. *Done when:* the PSG player's output for a test song meets decision D's standard
 against the card playing it in the reference; the font module draws each character of the card's font as the
 card's own routine does, compared texel for texel; and neither module names a card, an entry address or a
@@ -401,6 +415,14 @@ page, `st0` to `st2`, `tam`/`tma`, and every card entry, each listed with the en
 replaces it); `npce-check`.
 
 **13. Checks on every backend,** on approved runs, with what was not run listed.
+
+*Where it stands (2026-11-30), the part stage 9's machines allow:* the scene suite (all 56 COMPARE held, `--prove` and
+`--prove-sound` failing on every plant), `look.py` and its plants, on Metal, Vulkan (MoltenVK), Direct3D 12 and Vulkan
+on Windows (AMD) and Vulkan on Linux (lavapipe); `music.py --prove` and `feature.py --prove` on macOS, Windows and Linux.
+Each backend's 62 pictures at the console's size are Metal's byte for byte; at other sizes they differ only where a pixel
+is shared, by the samples a pixel (4 on the Mac's GPU, 8 on AMD and lavapipe). The 17 engine sound files are the same
+on every machine. Not run: Vulkan on dzn (the Linux machine's GPU partition fails every hardware queue: outside the
+engine), a real phone, real controllers, listening.
 
 **14. Documents,** to nativeshvc's standard: `README.md` (what it provides, using it, tools, running, limits,
 checks, what has and has not been run), `docs/api.md`, `contract.md`, `nativepce.md`, `architecture.svg`,

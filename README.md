@@ -16,8 +16,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 **The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
 changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5), the PSG with the music code
-(stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built.
-What is here is stages 0 to 8 of the plan:
+(stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built, and
+the hosts and backends have been built and run where this Mac and two test machines allow (stage 9: What has been run).
+What is here is stages 0 to 9 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -52,7 +53,7 @@ What is here is stages 0 to 8 of the plan:
   where its set shows. The order `NPCE_ORDER_FIRST_FRONT` is depth, set 1 behind set 0, so a PC Engine picture draws as
   before; the other two orders, which no depth a draw holds can give, are drawn by the stencil: each set first into
   depth and stencil to record what wins in it, then each set's colour where it wins under the region's order (`api.md`
-  section 3's table). One pass. The renderer's new stencil mode is written for Direct3D 12 but not built or run there.
+  section 3's table). One pass. The renderer's stencil mode for them runs on Metal, Vulkan and Direct3D 12 (stage 9).
 - **The PSG and the music code (stage 6):** `src/engine/sound.c`. The game's music code runs on the audio thread at
   the rate the game names, takes the game's messages from a one-way queue, and plays the PSG's voices: the 32-step
   wave, the period, the level and the two balances, direct mode and `npce_psg_play`, noise, modulation,
@@ -492,6 +493,42 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
     read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`. And the game putting
     `npce_seconds()` into its state, run with sleeps. Each must fail.
 
+- **On another machine** (stage 9): `tests/remote.py` runs the engine's check program on another machine while the
+  check itself (its oracle, its comparisons, its verdicts) runs here, unchanged. A wrapper stands where the check expects
+  the program: it sends the program's inputs over ssh (`--scene`, `--script`, `--input`, the files of `PORT_RESDIR`,
+  and with `--cwd` the whole working folder), runs it there with the same arguments and the settings the check gives
+  (`RR_*`, `SCENE_*`, `NPCE_*`, `PORT_*`, and the target's own, such as the Vulkan driver), brings back what it wrote
+  (`--shots`, `--sound`, `--log`, the working folder exactly), its output and its exit code, and reports its run time
+  as measured there (`music.py` judges the audio thread by that time, not by the transfer's). A fault planted in the
+  engine (`music.py` and `feature.py --prove`) is built for that machine: cross-built here with MinGW for Windows, sent
+  as source and built there for Linux. A target is a small JSON file naming the machine, its folder and its build
+  settings (described at the top of `tests/remote.py`). `feature.py` keeps the far machine's own cores busy for its loaded-machine check.
+  Each scene suite's plants (a texel, a by-line value, a window's edge, the orders, a period and a level) go through
+  the same path, and each failed there as here (What has been run, stage 9).
+
+  ```bash
+  python3 tests/remote.py wrap build/remote/win-d3d12.json scene_player.exe build/remote/win-d3d12/scene_player
+  ```
+
+  ```bash
+  python3 tests/scenes/scenes.py --oracle build/stage9-metal/tests/oracle --core build/beetle-pce/src/mednafen_pce_libretro.dylib --out build/scenes-d3d12 --player build/remote/win-d3d12/scene_player --prove
+  ```
+
+  ```bash
+  NPCE_REMOTE=build/remote/win-none.json python3 tests/music/music.py --player build/remote/win-none/music_check --out build/music-win --prove
+  ```
+
+  `music.py`'s limit checks need a Debug build of `music_check` (a call past a limit ends a Debug build with exit 70,
+  and only reports in a Release one: `report.c`). Windows has no FIFO, so `feature.py`'s held write and its
+  `write-waits` plant are not run there, and the check says so.
+- **A test game for every platform** (stage 9): `tests/scenes/package` packages the scene player with
+  `tools/npce-build`, playing its asset `scene.txt` (`look.py --sgx`'s picture) with no command line, read through
+  `npce_asset_*`, so it builds with one command for every platform and can be looked at on a phone.
+
+  ```bash
+  tools/npce-build ios-simulator tests/scenes/package
+  ```
+
 ## What has been run
 
 On macOS (Apple clang 21), 2026-11-29:
@@ -712,3 +749,84 @@ Windows file code compiled); a real controller (a DualShock 4 is paired with thi
 controller's buttons, names or labels were read from a device); touch; the mouse on a device (the pointer was
 replayed, not moved); typing on a device (replayed keys typed); the scene suite on Vulkan (the picture's drawing did
 not change; `npce_window_to_picture` reads the CPU's rows).
+
+Stage 9, 2026-11-30: built on this Mac (Apple clang 21, MinGW-w64 GCC 16 for Windows, Xcode 27.2, NDK) and on the Linux
+machine (GCC 15), run on the Mac, on a Windows 11 machine (an AMD Radeon RX 6950 XT, driver 26.9.2, a desktop signed
+in) and on an Ubuntu 26.04 machine (GNOME on Wayland, its GPU reached through Hyper-V's GPU partition). Both are virtual
+machines: no frame rate of theirs is a real machine's, and none is given. The checks ran here, the engine there
+(`tests/remote.py`, Checks); the oracle ran only here.
+
+| Platform, backend | Built | Scenes: 56 COMPARE | `--prove` | Sound scenes, `--prove-sound` | Pictures against Metal's | `music.py --prove` | `feature.py --prove` | A window |
+|---|---|---|---|---|---|---|---|---|
+| macOS, Metal | yes, no warnings | all held | every plant fails | held; 17 files as stage 8's | (the reference) | met | met, with the app | the app's replay |
+| macOS, Vulkan (MoltenVK) | yes, no warnings | all held | every plant fails | held; the same 17 files | 62 of 62 the same | (headless: no renderer) | (headless) | not opened |
+| Windows, Direct3D 12 (AMD) | yes, no warnings | all held | every plant fails | held; the same 17 files | 62 of 62 the same | met | met; the held write not run (no FIFO) | seen |
+| Windows, Vulkan (AMD) | yes, no warnings | all held | every plant fails | held; the same 17 files | 62 of 62 the same | (as above) | (as above) | seen |
+| Linux, Vulkan (Mesa's lavapipe) | yes, no warnings | all held | every plant fails | held; the same 17 files | 62 of 62 the same | met | met | seen |
+| Linux, Vulkan (dzn on the AMD RX 7900 XT) | yes | not run: the driver fails (below) | | | | | | |
+| iOS Simulator, Metal | yes, no warnings | | | | | | | the picture drawn, the screen black (below) |
+| iOS device | yes, no warnings | not run: no device | | | | | | |
+| Android emulator, Vulkan (SwiftShader) | yes | | | | | | | seen |
+
+- **Direct3D 12 had never been built.** It compiled with no error or warning, stage 5's stencil mode with it, and drew
+  every order on `sgx-order-value-0` as its definition gives on its first run. It runs on the system's default adapter,
+  which a probe of DXGI's adapters showed is the RX 6950 XT (8 samples a pixel for the screens' format).
+- **The pictures of every backend are Metal's.** At the console's size (the scenes) all 62 engine pictures of each
+  backend are Metal's byte for byte. At window sizes that are not the console's (`look.py`, 1280 x 960 and 1000 x 777,
+  plain and SuperGrafx, which passes on every backend, each of its plants failing on each), Direct3D 12 and Vulkan on
+  AMD are the same as each other and differ from Metal's in 4,103 to 10,068 pixels, by up to 64 of 255: every one of
+  those pixels was read as a pixel two or three of the picture's colours share, in quarters on Metal and in eighths on
+  the others. That is the samples a pixel: 4 on this Mac's GPU, 8 on the AMD card and on lavapipe (nativeshvc found the
+  same). Lavapipe differs from AMD in 301 to 601 pixels of three of the four pictures, each by 1 of 255 (an 8-sample
+  resolve rounding a half differently).
+- **Sound.** Every engine sound file of the 17 sound scenes is the Mac's byte for byte on every backend and machine
+  (x86-64 Windows and Linux against arm64 macOS). `music.py --prove` met every check on Windows and Linux, the slow
+  decoder's run timed there (0.14 s Windows, 0.07 s Linux, where the decoder needs at least 1.40 s). A device opened at
+  its own rate: Windows (WASAPI) 48,000 Hz in a window; macOS 48,000 Hz; the iOS Simulator 48,000 Hz. Linux opens ALSA's
+  default device at 48,000 Hz, as written (it does not ask the device). Android asked AAudio for the device's rate; the
+  rate it gave was not read. No one listened, on any machine.
+- **Input and saves.** `feature.py --prove` met every check on Windows and Linux, headless, every plant failing; the
+  loaded-machine check ran with every core of each machine busy (16 on Windows, 2 on Linux). On Windows the write held
+  on a FIFO, and the plant only it catches (`write-waits`), are not run: Windows has no FIFO. The feature game's replay in
+  a window, on Windows (Direct3D 12 and Vulkan) and on Linux, wrote the same log as the headless run.
+- **One command a platform.** `tools/npce-build` packaged the test game (`tests/scenes/package`) for headless, macOS,
+  iOS, the iOS Simulator (a platform added: `ios` builds for a device only), Windows on Direct3D 12 and on Vulkan,
+  Android, and Linux (on the Linux machine, with `NPCE_VULKAN_INCLUDE` naming headers sent there, as none are
+  installed; the tool now takes that variable), and the feature game for macOS, Windows (both) and Linux. The engine
+  builds with no warnings on each; Android's NDK marks `strtok` deprecated, which the test player uses (18 warnings,
+  in `tests/scenes/player.c` only).
+- **Seen in a window.** Windows: the test game's window on the desktop on Direct3D 12 and on Vulkan, captured: the
+  picture right. Linux (Xwayland on GNOME, lavapipe): the window's own pixels read back: the picture right, in a window
+  the window manager fitted to its 1024 x 768 screen. Android emulator: the picture right, upright and turned a
+  quarter. The iOS Simulator: below.
+- **Faults found and fixed, each from its error:**
+  - The headless Windows programs would not start (0xC0000135, a DLL not found): MinGW's threads library was a DLL,
+    `-static` being given to the window host only. Every Windows build is now static (`CMakeLists.txt`).
+  - GCC 15 warned that the save folder's copy could cut a path (`host_posix.c`): a path too long for its buffer
+    named another file. Each path is now checked and a save that does not fit is not carried (also in `host_win32.c`).
+    The same class in the Linux host: a node's name in `pad_evdev.c` (its slot's path was 40 bytes for a 48-byte path)
+    and the save folder from `XDG_DATA_HOME` or `HOME` (`host_linux.c`), which now says so and stops rather than save
+    in a cut folder.
+  - The Windows window was three times the picture with nothing keeping it on the screen: at 243 lines on a 768-line
+    display it ran under the taskbar and off the screen (seen). It is now at most the monitor's work area, the
+    picture's shape kept, centred (seen fitted).
+  - The iOS Simulator's SDK has no presented handler (`addPresentedHandler:`, `presentedTime`): the Simulator did not
+    build. On the Simulator `rr_metal.m` now leaves it out.
+  - Android's `files.c` called `funopen`, which bionic declares only under `_BSD_SOURCE`: Android did not build (so
+    stage 7's Android file access had never compiled). It is defined there now.
+- **Not run, and why:**
+  - Vulkan on dzn (Linux): the Linux machine's kernel driver for the GPU partition fails every hardware queue it is
+    asked for (`dxgvmb_send_create_hwqueue ... c0000001` in its kernel log, since its boot, and in the boot before), so
+    Direct3D 12 under dzn removes its device and dzn crashes in `vkEnumeratePhysicalDevices` (a backtrace: in
+    `dzn_physical_device_create`), as `vulkaninfo` does. It is outside the engine and needs the host machine's GPU
+    partition seen to; Vulkan on Linux ran on lavapipe instead.
+  - The iOS Simulator's screen: the test game runs, its frame has 95 draws, every command buffer completes with no
+    error, the layer is in the view at the drawable's size (874 x 402 points, scale 3), and the drawable's own texture,
+    read back, holds the right picture; but 11 of 12 captures of the Simulator's screen were black (one, early, showed
+    the picture). Pacing was ruled out (the same at 16 ms and 150 ms a frame). Why the screen does not show the
+    drawable is not known: open, for the maintainer.
+  - A real iPhone or Android phone, a real controller, touch, the mouse and typing on a device.
+  - Vulkan in a window on macOS; any window's frame rate (both machines are virtual).
+  - Listening to the sound anywhere.
+  - Once, with three suites and the feature check running on the Windows machine at once, one Direct3D 12 run took
+    longer than the suite's 120 s for one picture; run alone the whole suite passed. Its cause was not found.

@@ -60,7 +60,7 @@ enum { SLOTS = 8, KIND_POSITIONAL = 1, KIND_XPAD, KIND_MAPPED };
 
 static struct slot {
     int      fd, kind;
-    char     path[40];
+    char     path[48];   /* as long as the paths made for it: a node's name that does not fit is no controller */
     char     name[64];
     int      style;
     uint64_t id;
@@ -119,13 +119,15 @@ static void driver_of(const char *event, char *out, size_t n)
     char link[128], target[128];
     ssize_t r;
     out[0] = 0;
-    snprintf(link, sizeof link, "/sys/class/input/%s/device/device/driver", event);
+    if (snprintf(link, sizeof link, "/sys/class/input/%s/device/device/driver", event) >= (int)sizeof link)
+        return;     /* a name too long for the buffer would name another node: unknown */
     r = readlink(link, target, sizeof target - 1);
     if (r > 0) {
         const char *base;
         target[r] = 0;
         base = strrchr(target, '/');
-        snprintf(out, n, "%s", base ? base + 1 : target);
+        if (snprintf(out, n, "%s", base ? base + 1 : target) >= (int)n)
+            out[0] = 0;     /* a name cut short is no driver's: unknown */
     }
 }
 
@@ -147,7 +149,8 @@ static int try_open(struct slot *s, const char *event)
     uint8_t keys[KEYS / 8] = { 0 }, abs[ABSES / 8] = { 0 }, prop[8] = { 0 };
     struct ev_input_id id;
     int fd, i, n;
-    snprintf(path, sizeof path, "/dev/input/%s", event);
+    if (snprintf(path, sizeof path, "/dev/input/%s", event) >= (int)sizeof path)
+        return 0;   /* a name too long for the buffer would open another node */
     fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
         return 0;
@@ -216,7 +219,8 @@ static void scan(void)
         char path[48];
         if (strncmp(e->d_name, "event", 5))
             continue;
-        snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
+        if (snprintf(path, sizeof path, "/dev/input/%s", e->d_name) >= (int)sizeof path)
+            continue;   /* (try_open would refuse it) */
         for (k = 0; k < SLOTS; k++) {
             if (slots[k].fd >= 0 && !strcmp(slots[k].path, path))
                 have = 1;

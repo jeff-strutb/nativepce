@@ -16,6 +16,8 @@ a wrong ADPCM step, a loop point one frame late, a decoder returning short (losi
 short without losing anything, which must still pass.
 """
 import argparse, array, hashlib, math, os, re, shutil, struct, subprocess, sys, time, wave
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import remote     # NPCE_REMOTE=target.json: the engine's program run on another machine (tests/remote.py)
 from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +62,9 @@ def run(player, outdir, name, script, updates, rate=FS, resdir=None, env_extra=N
     p = subprocess.run([player, "--script", sp, "--headless", "--updates", str(updates), "--sound", snd],
                        env=env, capture_output=True, text=True, timeout=600)
     wall = time.monotonic() - t0
+    there = remote.ran_there(p.stderr)
+    if there is not None:
+        wall = there    # its own time on the machine it ran on, without the transfer
     if p.returncode:
         raise RuntimeError(f"{name}: exit {p.returncode}: {p.stderr.strip()[-800:]}")
     a = array.array("f")
@@ -752,6 +757,9 @@ def plant_tree(a, name, patches):
         if s.count(old) != 1:
             raise RuntimeError(f"plant {name}: '{old}' found {s.count(old)} times in {path}")
         open(p, "w").write(s.replace(old, new))
+    t = remote.target_of_env()
+    if t:
+        return remote.build(t, tree, base, "music_check")
     b = os.path.join(base, "build")
     sh(["cmake", "-S", tree, "-B", b, "-DNPCE_TESTS=ON", "-DCMAKE_BUILD_TYPE=Debug"])
     sh(["cmake", "--build", b, "--target", "music_check", "-j8"])

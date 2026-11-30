@@ -7,6 +7,9 @@
  * (60 a second if none), each at the tick its `@T` prefix names (tick 0 if none). The player makes no picture or
  * sound of its own.
  *
+ * Packaged (tests/scenes/package, built with PLAYER_PACKAGED) and run with no --scene, it plays the game's asset
+ * scene.txt, read through npce_asset_*, its music code at 60 ticks a second: a test game for every platform.
+ *
  * The file, a line a call (numbers in decimal, data in hex, words little-endian):
  *   screen W H PIXEL_WIDTH GREY BLANK BORDER_LEFT BORDER_RIGHT BORDER_TOP BORDER_BOTTOM
  *   limits CELLS_PER_LINE CLIP
@@ -50,6 +53,23 @@ static int nlines, nsound;
 static npce_sample sample_of[MAX_SAMPLES_];
 static uint32_t received, received_bad, sent;
 static const char *scene_path;
+static char *scene_text;   /* the whole file (or, packaged, the game's asset scene.txt) */
+
+/* the next line of the text at *p into buf (with its newline), 0 at the end */
+static int next_line(const char **p, char *buf, size_t cap)
+{
+    size_t n = 0;
+    if (!**p)
+        return 0;
+    while (**p && n + 1 < cap) {
+        char c = *(*p)++;
+        buf[n++] = c;
+        if (c == '\n')
+            break;
+    }
+    buf[n] = 0;
+    return 1;
+}
 
 static uint8_t *hex(const char *s, size_t *n)
 {
@@ -90,19 +110,31 @@ static int ints(const char *s, int *v, int max)
 
 static void fail(const char *what)
 {
-    fprintf(stderr, "player: %s: %s\n", scene_path, what);
+    fprintf(stderr, "player: %s: %s\n", scene_path ? scene_path : "scene.txt", what);
     exit(2);
 }
 
 /* the tile sets, maps and palette: made once, as a game makes its data in init */
 static void init(void)
 {
-    FILE *f = fopen(scene_path, "r");
     size_t cap = 1 << 24, n;
     char *buf = (char *)malloc(cap);
-    if (!f || !buf)
+    const char *p = scene_text;
+    if (!buf)
         fail("cannot read");
-    while (fgets(buf, (int)cap, f)) {
+    if (!p) {
+        /* packaged (PLAYER_PACKAGED): the scene is the game's asset scene.txt, read through the engine as a game's data is */
+        npce_asset a = npce_asset_open("scene.txt");
+        size_t have = 0, got;
+        if (!a.id)
+            fail("no asset scene.txt");
+        while ((got = npce_asset_read(a, buf + have, (uint32_t)(cap - 1 - have))) > 0 && have + got < cap - 1)
+            have += got;
+        npce_asset_close(a);
+        buf[have] = 0;
+        p = scene_text = strdup(buf);
+    }
+    while (next_line(&p, buf, cap)) {
         char *c = strtok(buf, " \n");
         if (!c || c[0] == '#')
             continue;
@@ -162,7 +194,6 @@ static void init(void)
                 lines_of[nlines++] = line;
         }
     }
-    fclose(f);
     free(buf);
 }
 
@@ -358,22 +389,22 @@ static void tick(void)
 /* the music code's rate: the file's `music` line, before the run */
 static uint32_t music_hz(void)
 {
-    FILE *f = fopen(scene_path, "r");
-    char head[64];
+    FILE *f = fopen(scene_path, "rb");
+    size_t cap = 1 << 16, n = 0, got;
+    const char *p;
     uint32_t hz = 60;
-    int c, n = 0;
-    if (!f)
+    if (!f || !(scene_text = (char *)malloc(cap)))
         fail("cannot read");
-    /* each line's first 63 bytes are enough for its command */
-    while (fgets(head, sizeof head, f)) {
-        if (!strncmp(head, "music ", 6))
-            hz = (uint32_t)strtoul(head + 6, NULL, 10);
-        n = (int)strlen(head);
-        if (n && head[n - 1] != '\n')
-            while ((c = fgetc(f)) != EOF && c != '\n')
-                ;
+    while ((got = fread(scene_text + n, 1, cap - 1 - n, f)) > 0) {
+        n += got;
+        if (n == cap - 1 && !(scene_text = (char *)realloc(scene_text, cap *= 2)))
+            fail("cannot read");
     }
     fclose(f);
+    scene_text[n] = 0;
+    for (p = scene_text; *p; p++)
+        if ((p == scene_text || p[-1] == '\n') && !strncmp(p, "music ", 6))
+            hz = (uint32_t)strtoul(p + 6, NULL, 10);
     return hz;
 }
 
@@ -384,10 +415,12 @@ int main(int argc, char **argv)
     for (i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--scene"))
             scene_path = argv[i + 1];
+#ifndef PLAYER_PACKAGED
     if (!scene_path) {
         fprintf(stderr, "usage: scene_player --scene FILE [--headless --updates N --shots DIR --sound FILE]\n");
         return 2;
     }
+#endif
     game.title = "Scene";
     game.id = "scene";
     game.update_hz = 60;
@@ -395,7 +428,7 @@ int main(int argc, char **argv)
     game.update = update;
     game.draw = draw;
     game.shutdown = shutdown;
-    game.music.hz = music_hz();
+    game.music.hz = scene_path ? music_hz() : 60;     /* packaged: the asset is read in init, its music at 60 a second */
     game.music.tick = tick;
     game.music.queue_bytes = 4096;
     return npce_run(&game, argc, argv);

@@ -83,8 +83,11 @@ int host_save_place(const char *want, const char *old, char *out, size_t n, char
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || fd.cFileName[0] == '.' || !_stricmp(fd.cFileName, "log.txt") ||
                 (k >= 4 && !_stricmp(fd.cFileName + k - 4, ".new")))
                 continue;
-            snprintf(from, sizeof from, "%s\\%s", old, fd.cFileName);
-            snprintf(to, sizeof to, "%s\\%s", want, fd.cFileName);
+            if (snprintf(from, sizeof from, "%s\\%s", old, fd.cFileName) >= (int)sizeof from ||
+                snprintf(to, sizeof to, "%s\\%s", want, fd.cFileName) >= (int)sizeof to) {
+                failed++;   /* a path too long for the buffer would name another file: not carried */
+                continue;
+            }
             if (GetFileAttributesA(to) != INVALID_FILE_ATTRIBUTES)
                 continue;
             snprintf(tmp, sizeof tmp, "%s.new", to);

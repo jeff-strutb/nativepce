@@ -68,7 +68,8 @@ static int copy_file(const char *from, const char *to)
     size_t k;
     FILE *in, *out;
     int ok = 1;
-    snprintf(tmp, sizeof tmp, "%s.new", to);
+    if (snprintf(tmp, sizeof tmp, "%s.new", to) >= (int)sizeof tmp)
+        return 0;   /* a name too long for the buffer would name another file */
     if (!(in = fopen(from, "rb")))
         return 0;
     if (!(out = fopen(tmp, "wb"))) {
@@ -114,8 +115,11 @@ int host_save_place(const char *want, const char *old, char *out, size_t n, char
         while ((e = readdir(d))) {
             if (skip_carry(e->d_name))
                 continue;
-            snprintf(from, sizeof from, "%s/%s", old, e->d_name);
-            snprintf(to, sizeof to, "%s/%s", want, e->d_name);
+            if (snprintf(from, sizeof from, "%s/%s", old, e->d_name) >= (int)sizeof from ||
+                snprintf(to, sizeof to, "%s/%s", want, e->d_name) >= (int)sizeof to) {
+                failed++;   /* a path too long for the buffer would name another file: not carried */
+                continue;
+            }
             if (stat(from, &st) != 0 || !S_ISREG(st.st_mode) || stat(to, &st) == 0)
                 continue;
             if (copy_file(from, to))

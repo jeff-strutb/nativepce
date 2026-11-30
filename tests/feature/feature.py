@@ -23,6 +23,8 @@ What each check must give (worked out by hand in feature.c or below):
   fallback to the system's folder when beside the .app cannot be written; save beside a bare executable
 """
 import argparse, os, shutil, stat, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import remote     # NPCE_REMOTE=target.json: the check run on another machine (tests/remote.py), its folder synced
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.join(ROOT, "tests", "feature")
@@ -32,6 +34,7 @@ GAME_ID = "npce-feature"
 SYSTEM_DIR = os.path.expanduser(f"~/Library/Application Support/{GAME_ID}")
 
 failures = []
+not_run = []    # checks this machine cannot run, each said with its reason
 
 
 def say(ok, text):
@@ -109,28 +112,39 @@ def replay_checks(exe, out):
     return logs[0]
 
 
-def busy(n):
-    return [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(n)]
+class LocalBusy:
+    def __init__(self, n):
+        self.ps = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(n)]
+        self.n = n
+
+    def stop(self):
+        for h in self.ps:
+            h.kill()
+        for h in self.ps:
+            h.wait()
+
+
+def busy():
+    """every core of the machine the check runs on kept busy"""
+    t = remote.target_of_env()
+    return remote.Busy(t) if t else LocalBusy(os.cpu_count() or 4)
 
 
 def timing_checks(exe, out, plain_log, app):
     print("\n-- game state from the updates and their input alone, under varied thread timing (api.md 1, 7) --")
     cwd = os.path.join(out, "timing")
     fresh(cwd)
-    hogs = busy(os.cpu_count() or 4)
+    hogs = busy()
     try:
         for k in (1, 2):
             log = os.path.join(cwd, f"jitter{k}.log")
             t0 = time.time()
             game_part(exe, "replay", headless(["--input", REPLAY, "--log", log, "--jitter"], UPDATES), cwd,
-                      f"replay with random sleeps in update, draw and jobs, {len(hogs)} busy processes, run {k}")
+                      f"replay with random sleeps in update, draw and jobs, {hogs.n} busy processes, run {k}")
             print(f"     ({time.time() - t0:.2f} s)")
             say(same_file(log, plain_log), f"jittered run {k}: its log the same as the plain run's")
     finally:
-        for h in hogs:
-            h.kill()
-        for h in hogs:
-            h.wait()
+        hogs.stop()
     if app:
         log = os.path.join(cwd, "window.log")
         t0 = time.time()
@@ -179,6 +193,21 @@ def save_checks(exe, out):
     game_part(exe, "limit2", headless([], 3), cwd, "limit2, a new run: the folder's 331,072 bytes counted at start")
 
     print("\n-- a write off the game's thread, and in order (api.md 8) --")
+    t = remote.target_of_env()
+    if t and t["shell"] == "cmd":
+        print("not run: Windows has no FIFO to hold a save's write on (a named pipe is no file in a folder)")
+        not_run.append("block (Windows: no FIFO)")
+    else:
+        block_check(exe, out)
+
+    print("\n-- the save folder, headless (api.md 8's table: build/<id>/save, the flag ignored) --")
+    cwd = os.path.join(out, "folder")
+    fresh(cwd)
+    game_part(exe, "folder", headless(["--in-game", "--expect", "0"], 3), cwd, "folder with save_in_game_folder 1")
+    say(os.path.exists(os.path.join(save_dir(cwd), "where.sav")), f"where.sav in {os.path.relpath(save_dir(cwd), out)}")
+
+
+def block_check(exe, out):
     cwd = os.path.join(out, "block")
     fresh(cwd)
     sd = save_dir(cwd)
@@ -191,12 +220,6 @@ def save_checks(exe, out):
     say(os.path.exists(after) and open(after, "rb").read() == b"after\0", "after.sav written once slow.sav was")
     slow = os.path.join(sd, "slow.sav")
     say(os.path.lexists(slow) and stat.S_ISFIFO(os.lstat(slow).st_mode), "slow.sav in place (the FIFO, renamed)")
-
-    print("\n-- the save folder, headless (api.md 8's table: build/<id>/save, the flag ignored) --")
-    cwd = os.path.join(out, "folder")
-    fresh(cwd)
-    game_part(exe, "folder", headless(["--in-game", "--expect", "0"], 3), cwd, "folder with save_in_game_folder 1")
-    say(os.path.exists(os.path.join(save_dir(cwd), "where.sav")), f"where.sav in {os.path.relpath(save_dir(cwd), out)}")
 
 
 def asset_checks(exe, out):
@@ -292,6 +315,9 @@ def plant_tree(out, name, patches, app=False):
     if app:
         sh(["sh", os.path.join(tree, "tools", "npce-build"), "macos", os.path.join(tree, "tests", "feature")])
         return os.path.join(tree, "tests", "feature", "build", "macos", "feature.app")
+    t = remote.target_of_env()
+    if t:
+        return remote.build(t, tree, base, "feature")
     b = os.path.join(base, "build")
     sh(["cmake", "-S", tree, "-B", b, "-DNPCE_TESTS=ON", "-DCMAKE_BUILD_TYPE=Debug"])
     sh(["cmake", "--build", b, "--target", "feature", "-j8"])
@@ -357,8 +383,13 @@ def prove(a, out, plain_log):
     got, failures = failures, saved
     print(("ok   " if got else "FAIL ") + f"[game-time] fails, as it must ({len(got)} checks failed)")
     ok = ok and bool(got)
+    t = remote.target_of_env()
     for name, patches, what, fn in plants:
         if a.plants and name not in a.plants.split(","):
+            continue
+        if name == "write-waits" and t and t["shell"] == "cmd":
+            print(f"\n[{name}] {what}: not run (its check, the write held on a FIFO, cannot run on Windows)")
+            not_run.append("plant write-waits (Windows: no FIFO)")
             continue
         print(f"\n[{name}] {what}:")
         saved = failures
@@ -403,7 +434,8 @@ def main():
     clean = not failures
     if a.prove:
         prove(a, out, plain)
-    print(f"\n{'ok' if not failures else 'FAIL'}: {len(failures)} failure(s)" + ("" if clean else " in the checks themselves"))
+    print(f"\n{'ok' if not failures else 'FAIL'}: {len(failures)} failure(s)" + ("" if clean else " in the checks themselves")
+          + (f"; not run here: {', '.join(sorted(set(not_run)))}" if not_run else ""))
     return 0 if not failures else 1
 
 

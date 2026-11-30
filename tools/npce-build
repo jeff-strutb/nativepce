@@ -1,6 +1,8 @@
 #!/bin/sh
 # npce-build PLATFORM GAME_DIR: builds and packages a game for a platform.
-# PLATFORM: headless | macos | ios | android | windows | windows-vulkan | linux
+# PLATFORM: headless | macos | ios | ios-simulator | android | windows | windows-vulkan | linux
+# ios is a device's build; ios-simulator the same for the iOS Simulator on this Mac (xcrun simctl install).
+# NPCE_VULKAN_INCLUDE, if set, names the folder holding vulkan/vulkan.h for a Vulkan build (where it is not installed).
 # windows is Direct3D 12; windows-vulkan the same host on Vulkan (windows-d3d12, the old name, is windows).
 # GAME_DIR holds the game's CMakeLists.txt, which adds the engine from
 # ${NPCE_ROOT} (this tool sets it) and calls npce_game(); see docs/conversion-guide.md.
@@ -18,6 +20,7 @@ case $platform in
   headless) host=null; render=none ;;
   macos) host=macos; render=metal ;;
   ios) host=ios; render=metal; extra="-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY" ;;
+  ios-simulator) host=ios; render=metal; extra="-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY" ;;
   windows|windows-d3d12|windows-vulkan)
     host=windows
     render=d3d12
@@ -37,6 +40,7 @@ case $platform in
     extra="-DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26" ;;
   *) echo "npce-build: no platform $platform" >&2; exit 2 ;;
 esac
+[ $render = vulkan ] && [ -n "$NPCE_VULKAN_INCLUDE" ] && extra="$extra -DNPCE_VULKAN_INCLUDE=$NPCE_VULKAN_INCLUDE"
 cmake -S "$game" -B "$out" -G Ninja -DCMAKE_BUILD_TYPE=Release -DNPCE_ROOT="$root" -DNPCE_HOST=$host -DNPCE_RENDER=$render $extra
 cmake --build "$out"
 if [ "$platform" = android ]; then

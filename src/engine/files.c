@@ -1,6 +1,9 @@
 /* files.c: saves and game data. Saves are the game's own files in its save folder (the
  * system's, or the game's own where it asked and the host can), written off the game's thread, in the order written;
  * a read waits for earlier writes of the same run. Game data is read from the game's package. */
+#if defined(__ANDROID__) && !defined(_BSD_SOURCE)
+#define _BSD_SOURCE     /* bionic declares funopen (an asset as a FILE, for the music player) only with it */
+#endif
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

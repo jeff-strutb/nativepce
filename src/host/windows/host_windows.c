@@ -342,12 +342,29 @@ int host_window_open(int width, int height, const char *title)
     wc.lpszClassName = "PortGameWindow";
     RegisterClassA(&wc);
     dpi_aware();
+    /* three times the picture, but no larger than the primary monitor's work area (the picture's shape kept), centred
+       in it: Windows does not keep a window on its screen, so a picture of 243 lines on a 768-line display ran under
+       the taskbar and off the screen */
     r.left = r.top = 0;
-    r.right = width * 3;
-    r.bottom = height * 3;
+    r.right = r.bottom = 0;
     AdjustWindowRect(&r, style, FALSE);
-    s_win = CreateWindowA("PortGameWindow", title ? title : s_app_title, style, CW_USEDEFAULT, CW_USEDEFAULT,
-                          r.right - r.left, r.bottom - r.top, NULL, NULL, wc.hInstance, NULL);
+    {
+        int fw = r.right - r.left, fh = r.bottom - r.top, x = CW_USEDEFAULT, y = CW_USEDEFAULT, cw, ch;
+        double k = 3.0;
+        RECT wa;
+        if (width > 0 && height > 0 && SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0)) {
+            double kw = (double)(wa.right - wa.left - fw) / width, kh = (double)(wa.bottom - wa.top - fh) / height;
+            k = kw < k ? kw : k;
+            k = kh < k ? kh : k;
+            k = k < 0.25 ? 0.25 : k;
+            x = wa.left + (wa.right - wa.left - ((int)(width * k) + fw)) / 2;
+            y = wa.top + (wa.bottom - wa.top - ((int)(height * k) + fh)) / 2;
+        }
+        cw = (int)(width * k);
+        ch = (int)(height * k);
+        s_win = CreateWindowA("PortGameWindow", title ? title : s_app_title, style, x, y, cw + fw, ch + fh, NULL, NULL,
+                              wc.hInstance, NULL);
+    }
     if (!s_win)
         return 0;
     return 1;

@@ -138,17 +138,23 @@ void host_init(int argc, char **argv)
         snprintf(save_dir, sizeof save_dir, "%s", e);
     } else {
         char old[1024];
+        int cut = 0;
         if (xdg) {
-            snprintf(old, sizeof old, "%s/%s", xdg, app_dir);
+            cut |= snprintf(old, sizeof old, "%s/%s", xdg, app_dir) >= (int)sizeof old;
         } else {
             char base[900];
-            snprintf(base, sizeof base, "%s/.local", home ? home : ".");
-            if (!want_in_game)
+            cut |= snprintf(base, sizeof base, "%s/.local", home ? home : ".") >= (int)sizeof base;
+            if (!want_in_game && !cut)
                 host_mkdir(base);
-            snprintf(base, sizeof base, "%s/.local/share", home ? home : ".");
-            if (!want_in_game)
+            cut |= snprintf(base, sizeof base, "%s/.local/share", home ? home : ".") >= (int)sizeof base;
+            if (!want_in_game && !cut)
                 host_mkdir(base);
-            snprintf(old, sizeof old, "%s/%s", base, app_dir);
+            cut |= snprintf(old, sizeof old, "%s/%s", base, app_dir) >= (int)sizeof old;
+        }
+        if (cut) {
+            /* a folder named past the buffer would be another folder: no saves anywhere but where they belong */
+            fprintf(stderr, "nativepce: the save folder's path (from XDG_DATA_HOME or HOME) is too long\n");
+            exit(70);
         }
         if (want_in_game) {
             char want[1100];
