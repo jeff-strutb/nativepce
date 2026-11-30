@@ -3,9 +3,9 @@
 
     python3 tests/music/music.py --player build/s7/tests/music_check --out build/music [--prove]
 
-All material is this project's own, made here: tones, sweeps and ADPCM codes. Files are encoded with the tools on this
-machine (flac, lame, ffmpeg's own Vorbis encoder) and decoded for reference by independent decoders (mpg123 for MP3,
-ffmpeg's own Vorbis decoder); WAV and FLAC are held to the PCM they were made from.
+All material is this project's own, made here: tones, sweeps and ADPCM codes. The player takes WAV and FLAC only
+(decision J): each is held to the PCM it was made from, exactly; FLAC is encoded with this machine's flac. An MP3 (lame)
+and an Ogg Vorbis file (ffmpeg) are made only to be refused.
 
 Every run is headless with the sound written as 32-bit floats (NPCE_DEV_SOUND_F32=1), as the mix made them; a check of a
 file at its own rate runs the mix at that rate (NPCE_DEV_SOUND_RATE). What each check holds, and why, is in its text and
@@ -29,17 +29,8 @@ HZ = 60                 # the check program's updates a second
 TICK = 240              # its music code's ticks a second, for the voices
 FS = 48000              # the headless rate (api.md 10)
 ADPCM_BASE = Fraction(32087500, 1000)   # the engine's provisional A-3 base rate, Hz
-ISO_RMS = 2 ** -15 / math.sqrt(12)      # ISO/IEC 11172-4, full accuracy: the difference's RMS below this,
-ISO_MAX = 2 ** -14                      # and its largest value at most this, of full scale (+-1)
 
 failures = []
-stopped = []
-
-
-def stop(text):
-    """a check that cannot be settled here, put to the maintainer with its evidence: not a pass, not counted a failure"""
-    print("STOP " + text)
-    stopped.append(text)
 
 
 def say(ok, text):
@@ -143,8 +134,7 @@ def make_files(assets):
         path = os.path.join(assets, key + ".wav")
         write_wav(path, rate, ch, frames)
         pcm[key] = (rate, ch, frames)
-    for key, fmt in (("s48", "wav"), ("m44", "wav"), ("s48", "flac"), ("m44", "flac"), ("s48", "mp3"), ("m44", "mp3"),
-                     ("s48", "ogg"), ("s44", "ogg")):
+    for key, fmt in (("s48", "wav"), ("m44", "wav"), ("s48", "flac"), ("m44", "flac")):
         rate, ch, frames = pcm[key]
         src = os.path.join(assets, key + ".wav")
         name = f"{key}.{fmt}"
@@ -156,22 +146,12 @@ def make_files(assets):
             sh(["flac", "-s", "-f", "-8", "-o", path, src])
             ref = [[v / 32768 for v in c] for c in frames]
             how = "the PCM it was made from, exactly"
-        elif fmt == "mp3":
-            sh(["lame", "--quiet", "-q", "0", "-b", "192", src, path])
-            raw = path + ".ref"
-            sh(["mpg123", "-q", "-e", "f32", "-O", raw, path])         # gapless (its default): the LAME tag's delay out
-            l, r = read_f32(raw, ch)
-            ref = [l] if ch == 1 else [l, r]
-            how = "mpg123's decode (float), to ISO/IEC 11172-4's full accuracy"
-        else:
-            sh(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-c:a", "vorbis", "-strict", "-2", path])
-            raw = path + ".ref"
-            sh(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", path, "-f", "f32le", "-c:a", "pcm_f32le", raw])
-            l, r = read_f32(raw, ch)
-            ref = [l] if ch == 1 else [l, r]
-            how = "ffmpeg's Vorbis decode (float), to the same figures (provisional: Vorbis states none)"
-        cases.append(dict(name=name, fmt=fmt, rate=rate, ch=ch, ref=ref, how=how,
-                          exact=fmt in ("wav", "flac")))
+        cases.append(dict(name=name, fmt=fmt, rate=rate, ch=ch, ref=ref, how=how, exact=True))
+    # files of other formats, made only to be refused
+    src = os.path.join(assets, "s48.wav")
+    sh(["lame", "--quiet", "-b", "192", src, os.path.join(assets, "refused.mp3")])
+    sh(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", src, "-c:a", "vorbis", "-strict", "-2",
+        os.path.join(assets, "refused.ogg")])
     return cases
 
 
@@ -274,26 +254,13 @@ def compare_track(case, res, out_map, states, label, track_id, gain=1.0):
             sq[k] += d * d
             if d > worst[k]:
                 worst[k] = d
-                if case["exact"] and first_bad is None and d > 0:
+                if first_bad is None and d > 0:
                     first_bad = f"sample {i}, frame {f}: {o!r} for {rv!r}"
         count += 1
     rms = [math.sqrt(s / max(1, count)) for s in sq]
-    if case["exact"]:
-        ok = max(worst) == 0 and silent_bad == 0 and count > 0
-        say(ok, f"{label}: {count} frames heard equal the file's PCM exactly (largest difference {max(worst):.3g}); "
-                f"silence elsewhere" + (f" -- {first_bad}" if not ok else ""))
-    else:
-        ok = max(rms) < ISO_RMS and max(worst) <= ISO_MAX and silent_bad == 0 and count > 0
-        text = (f"{label}: {count} frames against {case['how']}: RMS {max(rms):.3g} (under {ISO_RMS:.3g}), "
-                f"largest {max(worst):.3g} (at most {ISO_MAX:.3g}), left {rms[0]:.3g} / right {rms[1]:.3g}"
-                + (f" -- {first_bad}" if first_bad else ""))
-        if case["fmt"] == "ogg" and not ok and rms[0] < ISO_RMS:
-            # Vorbis: the left channel agrees with ffmpeg's decode; the right (the coupled channel ffmpeg's experimental
-            # encoder made) is decoded differently by the two decoders, and neither is the source's: which decoder is
-            # right needs the reference decoder (libvorbis), not on this machine. README, What has been run.
-            stop(text + " [two decoders disagree on the right channel: needs libvorbis to settle]")
-        else:
-            say(ok, text)
+    ok = max(worst) == 0 and silent_bad == 0 and count > 0
+    say(ok, f"{label}: {count} frames heard equal the file's PCM exactly (largest difference {max(worst):.3g}); "
+            f"silence elsewhere" + (f" -- {first_bad}" if not ok else ""))
     # the reads
     bad = []
     for r in res["reads"]:
@@ -346,7 +313,7 @@ def music_checks(a, cases, outdir):
         compare_own(case, own, res, omap, f"{tag} loop from {frm}, back to {lf}")
         joins = [i for i in range(1, len(omap)) if omap[i] == lf and omap[i - 1] == total - 1]
         refl = case["ref"][0]
-        if case["exact"]:
+        if True:
             show = []
             for j in joins:
                 show.append(all(res["l"][j + d] == refl[(total + d) if d < 0 else lf + d] for d in (-2, -1, 0, 1)))
@@ -366,6 +333,16 @@ def music_checks(a, cases, outdir):
         say(heard == list(range(len(heard))), f"{tag} pause: the frames heard run 0 to {len(heard) - 1} with no "
             f"frame missing or twice, {due(69, rate) - due(39, rate)} samples of silence between")
     return res_all
+
+
+def refused(a, outdir):
+    """only WAV and FLAC are played (decision J): an MP3 and an Ogg Vorbis file are refused, id 0, with the reason"""
+    res = run(a.player, outdir, "refused", "track 0 refused.mp3\ntrack 1 refused.ogg\ntrack 2 s48.flac\n", 3,
+              resdir=a.assets)
+    why = res["stderr"].count("not a WAV or FLAC file")
+    say(res["opens"].get(0) == 0 and res["opens"].get(1) == 0 and res["opens"].get(2, 0) > 0 and why == 2,
+        f"an MP3 and an Ogg Vorbis file refused (ids {res['opens'].get(0)}, {res['opens'].get(1)}; 'not a WAV or FLAC "
+        f"file' {why} times), a FLAC opened beside them (id {res['opens'].get(2)})")
 
 
 def player_more(a, cases, outdir):
@@ -783,7 +760,7 @@ def plant_tree(a, name, patches):
 
 def prove(a, cases, outdir):
     print("\n-- faults planted (each must fail where it is planted) --")
-    global failures, stopped
+    global failures
     plants = [
         ("adpcm-step", [("src/engine/sound.c", "143, 157, 173", "143, 158, 173")], "a wrong ADPCM step (index 24, 157 as 158)",
          lambda pa: adpcm_checks(pa, os.path.join(outdir, "p-adpcm"))),
@@ -802,8 +779,8 @@ def prove(a, cases, outdir):
     ok = True
     for name, patches, what, fn in plants:
         exe = plant_tree(a, name, patches)
-        saved, saved_stop = failures, stopped
-        failures, stopped = [], []
+        saved = failures
+        failures = []
         pa = argparse.Namespace(**vars(a))
         pa.player = exe
         print(f"\n[{name}] {what}:")
@@ -813,7 +790,7 @@ def prove(a, cases, outdir):
             failures.append(str(e))
             print("FAIL " + str(e)[:300])
         got = failures
-        failures, stopped = saved, saved_stop
+        failures = saved
         if name == "split":
             good = not got
             print(("ok   " if good else "FAIL ") + f"[{name}] passes, as it must ({len(got)} failures)")
@@ -849,6 +826,7 @@ def main():
         print("\n-- the music player, each file at its own rate --")
         first = music_checks(a, cases, os.path.join(outdir, "player"))
         player_more(a, cases, os.path.join(outdir, "more"))
+        refused(a, os.path.join(outdir, "refused"))
         print("\n-- the same runs again: the same sound files --")
         second = music_checks(a, cases, os.path.join(outdir, "player-again"))
         same = [k for k in first if open(first[k]["path"], "rb").read() == open(second[k]["path"], "rb").read()]
@@ -861,9 +839,8 @@ def main():
         slow_decoder(a, os.path.join(outdir, "slow"), cases)
     if a.prove:
         prove(a, cases, os.path.join(outdir, "prove"))
-    print(f"\n{len(failures)} failed" + (": " + "; ".join(failures[:10]) if failures else "")
-          + (f"; {len(stopped)} stopped for the maintainer (STOP)" if stopped else ""))
-    return 1 if failures else 2 if stopped else 0
+    print(f"\n{len(failures)} failed" + (": " + "; ".join(failures[:10]) if failures else ""))
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

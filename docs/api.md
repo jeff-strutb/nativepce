@@ -629,7 +629,7 @@ uint32_t npce_music_receive(void *buffer, uint32_t max);    /* the next message 
 ### 6.6 The music player (game thread)
 
 ```c
-npce_track npce_track_open(const char *asset);     /* WAV, FLAC, Ogg Vorbis or MP3 */
+npce_track npce_track_open(const char *asset);     /* WAV or FLAC */
 void npce_track_close(npce_track t);
 void npce_track_play(npce_track t, uint64_t from, int loop, uint64_t loop_from);
 void npce_track_pause(int on);
@@ -639,7 +639,7 @@ void npce_track_fade(uint8_t to, uint32_t ms);
 npce_track_state npce_track_read(void);
 ```
 
-- It plays a sound file from the game's assets: WAV, FLAC, Ogg Vorbis or MP3 (decision J), decoded off the audio
+- It plays a sound file from the game's assets: WAV or FLAC (decision J; any other is refused, id 0), decoded off the audio
   thread by the engine's own decoders, the same on every platform, and streamed, so a whole track is never held in
   memory (plan, stage 7).
 - **What replaces the CD's audio** (plan, sections 4 and 6): play from a place (`from`, in the file's sample frames),

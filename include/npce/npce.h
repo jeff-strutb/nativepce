@@ -485,7 +485,7 @@ uint32_t npce_music_receive(void *buffer, uint32_t max);    /* the next message 
 
 /* game thread; none waits on the decoder */
 typedef struct npce_track { uint32_t id; } npce_track;
-npce_track npce_track_open(const char *asset);   /* a WAV, FLAC, Ogg Vorbis or MP3 file; id 0: not found or not one */
+npce_track npce_track_open(const char *asset);   /* a WAV or FLAC file; id 0: not found or not one */
 void npce_track_close(npce_track t);
 /* plays t from sample frame `from`; at its end, from frame loop_from again if loop, else it stops */
 void npce_track_play(npce_track t, uint64_t from, int loop, uint64_t loop_from);

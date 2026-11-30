@@ -2,7 +2,7 @@
 
 **Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 to 5 are built and their checks
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met; stage 7 is built
-and its checks are met but one, Ogg Vorbis against a second decoder, which is put to the maintainer (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+and its checks are met (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -40,7 +40,7 @@ What the cards did for a game the engine does natively, through its own calls; n
    that memory is ordinary memory and the ports are ordinary indexing, so a game written for it converts like any
    other. It is supported by there being no machine to add it to.
 7. **Running is free.** Builds, checks and tools are run without asking. Commits and pushes are asked for.
-8. **Music files:** WAV, FLAC, Ogg Vorbis and MP3 (decision J).
+8. **Music files:** WAV and FLAC only (decision J, revised 2026-11-29).
 
 ## 3. What nativeshvc taught (read from its tree at `c024932`, API 6.15)
 
@@ -339,35 +339,30 @@ sample for sample against its own decoded PCM on every host, a loop joins with n
 thread never waits on the decoder, and ADPCM decodes as the chip maker's published rule gives, checked on values
 worked by hand (the maintainer, 2026-11-29: the documents first; Beetle PCE runs ADPCM only with a CD unit, so a
 System Card image and a disc, and is a witness here only if a disc image of this project's own making serves).
-The four decoders (decision J) are fetched from their authors' repositories at pinned commits and named in NOTICE.
+The decoders (decision J) are fetched from their authors' repositories at pinned commits and named in NOTICE.
 
 *Where it stands (2026-11-29):* built. `src/engine/sound.c` has the sample voices of `api.md` 6.4: ADPCM decoded by
 Dialogic's rule in whole numbers (A-2; its quotients truncated, the 12 bits wrapping, the 10 bits the converter takes
 heard), 16-bit and step samples, the sixteen rates (base 32,087.5 Hz, provisional: A-3 OPEN) and any rate, the three ends,
 stop, volume, fade, `npce_voice_read` and the limits; each value held from its exact time and band-limited as the PSG
-is. `src/engine/music.c` and `decoders.c` have the music player of 6.6: dr_wav, dr_flac, dr_mp3 and stb_vorbis
-(`third_party/`, each commit and SHA-256 in `third_party/README.md` and NOTICE) on a decoder thread of the engine's own,
-a lock-free ring of 65,536 frames to the mix, a new play handed over by generation, a loop made in the decoded stream
-from a second decoder already at `loop_from`, the position counted exactly in the file's frames, other rates
-band-limited to the device's (stage 6's filter); when the decoder falls behind the mix gives silence, holds its place
-and the shortfall is reported. `npce_track_open` in a game's `init` is served: the player's thread starts before it.
-Checks (`tests/music/music.py`, README, Checks), headless on macOS, every one met but Vorbis's: 53 ADPCM values heard as
-the hand-worked 10 bits of 20 plays; a round trip; the sixteen rates within 3.6 x 10^-6 (held to 1 x 10^-5, what the
-measure resolves); the three ends and the loop value by value; the reads at 31 ticks; WAV and FLAC (48 kHz stereo,
-44.1 kHz mono) equal to their PCM exactly, float for float, whole, from a frame, looped (each join to the frame) and
-paused; MP3 within ISO/IEC 11172-4's full accuracy of mpg123 (RMS 2.5 x 10^-8, largest 2.6 x 10^-7); every from-a-frame,
-loop and pause run equal to the engine's own straight decode exactly in all four formats; the position every update;
-22.05 to 96 kHz files to 48 kHz (level within 0.0003 dB, the rest 90 dB down, frequency within 1 x 10^-11); a slow
-decoder not slowing the mix, its silence reported exactly, the music going on from the frame it stopped at; the same 24
-runs twice the same files. `--prove`: a wrong ADPCM step, a loop one frame late and a decoder losing a frame each fail; a
-decoder reading short and losing nothing passes. The 56 COMPARE scenes, `--prove` and `--prove-sound` as at stage 6, the
-PSG's 17 engine sound files the same as stage 6's byte for byte. On the macOS device: a track played to its end at
-48,000 Hz, and with a decoder slower than real time the device still took its 4.1 s of sound while the player reported
-the gaps. **Put to the maintainer:** Ogg Vorbis against ffmpeg's decoder: the left channel agrees to 1 x 10^-8, the right
-(the coupled channel of ffmpeg's experimental encoder, the only Vorbis encoder here) does not, and neither decoder gives
-the source's right channel; which is right needs libvorbis, the reference decoder, not on this machine; mono Vorbis
-could not be made (that encoder takes two channels). Not run: Beetle PCE's ADPCM (it needs the CD unit, so a System
-Card image and a disc image; no disc image of this project's own was made); any host but macOS and headless; listening.
+is. `src/engine/music.c` and `decoders.c` have the music player of 6.6, WAV and FLAC only (decision J as revised): dr_wav
+and dr_flac (`third_party/`, the commit and SHA-256 in `third_party/README.md` and NOTICE) on a decoder thread of the
+engine's own, a lock-free ring of 65,536 frames to the mix, a new play handed over by generation, a loop made in the
+decoded stream from a second decoder already at `loop_from`, the position counted exactly in the file's frames, other
+rates band-limited to the device's (stage 6's filter); when the decoder falls behind the mix gives silence, holds its
+place and the shortfall is reported. `npce_track_open` in a game's `init` is served: the player's thread starts before
+it; an MP3 or Ogg file is refused. Checks (`tests/music/music.py`, README, Checks), headless on macOS, all met: 53 ADPCM
+values heard as the hand-worked 10 bits of 20 plays; a round trip; the sixteen rates within 3.6 x 10^-6 (held to
+1 x 10^-5, what the measure resolves); the three ends and the loop value by value; the reads at 31 ticks; WAV and FLAC
+(48 kHz stereo, 44.1 kHz mono) equal to their PCM exactly, float for float, whole, from a frame, looped (each join to the
+frame) and paused; the position every update; 22.05 to 96 kHz files to 48 kHz (level within 0.0003 dB, the rest 90 dB
+down, frequency within 1 x 10^-11); a slow decoder not slowing the mix, its silence reported exactly, the music going on
+from the frame it stopped at; the runs twice the same files. `--prove`: a wrong ADPCM step, a loop one frame late and a
+decoder losing a frame each fail; a decoder reading short and losing nothing passes. The 56 COMPARE scenes, `--prove`
+and `--prove-sound` as at stage 6, the PSG's 17 engine sound files the same as stage 6's byte for byte. On the macOS
+device: a track played to its end at 48,000 Hz, and with a decoder slower than real time the device still took its
+4.1 s of sound while the player reported the gaps. Not run: Beetle PCE's ADPCM (it needs the CD unit, so a System Card
+image and a disc image; no disc image of this project's own was made); any host but macOS and headless; listening.
 Provisional rules: README, Sound.
 
 **8. Input and saves.** Every device in scope; saves. *Done when:* the feature check passes on every host.
@@ -418,7 +413,7 @@ Settled by the maintainer, 2026-11-29, each as recommended:
 | H | How rondoofblood reaches the card once it has moved | Withdrawn the same day: this project does not touch rondoofblood (section 8) |
 | D | The PSG's standard | Settled 2026-11-29: the PSG is mixed natively at its voices' own counts, with exact phase, and given to the device at the device's rate. It is held first to the documents (pitch, the wave's steps, the attenuation steps, noise rates, modulation), and to Beetle PCE as a check within a stated tolerance on what can be measured (pitch, level, when a change is heard), never sample for sample: past its counts Beetle PCE's sound is its author's own filters and resampler, which are not the console's and are not copied |
 | I | Games Express card | Out until a game needs it |
-| J | Which sound files the music player takes, and what decodes them | WAV, FLAC, Ogg Vorbis and MP3, by small single-file decoders compiled into the engine (dr_wav, dr_flac, stb_vorbis, dr_mp3: public domain or MIT-0, noted in NOTICE), so every platform plays the same files the same way. Not the platforms' own decoders, which differ. Opus is left out until it is needed, as it needs a full library |
+| J | Which sound files the music player takes, and what decodes them | WAV and FLAC only (the maintainer, 2026-11-29: "Just support wav or flac. Nothing else"; it first read WAV, FLAC, Ogg Vorbis and MP3), by small single-file decoders compiled into the engine (dr_wav, dr_flac: public domain or MIT-0, noted in NOTICE), so every platform plays the same files the same way. Not the platforms' own decoders, which differ. Any other file is refused |
 
 Open: none.
 

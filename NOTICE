@@ -24,9 +24,7 @@ Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>. This software is prov
 express or implied warranty; it may be altered and redistributed provided its origin is not
 misrepresented and this notice is kept.
 
-The music player's decoders in third_party/ are each by their own authors, unmodified, at the commits
-third_party/README.md names with their SHA-256: dr_wav, dr_flac and dr_mp3 by David Reid
-(https://github.com/mackron/dr_libs, dr_mp3 based on minimp3 by lieff), each offered as public domain
-(the Unlicense) or MIT No Attribution, taken here as public domain; and stb_vorbis by Sean Barrett and
-its contributors (https://github.com/nothings/stb), offered as public domain (the Unlicense) or MIT,
-taken here as public domain. Their licence texts are at the end of each file.
+The music player's decoders in third_party/ are by their author, unmodified, at the commit
+third_party/README.md names with their SHA-256: dr_wav and dr_flac by David Reid
+(https://github.com/mackron/dr_libs), each offered as public domain (the Unlicense) or MIT No
+Attribution, taken here as public domain. Their licence texts are at the end of each file.
