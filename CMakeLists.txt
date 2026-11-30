@@ -129,6 +129,20 @@ if(NOT WIN32)
   target_link_libraries(npce PUBLIC m)
 endif()
 
+# The optional modules (docs/native-engine-plan.md, section 8): each a library of its own, which a game links only if it
+# used that code. Each uses only include/npce/npce.h, as a game does, and takes its data from the game: none needs a
+# card image.
+function(_npce_module name)
+  add_library(${name} STATIC ${ARGN})
+  target_link_libraries(${name} PUBLIC npce)
+  if(NOT MSVC)
+    target_compile_options(${name} PRIVATE -Wall -Wextra)
+  endif()
+endfunction()
+_npce_module(npce_canvas src/modules/canvas.c)
+_npce_module(npce_font src/modules/font.c)
+_npce_module(npce_songs src/modules/songs.c)
+
 if(NPCE_TESTS)
   add_subdirectory(tests)
 endif()

@@ -422,7 +422,7 @@ int main(int argc, char **argv)
     }
 #endif
     game.title = "Scene";
-    game.id = "scene";
+    game.id = "npce-scene";
     game.update_hz = 60;
     game.init = init;
     game.update = update;

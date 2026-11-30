@@ -28,7 +28,7 @@ static void draw(float between)
 
 int main(int argc, char **argv)
 {
-    static const npce_game game = { "link", "link", 60, NULL, update, draw, NULL, 0.0f, 0 };
+    static const npce_game game = { "link", "npce-link", 60, NULL, update, draw, NULL, 0.0f, 0 };
     int i, r;
     for (i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--updates"))

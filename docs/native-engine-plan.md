@@ -4,7 +4,7 @@
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met; stage 7 is built
 and its checks are met; stage 8 is built and its checks are met on macOS and headless, and at stage 9 on Windows and
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
-run listed (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+run listed (section 9); stage 10's three modules are built and checked on macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -33,7 +33,10 @@ What the cards did for a game the engine does natively, through its own calls; n
 4. **Licence:** the engine, its tools, documents and examples are AGPL-3.0. Under `cards/`, no ownership of the
    reconstructed cards is claimed, and everything there that is the maintainer's own (the names, comments and
    notes in the records, and the card tools) is CC0 1.0, as in rondoofblood (`cards/NOTICE`, `cards/LICENSE`).
-   No card image ships; every build starts from the user's own.
+   No card image ships. A card image is needed only to check a card's record (its image gate, and a check of a
+   module against the record's own C); the engine and its modules never need one (the maintainer, 2026-11-30: "We
+   don't need system card images if we are providing equivalent native functionality"). A module takes its data
+   from the game, as the music player takes the game's sound files.
 5. **The basis is the hardware, not a game.** The engine is written from the PC Engine's published
    documentation and reverse engineering, with Beetle PCE as the reference. No game's use is the metric for what
    the engine has or how it is checked. Rondo of Blood is simply the first game that will be converted to it.
@@ -162,8 +165,8 @@ not the shape of anything native.
 | `bm_*` (backup memory files) | No library. The engine's saves |
 | Pad reads, video set-up | No library. The engine's input and picture |
 | `ma_*` (math) | Ordinary C in the game |
-| `psg_*` (Hudson's PSG player, bank 02) | An optional module, converted from the record: a game whose songs are in Hudson's format links it as its music code |
-| The kanji font and text drawing | An optional module; the font is data a build extracts from the user's own card image |
+| `psg_*` (Hudson's PSG player, bank 02) | An optional module, written natively: the sequencer's logic, with pitch and tempo computed by a stated rule. The instruments (waveforms and envelopes) are data the game supplies, "just like it supplies its own art" (the maintainer, 2026-11-30); the module holds none of the card's and needs no card image |
+| The kanji font and text drawing | An optional module that draws text from a font the game supplies. It holds and extracts none of the card's glyphs |
 | `gr_*` (drawing into tiles) | An optional module |
 | Reset, boot, the jump table, RAM vectors, the stubs built in RAM | Gone: the engine owns the loop |
 | The CD player (bank 04) and CD+G player (bank 17) | Record only. They exist to read a disc; nothing native is made of them |
@@ -407,12 +410,60 @@ against the card playing it in the reference; the font module draws each charact
 card's own routine does, compared texel for texel; and neither module names a card, an entry address or a
 register.
 
+*Where it stands (2026-11-30):* built, checked on macOS headless (README, Checks, the modules; What has been run). Three
+libraries, each a game links only if it used that code, each using only `npce/npce.h` and taking its data from the game,
+none needing a card image (the maintainer, 2026-11-30): `npce_songs`, the PSG song player, its sequencer converted from
+the record, its instruments (every wave and envelope, the card's built-in numbers included) given by the game ("build it
+but require the game to provide the actual instrument data just like it supplies its own art", the maintainer,
+2026-11-30), its pitches and tempos computed by formulas that differ from the card's tables in 9 notes and 5 tempos by one
+count each, documented; `npce_font`, a font the game supplies in the module's own plain format (thin: a lookup and a
+copy); `npce_canvas`, the card's drawing routines on a bitmap of the module's own, written into a tile set (built on the
+same reading, the maintainer not having ruled on these two apart). Checks of this project's own need no image; the
+checks against the record run its own C with the user's image, which only that harness reads, and skip without it: the
+song player tick by tick against the card's player on 40 random songs (120,000 steps, only the documented differences),
+the font on every code at both sizes, the canvas on 8,000 random calls; a song through the engine measured by stage 6's
+measures; 16 planted faults each fail. Kept from the card because it changes what is heard or drawn: the players' byte
+arithmetic and call stacks, the drawing routines' held planes and the fill's row-below scan from the column equal to
+the row's number. Not kept: a fill reaching row 0 left the card's code; the module returns and says so. Beetle PCE as a
+witness was not run (README, What has been run). For the maintainer: the reset's divider and tempo, which the card took
+from its modes 3 to 5, are given by the game; the playing mask has no way back to the game's thread (`api.md` 6.5 runs
+one way); letting a game give its own pitches or tempos is a possible addition, not made.
+
 **11. The other cards.** Records to M1 and M2 100% with 0 differing bytes. Where a card's shared code differs
 from 3.0's, the difference is read from the records and settled in the module.
 
 **12. Integration kit.** `docs/conversion-guide.md`; `npce-find-hardware` for HuC6280 C (`rd8`/`wr8` on the I/O
 page, `st0` to `st2`, `tam`/`tma`, and every card entry, each listed with the engine call or module that
 replaces it); `npce-check`.
+
+**The System Card guide is the heart of the kit** (the maintainer, 2026-11-30: "It's vital our documentation and
+integration guides detail why we made this choice and how to utilize it, so that games written with system card's in
+mind know how to integrate with equivalents in nativePCe"). `docs/system-card.md`, linked from the README, the
+conversion guide and `api.md`:
+
+- **Why there is no System Card here**, in full: what the card was (drivers for the CD unit, ADPCM and backup
+  memory, a pad reader, video set-up, a music player, a font, drawing and math routines, the boot); why a BIOS
+  re-implemented behind its old entry points is an emulator's technique; why its calls cannot be kept (they name
+  sectors, tracks, banks, zero-page parameters and registers); why no card image is needed; what was kept as optional
+  modules and why only those; and what stays in the repository as the record.
+- **Every entry of the card, one row each, none left out**: the jump table's entries by Hudson's name and address,
+  and the music player's and bank 3's commands; what the entry did and what a caller gave it and read back, from the
+  record; and what replaces it: the engine call, the module call, ordinary C, or "nothing: gone, because...". An entry
+  with no equivalent says so and says what a game does instead.
+- **How to convert, by area, with a worked before and after for each**: reading data (a sector read becomes a
+  packaged asset), CD audio (play, pause, fade and a position become the music player), ADPCM (read, play, stop and
+  status become samples and voices), backup memory (files become native saves, with the size limit), the pad (the
+  joypad word becomes the game's own controls), video set-up, the PSG player (what the game must supply, and how its
+  music code calls the module), text (a font the game supplies), math, and the boot and interrupts (the engine owns the
+  loop).
+- **What a game must bring that the card used to hold**: a font, any sound presets its songs rely on, and how its own
+  build may get them.
+- **Differences a game will notice**: no drive time, no card versions, saves by name, limits as settings.
+
+*Done when:* every routine the card's record files as an entry appears in the table (checked by a script against the
+record's own list, so none is missed), every row names a call that exists in `npce.h` or a module's header (checked
+the same way), each area's example compiles against the engine, and `npce-find-hardware` prints, for each card call
+it finds in a game's C, the row of this guide that replaces it.
 
 **13. Checks on every backend,** on approved runs, with what was not run listed.
 
@@ -426,7 +477,7 @@ engine), a real phone, real controllers, listening.
 
 **14. Documents,** to nativeshvc's standard: `README.md` (what it provides, using it, tools, running, limits,
 checks, what has and has not been run), `docs/api.md`, `contract.md`, `nativepce.md`, `architecture.svg`,
-`conversion-guide.md`, `cards.md` (the card standard, moved from `syscard/README.md` and the three hand-overs),
+`conversion-guide.md`, `system-card.md` (stage 12), `cards.md` (the card standard, moved from `syscard/README.md` and the three hand-overs),
 and `pce-decomp-learnings.md` (from rondoofblood's PLAN, PROCEDURE and HANDBOOK).
 
 **15. Examples.** A small original HuCard-style game using every part of the picture, PSG, input and saves, as

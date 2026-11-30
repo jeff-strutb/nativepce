@@ -72,6 +72,37 @@ for the map, `--check` for the filed routines against it, `--progress` for the p
   show those flags.
 - The CD and ADPCM entries drive the hardware at $1800 directly and may wait on it.
 
+## The records the modules are held to
+
+NativePCE's optional modules are converted from this card's shared code (the plan, stage 10), and checked against it:
+`tests/modules` runs this record's own C on a machine of its own, with the user's image supplying the ROM, and compares.
+No module takes anything from the image: a module's data is the game's, the card's built-in instruments and font
+included. The image is used there only to run the record and to give the modules what a game converted from the card
+would give them.
+
+Which module call comes from which routine:
+
+- The PSG song player (`npce/songs.h`): psg_init as reset, psg_bank as data, psg_track, psg_fm, psg_pe and psg_pc as
+  set_tables, psg_on and psg_off as on and off, psg_play, psg_mstat and psg_sstat as playing, psg_mstop and psg_sstop as
+  stop, psg_astop as stop_all, psg_mvoff as pause, psg_cont as resume, psg_fdout as fade, psg_dcnt as divider, psg_tempo
+  as tempo, and run_bank2_tasks with psg_main_step and psg_sub_step (and every routine under them: start_song,
+  read_track, note, note_tone, the 48 command handlers, slide_channel, percussion, volume_envelope, pitch_effects with
+  scale_amount and add_pitch, fade_tick, write_channels, wave_offset, stack_top, skip_byte) as step and tick. psg_wave and
+  psg_env: their tables became the game's instruments. Data: PsgWaves and PsgEnvelopeList with its lists (the game
+  supplies its instruments), PsgNoteFreqs and PsgTempos (computed by formula: 9 and 5 entries differ, documented),
+  PsgMain/SubOctaves (computed), PsgModeDividers and PsgModeTempos (the game gives the reset's divider and tempo).
+  Dropped: psg_bios (the entry), the stub copied to RAM, the MPR and timer set-up.
+- The font (`npce/font.h`): ex_getfnt as glyph, with sjis_to_font_index and expand_12dot_glyph becoming the game's table
+  and glyphs; put_font_byte a detail of the copy. Data: FontRowStarts and the glyphs in banks 8 to $1F: the game's.
+- The canvas (`npce/canvas.h`): the canvas's dot from grp_dot (and grp_dot_cached, grp_dot_read), point from grp_point,
+  line from grp_line (grp_hline, grp_vline, grp_line_sloped), box from grp_box, fill_box from grp_fill_box
+  (grp_fill_rows, grp_fill_tiles), paint from grp_paint (grp_paint_scan), paint_border from grp_paint_border
+  (grp_paint_border_scan, grp_border_colors), char from grp_char (grp_char_plane, grp_load_glyph), char_dots from
+  grp_char_dots, clear from grp_clear, forget from grp_forget_dot, map from grp_map_fill. Not converted: grp_set_base,
+  grp_get_base and grp_dot_address (video memory places), grp_set_mode (its bits are the character calls' arguments),
+  grp_show_text (the card's own screen and text) and the entry grp_bios. Data: CardGraphicsTables (bit masks and
+  multiples: computed).
+
 ## The card's machine, as its C sees it
 
 `include/card.h`: `rd8` and `wr8` on logical addresses, `tma` and `tam`, `cli`, and `csl` and

@@ -73,6 +73,12 @@ What is here is stages 0 to 9 of the plan:
   Saves: the size limit (`npce_save_limit_set`, the console's 2,048 or a Memory Base 128's 131,072), counting the save
   folder's files, and a write that is whole or not made. Assets as before. What was built, what differed and what is
   left for the maintainer: Input and saves, below.
+- **The modules (stage 10):** three optional libraries converted from the System Card's record, each a game links only
+  if it used that code, each using only `npce/npce.h` and taking its data from the game, so no part of the engine or a
+  module needs a card image (the maintainer, 2026-11-30): `npce_songs`, the PSG song player (the game gives its songs
+  and instruments; pitch and tempo are computed); `npce_font` (a font the game supplies, in the module's own format);
+  `npce_canvas` (the card's drawing on a bitmap of the module's own). Each is held to the card's own C, run as it is
+  (Checks, the modules). For converting a game: The modules, below.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
   calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
@@ -130,7 +136,9 @@ Arcade Card.
 Every box is one routine, sized by its code bytes and grouped by ROM bank: dark blue M2, light blue M1 only, amber assembly filed but C not finished, grey not filed yet. Hover a box for its name and place.
 <!-- card-progress:end -->
 
-You supply the card image; none ships. Place it in `references/`, which is not tracked:
+You supply the card image; none ships. It is needed only to check the card's record (its image gate) and to hold a
+module to the record's own C (Checks, the modules): the engine and its modules never read one, and build and pass their
+own checks without it. Place it in `references/`, which is not tracked:
 
 ```
 references/[BIOS] Super CD-ROM System (Japan) (En) (v3.0).pce
@@ -147,9 +155,11 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound, the music player
                              and its decoders; the resampler
     third_party/             the two sound-file decoders (WAV, FLAC), unmodified, the commit and hashes in its README
-    include/npce             the API's header, 1.0
+    src/modules              the optional modules converted from the card's shared code (songs, font, canvas)
+    include/npce             the API's header, 1.0, and one header for each module
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
-                             music (the sample voices, ADPCM and the music player), feature (input and saves)
+                             music (the sample voices, ADPCM and the music player), feature (input and saves),
+                             modules (the song player, the font and the canvas, against the card's own C)
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
@@ -304,6 +314,138 @@ Not settled, for the maintainer (no API change made):
   host's, on hosts not built here.
 - `api.md` 7's `/* seq, id: 6.11 */` and 8's "the behaviour before 6.12" are nativeshvc's version numbers, not this
   API's.
+
+## The modules (stage 10): for a game written for a System Card
+
+A game written for a System Card called the card's routines by its jump table; NativePCE has no card and keeps none of
+its entries (the plan, principle 12). Where the card held real shared code that a game may have used for itself, a
+module does the same work natively: a library of its own that a game links only if it used that code, calling only the
+engine's API, as a game does, and taking every byte of data it needs from the game, as the engine takes a game's art and
+sound files. None needs a card image. Each header says, above each call, which of the card's routines it stands for,
+what the game gave that routine and read back, and what it gives and gets now. Each is held to the card's own code
+(Checks, the modules).
+
+### The PSG song player (`npce/songs.h`, library `npce_songs`)
+
+**What it is for.** A game whose music and sound effects were songs in Hudson's PSG format, played by the card's PSG
+player (its psg_ routines) from the timer or the vertical blank. The module plays the same songs on the engine's PSG
+voices, step for step as the card's player did: two tracks, notes and the 48 commands, envelopes, slides, modulation,
+percussion, noise, fades. It is music code: every call is from the game's music tick, on the audio thread.
+
+**What the game supplies.**
+
+- Its songs, as they were: the bytes of its song data (the song list, the headers, the tracks, the frequency modulation,
+  pitch envelope and percussion lists) as regions (`npce_songs_data`: each region's bytes and the value its pointers
+  have at its first byte), and the four tables' places (`npce_songs_set_tables`). Hudson's format holds 16-bit
+  pointers, so the game gives the bytes with the addresses they had.
+- Its instruments, every one its songs select, by number (`npce_songs_wave`: 32 steps of 0-31; `npce_songs_envelope`:
+  the envelope's bytes as Hudson's lists had them). The card held waves 0-44 and envelopes 0-15 in its ROM and the game
+  only its own (waves from 45, envelopes from 16): now the game gives all of them, the card's numbers included, from
+  wherever it gets them, as it supplies its art. The module holds none, and has no defaults. Wave 0 is given to every
+  voice at a reset; envelope 0 is every song's until it selects one.
+- At a reset, the divider and tempo to start with. The card took them from its mode (0 to 5); a game converted from
+  modes 3, 4 or 5 gives the values its mode had (the maintainer's to confirm: the plan, stage 10).
+
+An instrument not given is never replaced by anything: a wave not given leaves its voice silent until a given wave is
+selected; an envelope not given holds its voice at level 0, silent; each is counted in `npce_songs_read().missing`.
+
+**Computed, not supplied.** Each note's period and each tempo's step are worked out by a formula (`songs.h`), where the
+card read two tables. The formulas reproduce the card's tables but for these entries, each by one count (a check reads
+the card's tables and holds the differences to exactly this list):
+
+| Note n | Note | The card's period | The module's | The module against the card |
+|---|---|---|---|---|
+| 2 | D1 | 3,047 | 3,048 | -0.57 cents |
+| 8 | G#1 | 2,154 | 2,155 | -0.80 cents |
+| 12 | C2 | 1,711 | 1,710 | +1.01 cents |
+| 13 | C#2 | 1,615 | 1,614 | +1.07 cents |
+| 17 | F2 | 1,282 | 1,281 | +1.35 cents |
+| 20 | G#2 | 1,077 | 1,078 | -1.61 cents |
+| 33 | A3 | 508 | 509 | -3.40 cents |
+| 37 | C#4 | 403 | 404 | -4.29 cents |
+| 66 | F#6 | 75 | 76 | -22.93 cents |
+
+| Tempo | The card's count | The module's | The module's step against the card's |
+|---|---|---|---|
+| 43 | 101 | 102 | +0.98% |
+| 76 | 58 | 57 | -1.69% |
+| 92 | 48 | 47 | -2.04% |
+| 94 | 47 | 46 | -2.08% |
+| 131 | 34 | 33 | -2.86% |
+
+Notes are numbered from the card's octave 1's C (n = 12 (octave - 1) + the note); A4 is n 45. Past the card's table (n
+85 on, which only a song transposed past its last octave reaches) the card read the bytes after it, and the module's
+formula goes on. Letting a game give its own pitches or tempos in place of the formulas is a possible addition, not
+made.
+
+**Before and after.** On the card, a game set the player up and started a song through the PSG BIOS entry, its
+function in _DH:
+
+```
+_AL = 2: psg_init (both tracks)          _AX = songs: psg_track          _AL = 0: psg_on (by the timer)
+A = song, _AH = wave: psg_play           and the timer interrupt stepped the player
+```
+
+Now, in the game's music code:
+
+```c
+npce_songs_wave(0, wave0);  /* and every wave and envelope its songs use */
+npce_songs_envelope(0, env0, sizeof env0);
+npce_songs_data(regions, 1);
+npce_songs_reset(2, 0, 38);
+npce_songs_set_tables(&tables);
+npce_songs_on(0);
+npce_songs_play(song, wave);
+/* and in every tick of the music code, at its own rate: */
+npce_songs_tick(music_hz);
+```
+
+**Not provided, and why.** The banks (`psg_bank`): there is no memory map; the game gives its bytes. The card's timer
+and its vertical-blank stepping: the module times its own steps from the music code's ticks (`npce_songs_tick`), or the
+game steps it once a picture. The wave and envelope tables (`psg_wave`, `psg_env`): they are instruments. The card's
+built-in instruments: they were the card's, and no part of NativePCE reads a card. Reading the playing mask from the
+game's own thread: the music code can read it, but `api.md` 6.5's queue runs one way, from the game to the music code,
+so nothing carries it back (the maintainer's to settle).
+
+### The font (`npce/font.h`, library `npce_font`)
+
+**What it is for.** A game that drew Japanese text with the card's font, through ex_getfnt (a Shift-JIS code to a
+16 x 16 or 12 x 12 glyph), or through the card's graphics calls that fetched it.
+
+**What the game supplies.** A font: its glyphs' width and height (up to 16 x 16), the glyphs (each a row of two bytes,
+bit 7 of the first the leftmost dot) and a table from a code to a glyph, in rising order of code. One font for each size.
+The card's own glyphs are not provided: where a game's font comes from is its business. A table for Shift-JIS codes
+can be made by the card's rules: the first byte gives two JIS rows and the second the column and which of the two;
+rows 0x21 to 0x27 and the kanji rows 0x30 to 0x4F hold glyphs; in the alphanumeric, Greek and Cyrillic rows (0x23,
+0x26, 0x27) the unused columns are closed up; first bytes 0xC1 to 0xDF are read as 0x81 to 0x9F (`cards/super-3.0-j/src/font.c`
+has the rules exactly).
+
+**Before and after.** `_AX = code, _BX = buffer, _DH = 1: ex_getfnt` became `npce_font_glyph(&font12, code, glyph)`;
+the glyph is the same 32 bytes. `npce_font_tiles` writes a glyph into a tile set as four 8 x 8 tiles, which a game did
+by hand into video memory.
+
+**Not provided, and why.** The card's font and its Shift-JIS rules as code: they were the card's font's layout, and a
+game's own table says the same for its own font. This module is thin: a lookup and a copy.
+
+### The canvas (`npce/canvas.h`, library `npce_canvas`)
+
+**What it is for.** A game that drew with the card's graphics calls (grp_bios): dots, lines, boxes, filled boxes, flood
+fills, characters and enlarged characters on a 256 x 256 bitmap of 16 colours, and a map of the bitmap's tiles.
+
+**What the game supplies.** Nothing but its calls: the canvas is an object it holds (zeroed), and the module's tables
+are arithmetic. Glyphs for characters come from the font module, or the game's own.
+
+**Before and after.** `_AL = y, _AH = x, _BL = y1, _BH = x1, _DL = colour: grp_line` became
+`npce_canvas_line(&canvas, x, y, x1, y1, colour)`; the bitmap is shown by writing it into a tile set
+(`npce_canvas_write`) and a map of it (`npce_canvas_map`) on a layer.
+
+**Kept as the card drew, though unexpected:** a vertical line stops a dot short of its far end; the planes of the word
+last drawn are reused for a dot in that word, and are not renewed by a horizontal line or a clear; the flood fill keeps
+128 seeds at most and scans the row below a span from the column equal to that row's number. **Not kept:** a fill
+reaching row 0 made the card return through bytes left on its stack (it would crash); the module returns, and says so.
+
+**Not provided, and why.** grp_set_base, grp_get_base and grp_dot_address: places in video memory, which there is not.
+grp_show_text: the card's own message, from its own ROM.
 
 ## Checks
 
@@ -493,6 +635,57 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
     read a byte short; a missing asset given a handle; the macOS folder named `<id>-saves`. And the game putting
     `npce_seconds()` into its state, run with sleeps. Each must fail.
 
+- **The modules** (stage 10): `tests/modules/modules.py` configures and builds the engine and `npce_songs`,
+  `npce_font` and `npce_canvas` as a game links them (headless; the configure names no card image), scans their
+  sources, plays a song through the engine, and runs `modules_check`:
+
+  ```bash
+  python3 tests/modules/modules.py --prove
+  ```
+
+  - **The scan:** no module's source holds a card name or version, an address of the card's ROM or the console's map,
+    `rd8`, `wr8`, a port or mapping call, a register file or flag helper, a zero-page location or the record's RAM
+    names, a bank, a register's name or a card entry's name, and each includes only `npce/npce.h` and its own header. A
+    header's comments may name the card's routines and what their callers gave: that is the conversion's documentation.
+  - **Heard through the engine:** `tests/modules/songs_play.c` plays a song of this project's own (two notes of A4,
+    tempo 120, by the timer's steps) headless at 48,000 Hz, twice: the same file both times; its pitch period 254's
+    (within 1e-5), its second note 6.00 dB under its first (volume -4: 4 x 1.5 dB), its two sides alike, its length 1 +
+    191 x 37 timer counts and its second note from step 97, by stage 6's measures.
+  - **Of this project's own,** needing no card image: the song player on a song and instruments worked by hand (the
+    reset; A4's period from the formula; the envelope's level; the length, the end and the track idle; the timer's
+    steps by the tick, the tempo's count heard a period late; an envelope not given leaving the voice silent and
+    counted). The font on test fonts of 12 x 12 and 16 x 16 (codes found and not, a 12-dot glyph's rows and width
+    kept, a glyph past the font refused, the tiles a glyph is written as, texel for texel). The canvas on shapes worked
+    by hand, all 65,536 dots compared (a dot and its planes, a sloped line by Bresenham's steps, a vertical line a dot
+    short, a horizontal line across three tiles, a box, a filled box, a fill inside a box round a dot of another
+    colour, a border fill, a character cut at the edge, a 12-dot character without paper, an enlarged character, the
+    held word bringing cleared dots back, the tiles written, a map).
+  - **Against the record,** when the user's card image is in `references/` (its SHA-1 checked; without it these are
+    skipped and the check says so): `tests/modules/record.c` runs the card's own C (`psg_bios.c`, `psg_driver.c`,
+    `psg_track.c`, `cd_irq.c`'s run_bank2_tasks, `font.c`, `graphics.c`) on a machine of its own, the image supplying its
+    ROM, what it wrote to the PSG read into meaning, its video controller's ports into a video memory. The image is read
+    only by this harness, which gives the modules what a game converted from the card would give them.
+    - The song player: the formulas against the card's pitch and tempo tables (the differences exactly the 9 and 5
+      documented above); then 40 random songs of this project's own in Hudson's format (both tracks, every command,
+      percussion, noise, loops, repeats and calls, the game's own and the card's instruments), 3,000 steps each, with
+      random calls between (play, stop, pause, resume, fade, divider, tempo, stop all, off and on), on the card's player
+      and on the module: after every step each voice's wave and its writes, its turnings on, and when on its level,
+      balance, noise or period, the PSG's balance and modulation, both tracks' playing masks and the timer's count all
+      agree, except a period of a documented note and a count of a documented tempo, by exactly the documented
+      amounts; every documented difference was heard.
+    - The font: every one of the 65,536 codes at both sizes, the module given the card's font in its own format (the
+      table made by the card's routine): 14,664 glyphs the same byte for byte, their tiles texel for texel, 116,032
+      refused by both, and 376 the card found past its own font's glyphs (a first byte of 0xC0, read from bytes before
+      its row table), which are not in the table.
+    - The canvas: 20 runs of 400 random calls (every call; coordinates at edges and tile boundaries often; characters
+      of the card's font and of this project's own; dots in the held word often), the whole bitmap compared after
+      every call, every point read and every map entry compared.
+  - **`--prove`:** in a copy of a module's source, each must fail the checks named: a glyph's rows shifted a row and a
+    12-dot glyph's width taken as 13 (both font checks); a vertical line reaching its far end, a sloped line a dot long
+    and the held planes never used (both canvas checks); a tempo's count from a wrong constant (both song checks), a
+    tempo heard a period sooner (the hand-worked song), an envelope's segment a step longer and the sub track not
+    playing over the main (the record song check); and `rd8` planted in a module's source (the scan). Without the
+    image the record's half of each is skipped and says so.
 - **On another machine** (stage 9): `tests/remote.py` runs the engine's check program on another machine while the
   check itself (its oracle, its comparisons, its verdicts) runs here, unchanged. A wrapper stands where the check expects
   the program: it sends the program's inputs over ssh (`--scene`, `--script`, `--input`, the files of `PORT_RESDIR`,
@@ -830,3 +1023,23 @@ machines: no frame rate of theirs is a real machine's, and none is given. The ch
   - Listening to the sound anywhere.
   - Once, with three suites and the feature check running on the Windows machine at once, one Direct3D 12 run took
     longer than the suite's 120 s for one picture; run alone the whole suite passed. Its cause was not found.
+
+Stage 10, on macOS (Apple clang 21), 2026-11-30, headless:
+
+- `tests/modules/modules.py --prove`: the engine and `npce_songs`, `npce_font` and `npce_canvas` build with no warnings
+  from a configure that names no card image; the scan finds nothing; the song through the engine the same twice (288,000
+  bytes), its pitch 440.3965 and 440.3972 Hz against period 254's 440.3968, its second note -5.9999 dB from its first,
+  its length 1.010958 s against 1.010971 s, its second note from 0.503 s against 0.502911 s; the checks of this
+  project's own and against the record all pass (120,000 song steps, 131,072 glyph lookups, 8,000 drawing calls); all 16
+  plants fail as they must. With `NPCE_CARD_IMAGE` pointed at no file, the checks against the record and their plants
+  are skipped, each saying so, and the rest pass.
+- The suites as at stage 9, rebuilt with the modules in the tree: `scenes.py --player` (56 COMPARE, 4 DOCUMENT, 24
+  WITNESS) on Metal, `--prove`, `--prove-sound`, `music.py --prove` and `feature.py --prove` (the macOS app rebuilt), all
+  passing.
+- The test programs have ids of their own: the scene player `npce-scene` (it was `scene`, nativeshvc's test player's
+  too, so on a machine with both the two shared a settings folder), `tests/link` `npce-link`, `music_check`
+  `npce-music-check`; `feature` was already `npce-feature`, `songs_play` is `npce-songs-play`.
+- Not run: any host but macOS headless for the modules (the libraries are plain C over the API, and were not built for
+  Windows, Linux, iOS or Android); listening to the song; Beetle PCE as a witness: the modules' results are what the card's
+  own code wrote, which its record's C rebuilds byte for byte and runs here, and making the card run its routines in the
+  reference needs a disc image of this project's own to boot a program that calls them, which was not made.

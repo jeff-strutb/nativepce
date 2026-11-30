@@ -237,7 +237,7 @@ int main(int argc, char **argv)
         fail("out of memory");
     read_script();
     game.title = "Music check";
-    game.id = "music-check";
+    game.id = "npce-music-check";
     game.update_hz = 60;
     game.init = init;
     game.update = update;
