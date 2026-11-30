@@ -6,7 +6,9 @@ and its checks are met; stage 8 is built and its checks are met on macOS and hea
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
 run listed (section 9); stage 10's three modules are built and checked on macOS headless; stage 12's integration kit is built and checked
 on macOS headless; API 1.1 (the room left and the list of saves, section 9 after stage 12) is built and checked on
-macOS headless; stage 15's two examples are built for every platform and run on macOS, Windows and Linux (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+macOS headless; stage 15's two examples are built for every platform and run on macOS, Windows and Linux (section 9); stage 17's drawing
+pipeline is built and its checks are met on Metal, Vulkan (MoltenVK, AMD on Windows, lavapipe on Linux) and Direct3D 12,
+its overlays blended, as nativeshvc's (the maintainer, 2026-11-30) (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -127,7 +129,7 @@ And one more:
 | Pad, 6-button pad, multitap, mouse | Devices as they are; the game maps them |
 | Backup RAM, Memory Base 128 | Native save files (decision C) |
 | Loop, threads, jobs, display, profiling, hosts, build | As nativeshvc has them, copied |
-| The drawing pipeline: images, draw lists, game shaders, meshes, overlays | As nativeshvc has them, but NOT copied and not yet built: in nativeshvc they live in the files that draw the SNES's picture, which were rightly left behind. This plan wrongly listed them as copied and gave them no stage, and stage 15's first real game found them declared and defined nowhere. They are stage 17 |
+| The drawing pipeline: images, draw lists, game shaders, meshes, overlays | Brought across from nativeshvc at stage 17, not copied at stage 0: in nativeshvc they live in the files that draw the SNES's picture, which were rightly left behind (this plan wrongly listed them as copied and gave them no stage until stage 15's examples found them declared and defined nowhere). An image or a draw list takes a layer's place in this engine's picture (README, The drawing pipeline) |
 
 ## 7. Repository layout
 
@@ -246,7 +248,7 @@ one sprite set as `api.md` 3.1 to 3.4 give them. On macOS: all 27 COMPARE scenes
 9-bit colours on Metal and on Vulkan through MoltenVK; the DOCUMENT scene shows the backdrop, every differing pixel being
 Beetle PCE's border against it; a texel planted in a scene file fails as the ROM plant does. Not run: Direct3D 12 (its
 shaders are compiled with nativeshvc's `dxc`; it cannot be built here), Vulkan on any other driver, a window. Not built:
-grey (C-8 has no rule), an image or draw list as a layer (section 4). Provisional, for the maintainer: the comparison
+grey (C-8 has no rule), an image or draw list as a layer (section 4; built at stage 17). Provisional, for the maintainer: the comparison
 in 9-bit colour, the engine's levels (n x 255 / 7), the pixel shape by C-6's general figures.
 
 **4. Changes by line.** Scroll, enables, palette, width and the border by line. *Done when:* its scenes match.
@@ -523,7 +525,7 @@ and Android, by `tools/npce-build` and by `examples/CMakeLists.txt`; run headles
 and Linux with the same state hash and the same sound file byte for byte on all three, under varied thread timing; run
 live in a window on macOS. Their pictures and sound were looked at and measured; no one listened. Not done: a window on
 Windows or Linux, the iOS Simulator, Android, a phone. Section 4 (images, draw lists, shaders, meshes) and the overlays
-are declared and not built, so neither example uses them, against the stage's own wish for a draw list or shader as
+were declared and not built (they are stage 17's, and the examples use them since), so neither example used them, against the stage's own wish for a draw list or shader as
 `comet` has. Two engine faults were found and fixed (a message sent from `init` refused; a link warning for every
 game with a module), and eleven gaps and awkward calls are listed for the maintainer (README, the examples).
 
@@ -536,6 +538,27 @@ Brought across from nativeshvc's own, on this engine's picture. *Done when:* nat
 Vulkan and Direct3D 12; a draw list between this engine's layers and sprites, with a window and a change by line, is
 composed in its place; the 56 COMPARE scenes are unchanged by it; and the examples use it. With it, the rough edges
 stage 15 listed (README) are each settled or put to the maintainer.
+
+*Where it stands (2026-11-30):* built (README, The drawing pipeline), not committed. `src/engine/draw.c` and `compose.c`
+with six programs brought across from nativeshvc's; an image or draw list in the place of layer 0 or 1. In the plain order
+a list is drawn in the picture's one pass in a depth slice between its set's sprites, once for its strips by a new stencil
+bit; with fewer samples, its own depth, or another SuperGrafx order anywhere in the picture it takes one window-sized
+pass of its own and is placed as a layer's texels (reading 1 for the maintainer: `api.md` 4 says the pass). Checks
+(`tests/draw/draw.py`): nativeshvc's `feature.c` (its drawing parts, now with its overlay checked), `mesh.c`, `depth.c`
+and `pixel.c` with their values, and this engine's `place.c`, all passing on Metal, Vulkan through MoltenVK, Direct3D 12
+and Vulkan on the Windows machine (AMD) and Vulkan on Linux (lavapipe); 15 plants each failing what it must on Metal, 14 on
+Direct3D 12 (the `--shots` plant cannot fail through `tests/remote.py`). Between backends pictures differ only at a
+geometric edge's pixel (4 samples on the Mac's GPU against 8, at most 32 of 255 a step of 8), at a list place on a whole
+number (`floor` of an interpolated value), and in `depth.c`'s unasserted cases that rounding decides; Direct3D 12 and Vulkan
+on the same AMD GPU are the same picture for picture, as are Metal and MoltenVK. The 56 COMPARE scenes on Metal and on
+Direct3D 12: verdicts and all 62 engine pictures the same as before the stage byte for byte, `--prove` and
+`--prove-sound` failing every plant; `music.py`, `feature.py`, `modules.py` and `kit.py` pass with their plants. The
+examples use it (Glowjar's far sky a draw list with a game shader; Driftwood's title a list with an instanced mesh and a
+shader) and replay to the same state hashes as before (`8e4d43b60d2e24d6`, `a896abdcb13766ca`; they hash game state,
+which `draw` does not touch). Rough edges: 6 (the headless host's files) and 7 (`--shots`'s folder) fixed as the engine
+differing from its documents; 2 to 5 and 8 to 10 put to the maintainer; 11 noted. Settled by the maintainer
+(2026-11-30): overlays are blended, as built ("Blended, as built"). Open for the maintainer: readings 1 to 6. Not run: a window on any
+platform for this stage, a phone, the examples on Windows and Linux for this stage.
 
 **16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles.
 

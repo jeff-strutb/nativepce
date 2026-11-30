@@ -19,7 +19,8 @@ What each check must give (worked out by hand in feature.c or below):
   write after it not done first; the headless save folder build/<id>/save whatever the game asks; the room left and the
   list of saves (1.1) at each step of the limit's table, with the two writes held, after a delete and in a new run;
   eight unusual names listed in byte order, the same list in three runs
-- assets: data.bin byte for byte, sub/nested.txt, a missing file id 0
+- assets: data.bin byte for byte, sub/nested.txt, a missing file id 0, from PORT_RESDIR and, with no PORT_RESDIR, from
+  beside the program run from another folder (the package tools/npce-build headless makes)
 - the app (--app): the same assets from its bundle; the save folder ~/Library/Application Support/<id> without the
   flag; <id>-save beside the .app with it (npce_save_in_game_folder 1), carrying the system's saves over once; the
   fallback to the system's folder when beside the .app cannot be written; save beside a bare executable
@@ -244,6 +245,18 @@ def asset_checks(exe, out):
     cwd = os.path.join(out, "asset")
     fresh(cwd)
     game_part(exe, "asset", headless([], 3), cwd, "assets from PORT_RESDIR", env_extra={"PORT_RESDIR": ASSETS})
+    # the package as tools/npce-build headless makes it (stage 17, the README's rough edge 6): the program with its files
+    # beside it, run from another folder with no PORT_RESDIR, reads them (api.md 8: from the game's package)
+    if remote.target_of_env():
+        not_run.append("assets beside the program: a wrapper stands for the program here, so it cannot be moved beside them")
+        print("     (not run here: assets beside the program, the program being on another machine)")
+        return
+    pkg = os.path.join(cwd, "package")
+    shutil.copytree(ASSETS, pkg)
+    shutil.copy(exe, os.path.join(pkg, os.path.basename(exe)))
+    os.makedirs(os.path.join(cwd, "elsewhere"))
+    game_part(os.path.join(pkg, os.path.basename(exe)), "asset", headless([], 3), os.path.join(cwd, "elsewhere"),
+              "assets beside the program, run from another folder")
 
 
 def app_exe(app):
@@ -398,6 +411,9 @@ def prove(a, out, plain_log):
                             "    assets[i] = ASSET_OPEN(full, path);\n    r.id = (uint32_t)i;   /* PLANT: a handle even when missing */\n"
                             "    if (!assets[i])\n        return r;")],
          "a missing asset given a handle", lambda e, o: asset_checks(e, o)),
+        ("null-resdir", [("src/host/null/host_null.c", "    if (here[0])\n        return here;\n",
+                          "    if (1)\n        return \".\";   /* PLANT: the working folder, not the package */\n")],
+         "the headless host reading the working folder, not the program's package", lambda e, o: asset_checks(e, o)),
     ]
     if a.app:
         plants.append(("app-folder", [("src/host/macos/host_macos.m", '"%s/%s-save"', '"%s/%s-saves" /* PLANT */')],

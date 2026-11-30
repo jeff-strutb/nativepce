@@ -28,6 +28,49 @@ extern eng_tiles eng_tiles_of[ENG_OBJECTS];
 extern eng_map eng_maps_of[ENG_OBJECTS];
 extern uint32_t eng_ntiles, eng_nmaps;
 
+/* an image (api.md 4): BGRA8 (full colour, 0xAARRGGBB words), or R8U indexed (a byte a texel, palette entry n) */
+typedef struct { uint32_t tex, w, h, format; } eng_image;
+extern eng_image eng_images_of[ENG_OBJECTS];
+extern uint32_t eng_nimages;
+
+/* a draw list (api.md 4): filled by the game or by a job given it. Adapted from nativeshvc's (same owner and licence) */
+typedef struct {
+    uint32_t first, count, lines;
+    uint32_t mesh, ninst, moff; /* an instanced mesh (npce_draw_mesh): its id, its instances, and where its view's words
+                                   (ENG_VIEW_WORDS) and then its instances' (4 each) start in the list's mesh words; the
+                                   mesh's vertices are the mesh's, `count` is its count when drawn */
+    uint8_t cull, front_ccw, keep;   /* the list's draw state when this was drawn (triangles and meshes) */
+    uint8_t front;              /* an image (npce_draw_image): at the list's nearest depth, whichever end that is when it is composed */
+    float bias, slope;
+    uint32_t image;             /* full colour or indexed (through the row's palette), or 0 */
+    uint32_t shader;
+    float inputs[8];
+} eng_list_cmd;
+typedef struct {
+    uint32_t w, h, rule, samples;     /* samples: asked for, 1, 2, 4, 8 (the default) or 16 */
+    npce_vertex *v;
+    size_t nv, cap_v;
+    eng_list_cmd *cmd;
+    size_t nc, cap_c;
+    float *mw;                  /* the mesh commands' view and instance words, as floats */
+    size_t nmw, cap_mw;
+    npce_draw_state state;      /* what triangles and meshes drawn now take; zero after a clear */
+    uint32_t own;               /* a depth of its own */
+    uint32_t order;             /* npce_depth_order */
+} eng_list;
+#define ENG_VIEW_WORDS 20
+/* a mesh: its vertices, six words each (x, y, z, u, v, colour), in an R32U texture 1024 words wide, kept between pictures */
+typedef struct { uint32_t tex, max, count; } eng_mesh;
+#define ENG_MESH_WIDTH 1024
+extern eng_mesh eng_meshes_of[ENG_OBJECTS];
+extern uint32_t eng_nmeshes;
+#define ENG_LISTS 256
+extern eng_list eng_lists_of[ENG_LISTS];
+extern uint32_t eng_nlists;
+
+/* an overlay (api.md 5): kept until set again */
+typedef struct { uint32_t image; float corners[6]; float alpha; } eng_overlay;
+
 /* The frame's units (api.md 3.1, 3.6). Down, a line. Across, a quarter of a
    pixel of NPCE_PIXEL_256: a pixel of _256 is 4 units, of _341 3, of _512 2,
    so a line of each width (341 of _341 as wide as 256 of _256) lies in one
@@ -59,16 +102,22 @@ typedef struct {
     int left, top;              /* where it starts in the screen (its border margins), in its pixels and lines */
     int sw, sh;                 /* the screen: the picture and its border, in its pixels and lines */
     int uw;                     /* the screen's width in the frame's units */
+    int pixel_width;            /* the screen's (npce_screen_set): a draw list lies over its w x h pixels */
     int blank;
     npce_limits limits;
-    npce_layer layer[2];        /* their tiles, maps and outside; the rest is each row's (states) */
+    npce_layer layer[2];        /* their tiles, maps, image or draw list, and outside; the rest is each row's (states) */
     const npce_sprite *sprites[2];  /* set 0's and set 1's */
     uint32_t nsprites[2];
     const eng_row *rows;        /* sh of them, the screen's rows from its top */
     const eng_part *parts;
     const eng_state *states;
     uint32_t palette_tex;
+    const eng_overlay *overlays;    /* NPCE_OVERLAYS of them */
 } eng_picture;
+
+/* the frame being filled on the game thread (draw.c's objects are written into it) */
+rr_frame *eng_frame_now(void);
+extern eng_overlay eng_overlays[NPCE_OVERLAYS];
 
 /* a texture's id, never used before */
 uint32_t eng_texture_id(void);

@@ -141,6 +141,25 @@ void npce_text_input(int on)
 static double render_ms;
 static uint64_t shots;
 
+/* --shots's folder made, each level of it that is not there (api.md 10: the run writes its pictures there) */
+static void shots_folder(void)
+{
+    char p[1024];
+    size_t i, n = strlen(shots_dir);
+    if (n >= sizeof p)
+        return;
+    memcpy(p, shots_dir, n + 1);
+    for (i = 1; i < n; i++)
+        if (p[i] == '/' || p[i] == '\\') {
+            const char c = p[i];
+            p[i] = 0;
+            if (!(i == 2 && p[1] == ':'))       /* not a drive's root */
+                host_mkdir(p);
+            p[i] = c;
+        }
+    host_mkdir(p);
+}
+
 static void write_shot(void)
 {
     static uint32_t *px;
@@ -159,7 +178,9 @@ static void write_shot(void)
     rr_read(px, &w, &h);
     snprintf(path, sizeof path, "%s/%06llu.ppm", shots_dir, (unsigned long long)shots++);
     if (!(f = fopen(path, "wb"))) {
-        fprintf(stderr, "nativepce: cannot write %s\n", path);
+        static int said;
+        if (!said++)
+            fprintf(stderr, "nativepce: cannot write %s (and no later picture is said)\n", path);
         return;
     }
     fprintf(f, "P6\n%d %d\n255\n", w, h);
@@ -555,7 +576,7 @@ int npce_run(const npce_game *g, int argc, char **argv)
         else if (!strcmp(argv[i], "--inspect") && i + 1 < argc)
             inspect_path = argv[++i];
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc)
-            shots_dir = argv[++i];
+            shots_dir = argv[++i], shots_folder();
     }
 
     host_set_app_name(game.id, game.title ? game.title : game.id);

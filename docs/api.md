@@ -1,8 +1,9 @@
 # NativePCE's API, version 1.1
 
-**Status: written at stage 1 (2026-11-29), for the maintainer's review; not yet built.** Stage 0's loop, jobs, input,
-saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run headless as nativeshvc's do; the picture and
-sound (sections 3, 4 and 6) are declared and do nothing yet. `docs/contract.md` holds the stability rules,
+**Status: written at stage 1 (2026-11-29), for the maintainer's review; built since.** Stage 0's loop, jobs, input,
+saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run as nativeshvc's do; the picture (section 3) is
+built at stages 3 to 5, the sound (section 6) at stages 6 and 7, and section 4 with the overlays of section 5 at stage 17
+(README, Where it stands; plan, section 9). `docs/contract.md` holds the stability rules,
 `docs/hardware-rules.md` the console's rules each call carries, and `native-engine-plan.md` how the engine is planned.
 To bring a game to it: [`conversion-guide.md`](conversion-guide.md), and for a game written for a System Card,
 [`system-card.md`](system-card.md), which gives every one of the card's entries with the call here that replaces it.
@@ -88,7 +89,9 @@ natively on the GPU, at the window's own resolution, with nothing emulated and n
 |---|---|
 | Layers (the background, and the SuperGrafx's second) | An instance for each 8 x 8 texels of a tile the screen shows, placed by the scroll, its map entry read by the vertex stage, its texels from the tile set's texture; blank tiles (every texel 0) are not drawn and solid and mixed tiles are drawn apart, as nativeshvc's, so a layer's cost follows what its tiles hold |
 | Sprites | An instance each, in pieces where the line limit cuts one; the first in the list to show a pixel keeps it, by a stencil bit (each set's in turn) |
-| Images as layers, draw lists | A quad; the list's own triangles and lines |
+| An image in a layer's place | A quad over each rectangle of the layer's strips, the image's texels lying over the layer's pixels as a map's do, placed by the strip's scroll (with the vertical scroll's value + 1 and the fractions), the image's size over the picture's a pixel (so at scroll 0 it covers the picture), repeating or not by `outside`; an indexed texel n is palette entry n, 0 see-through; a full-colour texel's alpha a share of the pixel's samples. Reading chosen where section 4 is silent (nativeshvc's image layer is not scrolled), for the maintainer |
+| A draw list in a layer's place | Its own triangles, lines (quads a list pixel wide) and instanced meshes, over the picture as `npce_screen_set` gives it: its `width` x `height` pixels over the screen's `width` pixels of `pixel_width` from `border_left`, and its `height` lines from `border_top`, each line's own picture (its width, pixel width, left border, by line) cutting it. In the order `NPCE_ORDER_FIRST_FRONT` it is drawn in the picture's pass, its depths in a slice of a sixteenth between its set's sprite in front and sprite behind, once for all its strips (its palette read by row), kept to them by a stencil bit. With fewer samples than the picture's, a depth of its own, or in a picture with another order anywhere, it is drawn first into a window-sized target of its own and placed over each rectangle of its strips at its layer's depth, where it is what a layer's texels are to the order's stencil (another order's colour is drawn with depth off, so a list's own depths cannot be kept in the pass). A list is not scrolled by its layer's scroll (as nativeshvc's) |
+| Overlays | A quad each in the window's pixels, after the picture, in the same pass |
 | Priorities within a set: a sprite in front of or behind its layer | Depth and the depth test: nearest a sprite in front of its layer, then the layer, then a sprite behind it, then the backdrop. A sprite behind shows where the layer's texel is 0, the layer drawing nothing there |
 | The two sets' order, `NPCE_ORDER_FIRST_FRONT` in every region (every PC Engine picture) | Depth alone: set 1's draws in a band behind all of set 0's |
 | The two sets' order, another order in any region | Depth cannot give it: the other two orders put one set's layer between the other's sprites and its own, a cycle no fixed depth a draw holds. Each set is drawn first into depth and stencil only, its sprites then its layer, to record what wins in it at each sample (its sprite or its layer: two stencil bits a set); then each set's layer and sprites are drawn in colour, each draw passing only where its set's winner is its kind and the other set's winner is one the region's order puts it in front of, a single stencil equality. Each set's layer and sprites are drawn twice, with up to five stencil-only rectangles; one pass |

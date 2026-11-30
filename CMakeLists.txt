@@ -40,6 +40,7 @@ add_library(npce STATIC
   src/engine/report.c
   src/engine/picture.c
   src/engine/compose.c
+  src/engine/draw.c
   src/engine/sound.c
   src/engine/music.c
   src/engine/decoders.c

@@ -6,8 +6,9 @@
 What it writes, each the project's own, made here:
   font.bin      the game's font: 6 x 10 glyphs of its own drawing, in npce/font.h's form (a count, the codes, 20 bytes a
                 glyph: 10 rows of two), read by the game and given to npce_font
-  title.tiles   the title picture as 8 x 8 tiles in the console's planar form (NPCE_TILES_PLANAR), title.map its map as
-                the console's 16-bit words (npce_map_write_pce), title.pal its 16 colours as 0xRRGGBB (npce_palette_write_rgb)
+  title.img     the title picture, 256 x 208, an indexed image (npce_image_create, NPCE_IMAGE_INDEXED): a byte a
+                pixel, palette entry 16 + its colour (0, the backdrop, for colour 0); title.pal its 16 colours as 0xRRGGBB
+                (npce_palette_write_rgb, entries 16 to 31)
   music.flac    the music, 22,050 frames a second, mono: an intro and a loop that joins exactly (music.txt: the frame the
                 loop starts at), encoded by this script's own FLAC encoder (fixed predictors, Rice coding)
   voices.adpcm  the narration and a page-turn chime, ADPCM by the console's rule, each clip from the decoder's start; voices.txt
@@ -124,31 +125,10 @@ def title_pixel(x, y):
         return 14
     return 15 if y < horizon + 30 else 4 if (y // 3 + x // 9) % 7 == 0 else 15
 
-def planar_tile(texels):
-    """An 8 x 8 tile as the console's 16 words: rows' planes 0 and 1, then planes 2 and 3; the leftmost texel in bit 7."""
-    words = []
-    for pair in ((0, 1), (2, 3)):
-        for r in range(8):
-            lo = hi = 0
-            for c in range(8):
-                v = texels[r * 8 + c]
-                lo |= ((v >> pair[0]) & 1) << (7 - c)
-                hi |= ((v >> pair[1]) & 1) << (7 - c)
-            words.append(lo | hi << 8)
-    return struct.pack('<16H', *words)
-
-def make_title():
-    img = [[title_pixel(x, y) for x in range(W)] for y in range(H)]
-    tiles, index, words = [], {}, []
-    for ty in range(H // 8):
-        for tx in range(W // 8):
-            t = tuple(img[ty * 8 + r][tx * 8 + c] for r in range(8) for c in range(8))
-            if t not in index:
-                index[t] = len(tiles)
-                tiles.append(t)
-            words.append(index[t] | 1 << 12)        # palette 1
-    data = b''.join(planar_tile(t) for t in tiles)
-    return data, struct.pack('<%dH' % len(words), *words), b''.join(struct.pack('<I', c) for c in TITLE_RGB), len(tiles)
+def make_title_image():
+    """The title as an indexed image: each pixel's palette entry, 16 + its colour (the game writes the 16 colours from
+    entry 16), 0 where it is the backdrop."""
+    return bytes((16 + c if c else 0) for y in range(H) for x in range(W) for c in (title_pixel(x, y),))
 
 # ---------------------------------------------------------------------------------------------------------- FLAC
 def crc8(data):
@@ -460,11 +440,8 @@ def main():
             f.write(data)
         print('%-13s %8d bytes' % (name, len(data)))
     write('font.bin', make_font())
-    tiles, tmap, pal, count = make_title()
-    write('title.tiles', tiles)
-    write('title.map', tmap)
-    write('title.pal', pal)
-    print('  (%d distinct title tiles)' % count)
+    write('title.img', make_title_image())
+    write('title.pal', b''.join(struct.pack('<I', c) for c in TITLE_RGB))
     music, intro, loop, pcm = make_music()
     write('music.flac', music)
     write('music.txt', ('%d %d\n' % (intro, loop)).encode())

@@ -6,7 +6,8 @@ fireflies. The best score is kept.
 
 All of it is one C file, `glowjar.c`. Its art is drawn in the file as data (a hex digit for each texel), or made by its
 code: the far hills, the moon, the stars and the touch buttons. The font is its own 4 × 5 bitmap. Its music and sound
-effects are notes and a kick drum's steps, played by its own music code on the PSG. It reads no files.
+effects are notes and a kick drum's steps, played by its own music code on the PSG. It reads one file of its package:
+its moon's shader, `shaders/moon.shade`, which its build compiles for every backend (`npce_game`'s `SHADERS`).
 
 ## Building and running
 
@@ -27,7 +28,7 @@ Headless, from the replay in this folder, with every picture and the sound kept:
 examples/glowjar/build/macos/glowjar.app/Contents/MacOS/glowjar --headless --updates 1600 --input examples/glowjar/replay.txt --shots SHOTS --sound out.raw
 ```
 
-`SHOTS` must be a folder that exists. At the end the game prints a hash of its state. The same replay gives the same
+`SHOTS` is made if it is not there. At the end the game prints a hash of its state. The same replay gives the same
 hash however the threads ran, and on every machine it has been run on.
 
 ## Controls
@@ -54,16 +55,17 @@ kept with the best score.
 | Fireflies and bats moved in parallel; the line tables worked out while the picture is set | `npce_jobs`, `npce_jobs_begin`, `npce_jobs_wait`, `npce_cores` | 2 |
 | A picture 336 pixels wide at the console's middle pixel width | `npce_screen` (`width`, `height`, `pixel_width` `NPCE_PIXEL_341`) | 3.1 |
 | Sixteen sprite cells a line, and sprites kept to the picture | `npce_limits_set` | 3.1 |
-| The lane's tiles, the sky's tiles and the sprite cells, from byte-a-texel art | `npce_tiles_create`, `npce_tiles_write` (`NPCE_TILES_PACKED`) | 3.2 |
+| The lane's tiles and the sprite cells, from byte-a-texel art | `npce_tiles_create`, `npce_tiles_write` (`NPCE_TILES_PACKED`) | 3.2 |
 | The lane's map, its columns written as the camera reaches them | `npce_map_create`, `npce_map_write` | 3.2 |
 | The status bar, as the console's 16-bit map words | `npce_map_write_pce` | 3.2 |
-| Every colour in the console's 9 bits; the stars twinkle and the moon brightens by palette writes | `npce_palette_write` | 3.2 |
+| Every colour of the lane, the status bar and the sprites in the console's 9 bits | `npce_palette_write` | 3.2 |
 | The lane, scrolled, between pixels as the camera moves between updates | `npce_layer_set` (layer 0), `NPCE_LINE_SCROLL_X_SUB` | 3.3, 3.6 |
 | The lamplighter (16 × 32), a firefly (16 × 16), a bat (32 × 16), the golden jar (32 × 32), the touch buttons (32 × 32) | `npce_sprite` `width`, `height`, `cell` by the console's rule | 3.4 |
 | The lamplighter faces the way it walks; a knocked bat turns over; the right button is the left one mirrored | `hflip`, `vflip` | 3.4 |
 | Fireflies pass behind the hedges, shown only where the lane's texel is 0 | `in_front` 0 | 3.4 |
 | The lamplighter placed between pixels | `x_sub` | 3.4 |
-| The far sky, hills and moon: the SuperGrafx's second layer, scrolled at a quarter of the lane's speed | `npce_layer_set` (layer 1) | 3.5 |
+| The far sky in the SuperGrafx's second layer's place: a draw list the game fills in a job each picture, placed at a quarter of the lane's scroll: hills of its own triangles under the same curve as before, smooth at any window size, and stars as small quads that twinkle | `npce_layer_set` (layer 1, `draw_list`), `npce_draw_list_create`, `npce_draw_list_clear`, `npce_draw_tris`, `npce_jobs_begin` | 3.5, 4, 2 |
+| The moon drawn by the game's own shader (`shaders/moon.shade`): a disc lit from the upper left with dark specks, its brightness rising and falling by an input; the disc's edge covering as much of the pixel as lies inside it | `npce_shader_load`, `npce_material` (`shader`, `inputs`), `npce_game(... SHADERS shaders)` | 4 |
 | Clouds: the SuperGrafx's second sprite set, which clears when the run ends | `npce_sprites_set` (set 1), `npce_sprites_show` | 3.5 |
 | A wipe that opens the picture at each run's start: window 1 grows across, and both sets are hidden outside it | `npce_windows_set`, `NPCE_LINE_REGION` | 3.5, 3.6 |
 | The status bar stays still while the lane scrolls: a split at line 16 | `npce_line` `NPCE_LINE_SCROLL_X` | 3.6 |
@@ -88,8 +90,8 @@ kept with the best score.
 | The time in its update and draw, shown at the end | `npce_profile_begin`, `npce_profile_end`, `npce_profile_frame` | 9 |
 
 **Not used, and why:**
-- **Draw lists, images, game shaders and overlays** (`api.md` 4, and `npce_overlay_set` of 5): these calls are
-  declared but not yet built in the engine. The far sky is a tile layer instead, and the touch buttons are sprites.
+- **Overlays** (`npce_overlay_set`, `api.md` 5): the touch buttons are sprites, placed and touched in the picture's
+  pixels, as stage 15 made them.
 - **`npce_pause`:** while it is on, the engine calls no `update`, so no input reaches the game and the player could
   never resume. Glowjar pauses in its own state instead (the repository README, stage 15).
 - **`npce_sprites_events`:** it answers for one picture, and how many pictures an update gets varies with timing, so

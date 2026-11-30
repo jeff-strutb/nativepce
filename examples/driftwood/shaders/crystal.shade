@@ -1,0 +1,9 @@
+/* a crystal's face: its own shade (the mesh's colour, npce_image without an image), a glint a diagonal band of the
+   picture crossing it as npce_input(1) runs, and the title's fade, npce_input(0) */
+vec4 shade(vec2 uv) {
+    vec4 c = npce_image(ivec2(uv));
+    vec2 p = npce_pixel();
+    float band = abs(fract((p.x + p.y) / 96.0 - npce_input(1)) - 0.5);
+    float glint = band < 0.03 ? 0.35 : 0.0;
+    return vec4(min(c.rgb + glint, vec3(1.0)) * npce_input(0), c.a);
+}

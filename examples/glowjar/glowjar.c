@@ -9,8 +9,9 @@
  * sizes with flips and priority against the layer; the palette; changes by line (a status bar held still by a split
  * scroll, a sky graded by the backdrop's colour line by line, a pond that mirrors the lane by its vertical scroll on each
  * line and is tinted by the palette, a second colour of status text from a column on); the SuperGrafx's second layer
- * (the far sky), its second sprite set (clouds), a window that wipes the picture open, and regions that keep the far sky
- * out of the status bar; the line limit as a setting; the PSG through the game's own music code; keys, controllers, the
+ * as a draw list (the far sky: hills of the game's own triangles, stars, and a moon drawn by the game's own shader,
+ * filled by a job each picture), its second sprite set (clouds), a window that wipes the picture open, and regions that
+ * keep the far sky out of the status bar; the line limit as a setting; the PSG through the game's own music code; keys, controllers, the
  * mouse and touch with buttons drawn on the screen; full screen; a pause; a save; a snapshot of the picture; jobs;
  * profiling.
  *
@@ -171,8 +172,10 @@ static int glyph_of(int c)
 
 /* ---- what the picture is made from ------------------------------------------------------------------------------ */
 
-static npce_tiles lane_set, sky_set, sprite_set;
-static npce_map lane_map, sky_map;
+static npce_tiles lane_set, sprite_set;
+static npce_map lane_map;
+static npce_draw_list sky;
+static npce_shader moon_shader;
 static int32_t written_from = -1000;        /* the first world column the lane's map holds */
 static uint64_t pictures;
 
@@ -260,61 +263,125 @@ static void make_lane(void)
     lane_map = npce_map_create(MAP_W, MAP_H);
 }
 
-/* the far sky, the SuperGrafx's second layer: stars (palette 4), the moon (palette 5) and hills (palette 6) */
-enum { S_BLANK, S_STAR, S_STAR2, S_MOON, S_HILLS = S_MOON + 16, HILL_ROW = 11, HILL_ROWS = 12,
-       SKY_TILES = S_HILLS + MAP_W * HILL_ROWS };
+/* the console's 9-bit colours: green, red and blue, 0-7 each */
+#define GRB(r, g, b) (uint16_t)((g) << 6 | (r) << 3 | (b))
 
-static int hill_top(int x)        /* the hills' top line at a pixel of the 512-pixel map, repeating */
+/* the far sky, the SuperGrafx's second layer, as a draw list of the picture's size: the game's own drawing, placed among
+   the layers and sprites where layer 1 is, its colours given in full. A sky pixel repeats every SKY_W across; it is
+   scrolled here, at a quarter of the lane's speed */
+#define SKY_W 512
+#define HILL_FOOT 184           /* the hills reach down to the pond */
+
+static int hill_top(int x)        /* the hills' top line at a pixel of the sky, repeating */
 {
-    const float a = (float)x * 6.2831853f / (MAP_W * 8);
+    const float a = (float)x * 6.2831853f / SKY_W;
     return 112 - (int)(14.0f * sinf(2.0f * a) + 8.0f * sinf(5.0f * a + 1.0f));
+}
+
+/* a 9-bit colour as 0xAARRGGBB, each 3-bit step n as n x 255 / 7 rounded to the nearest (as the engine shows the
+   palette) */
+#define LEVEL(n) (((uint32_t)(n) * 510 + 7) / 14)
+static uint32_t argb_of(uint16_t c)
+{
+    const uint32_t r = LEVEL(c >> 3 & 7), gr = LEVEL(c >> 6 & 7), b = LEVEL(c & 7);
+    return 0xFF000000u | r << 16 | gr << 8 | b;
 }
 
 static void make_sky(void)
 {
-    static uint8_t tiles[SKY_TILES][64];
-    static npce_map_entry map[MAP_W * MAP_H];
-    int t, x, y, c, r;
-    tiles[S_STAR][3 * 8 + 4] = 1;
-    tiles[S_STAR2][2 * 8 + 2] = 2;
-    tiles[S_STAR2][1 * 8 + 2] = tiles[S_STAR2][3 * 8 + 2] = tiles[S_STAR2][2 * 8 + 1] = tiles[S_STAR2][2 * 8 + 3] = 1;
-    for (y = 0; y < 32; y++)                     /* the moon, 32 x 32 in sixteen tiles, lit from the upper left */
-        for (x = 0; x < 32; x++) {
-            const float dx = (float)x - 15.5f, dy = (float)y - 15.5f;
-            if (dx * dx + dy * dy <= 15.0f * 15.0f)
-                tiles[S_MOON + (y / 8) * 4 + x / 8][(y % 8) * 8 + x % 8] =
-                    (uint8_t)(dx + dy < -12.0f ? 3 : ((x * 5 + y * 3) % 11 == 0) ? 1 : 2);
-        }
-    for (c = 0; c < MAP_W; c++)                  /* the hills: rows 11 to 22, lines 88 to 183 */
-        for (r = 0; r < HILL_ROWS; r++)
-            for (y = 0; y < 8; y++)
-                for (x = 0; x < 8; x++) {
-                    const int line = (HILL_ROW + r) * 8 + y, top = hill_top(c * 8 + x);
-                    tiles[S_HILLS + c * HILL_ROWS + r][y * 8 + x] = (uint8_t)(line < top ? 0 : line < top + 2 ? 2 : 1);
-                }
-    for (c = 0; c < MAP_W; c++) {
-        for (r = 2; r < HILL_ROW; r++) {
-            const uint32_t h = (uint32_t)(c * 31 + r * 17) * 2654435761u >> 24;
-            map[r * MAP_W + c].tile = (uint16_t)(h < 18 ? S_STAR : h < 26 ? S_STAR2 : S_BLANK);
-            map[r * MAP_W + c].palette = 4;
-        }
-        for (r = 0; r < HILL_ROWS; r++) {
-            map[(HILL_ROW + r) * MAP_W + c].tile = (uint16_t)(S_HILLS + c * HILL_ROWS + r);
-            map[(HILL_ROW + r) * MAP_W + c].palette = 6;
-        }
-    }
-    for (t = 0; t < 16; t++) {                   /* the moon at columns 30 to 33, rows 4 to 7 */
-        map[(4 + t / 4) * MAP_W + 30 + t % 4].tile = (uint16_t)(S_MOON + t);
-        map[(4 + t / 4) * MAP_W + 30 + t % 4].palette = 5;
-    }
-    sky_set = npce_tiles_create(8, SKY_TILES, 1);
-    npce_tiles_write(sky_set, 0, tiles, SKY_TILES, NPCE_TILES_PACKED);
-    sky_map = npce_map_create(MAP_W, MAP_H);
-    npce_map_write(sky_map, 0, 0, MAP_W, MAP_H, map);
+    sky = npce_draw_list_create();
+    moon_shader = npce_shader_load("moon");
 }
 
-/* the console's 9-bit colours: green, red and blue, 0-7 each */
-#define GRB(r, g, b) (uint16_t)((g) << 6 | (r) << 3 | (b))
+/* what the job that fills the sky is given */
+static struct { float offset; uint32_t ticks; } sky_job;
+
+static void quad_at(npce_vertex *v, float x0, float y0, float x1, float y1, uint32_t c)
+{
+    int k;
+    memset(v, 0, 6 * sizeof *v);
+    v[0].x = x0; v[0].y = y0; v[1].x = x1; v[1].y = y0; v[2].x = x0; v[2].y = y1;
+    v[3].x = x1; v[3].y = y0; v[4].x = x1; v[4].y = y1; v[5].x = x0; v[5].y = y1;
+    for (k = 0; k < 6; k++)
+        v[k].colour = c;
+}
+
+/* the sky's drawing for this picture, from the far side in: stars, the moon, the hills, each later one in front */
+static void fill_sky(void *context, uint32_t index)
+{
+    static npce_vertex v[(SCREEN_W + 2) * 12 + 64 * 30 * 6];
+    const float o = sky_job.offset;
+    const uint32_t t = sky_job.ticks;
+    const uint32_t star = argb_of((t / 16) % 3 ? GRB(5, 5, 6) : GRB(2, 2, 4)),
+                   star2 = argb_of((t / 16) % 3 == 1 ? GRB(7, 7, 7) : GRB(4, 4, 5)),
+                   rim = argb_of(GRB(2, 2, 3)), hill = argb_of(GRB(1, 1, 2));
+    const uint16_t lit = GRB(7, 7, 6), body = t % 120 < 60 ? GRB(6, 6, 4) : GRB(5, 5, 4);
+    npce_material m;
+    uint32_t n = 0;
+    int c, r, x, wrap;
+    (void)context;
+    (void)index;
+    npce_draw_list_clear(sky, SCREEN_W, SCREEN_H);
+    /* the stars: in the sky's 8-pixel cells of rows 2 to 10, a small one or a cross, by a hash of the cell */
+    for (wrap = -SKY_W; wrap <= SKY_W; wrap += SKY_W)
+        for (c = 0; c < SKY_W / 8; c++) {
+            const float cx = (float)(c * 8 + wrap) - o;
+            if (cx < -8.0f || cx > (float)SCREEN_W)
+                continue;
+            for (r = 2; r < 11; r++) {
+                const uint32_t h = (uint32_t)(c * 31 + r * 17) * 2654435761u >> 24;
+                const float cy = (float)(r * 8);
+                if (h < 18) {
+                    quad_at(&v[n], cx + 4, cy + 3, cx + 5, cy + 4, star);
+                    n += 6;
+                } else if (h < 26) {
+                    quad_at(&v[n], cx + 1, cy + 2, cx + 4, cy + 3, star);
+                    quad_at(&v[n + 6], cx + 2, cy + 1, cx + 3, cy + 4, star);
+                    quad_at(&v[n + 12], cx + 2, cy + 2, cx + 3, cy + 3, star2);
+                    n += 18;
+                }
+            }
+        }
+    npce_draw_tris(sky, v, n, NULL);
+    /* the moon: a quad of 32 x 32 the moon's own shader draws, its colours its inputs */
+    memset(&m, 0, sizeof m);
+    m.shader = moon_shader;
+    m.inputs[0] = (float)(lit >> 3 & 7) / 7.0f; m.inputs[1] = (float)(lit >> 6 & 7) / 7.0f; m.inputs[2] = (float)(lit & 7) / 7.0f;
+    m.inputs[3] = (float)(body >> 3 & 7) / 7.0f; m.inputs[4] = (float)(body >> 6 & 7) / 7.0f; m.inputs[5] = (float)(body & 7) / 7.0f;
+    for (wrap = -SKY_W; wrap <= SKY_W; wrap += SKY_W) {
+        const float mx = (float)(240 + wrap) - o;
+        npce_vertex q[6];
+        int k;
+        if (mx < -32.0f || mx > (float)SCREEN_W)
+            continue;
+        quad_at(q, mx, 32, mx + 32, 64, 0xFFFFFFFFu);
+        for (k = 0; k < 6; k++) {
+            q[k].u = q[k].x - mx;
+            q[k].v = q[k].y - 32;
+        }
+        npce_draw_tris(sky, q, 6, &m);
+    }
+    /* the hills: for each pixel across, a rim two lines deep under the curve and the hill below it, as triangles
+       between the curve's heights at the pixel's two edges */
+    n = 0;
+    for (x = -1; x <= SCREEN_W; x++) {
+        const int sx = (int)floorf((float)x + o);
+        const float f = (float)x + o - (float)sx;
+        const float x0 = (float)x - f, x1 = x0 + 1.0f;
+        const float t0 = (float)hill_top(((sx % SKY_W) + SKY_W) % SKY_W), t1 = (float)hill_top((((sx + 1) % SKY_W) + SKY_W) % SKY_W);
+        npce_vertex *q = &v[n];
+        memset(q, 0, 12 * sizeof *q);
+        q[0].x = x0; q[0].y = t0; q[1].x = x1; q[1].y = t1; q[2].x = x0; q[2].y = t0 + 2;
+        q[3].x = x1; q[3].y = t1; q[4].x = x1; q[4].y = t1 + 2; q[5].x = x0; q[5].y = t0 + 2;
+        q[6].x = x0; q[6].y = t0 + 2; q[7].x = x1; q[7].y = t1 + 2; q[8].x = x0; q[8].y = HILL_FOOT;
+        q[9].x = x1; q[9].y = t1 + 2; q[10].x = x1; q[10].y = HILL_FOOT; q[11].x = x0; q[11].y = HILL_FOOT;
+        for (c = 0; c < 12; c++)
+            q[c].colour = c < 6 ? rim : hill;
+        n += 12;
+    }
+    npce_draw_tris(sky, v, n, NULL);
+}
+
 
 static const uint16_t lane_colours[16] = { 0, GRB(2, 5, 1), GRB(1, 4, 1), GRB(3, 2, 1), GRB(2, 1, 0),
                                            GRB(0, 2, 1), GRB(1, 3, 1), GRB(2, 5, 2), GRB(4, 4, 4) };
@@ -336,7 +403,6 @@ static void make_palette(void)
     p[16 + 2] = GRB(7, 7, 7);
     memcpy(&p[32], lane_colours, sizeof lane_colours);
     memcpy(&p[48], lamp_colours, sizeof lamp_colours);
-    p[96 + 1] = GRB(1, 1, 2); p[96 + 2] = GRB(2, 2, 3);      /* the hills; the stars and moon are set each picture */
     p[256 + 1] = GRB(0, 0, 1); p[256 + 2] = GRB(1, 2, 5); p[256 + 3] = GRB(7, 5, 4); p[256 + 4] = GRB(3, 1, 1);
     p[256 + 5] = GRB(7, 6, 1); p[256 + 6] = GRB(7, 7, 5); p[256 + 7] = GRB(2, 1, 1);
     p[272 + 1] = GRB(1, 2, 0); p[272 + 2] = GRB(5, 7, 1); p[272 + 3] = GRB(7, 7, 5); p[272 + 4] = GRB(4, 5, 6);
@@ -936,8 +1002,6 @@ static void draw_lines(int32_t camera_px, int16_t sub)
     }
     npce_line(STATUS_LINES, (npce_line_field)(NPCE_LINE_SCROLL_X + 0), camera_px);       /* the split */
     npce_line(STATUS_LINES, (npce_line_field)(NPCE_LINE_SCROLL_X_SUB + 0), sub);
-    npce_line(STATUS_LINES, (npce_line_field)(NPCE_LINE_SCROLL_X + 1), camera_px / 4);   /* the far sky */
-    npce_line(STATUS_LINES, (npce_line_field)(NPCE_LINE_SCROLL_X_SUB + 1), (camera_px & 3) * 64 + sub / 4);
     npce_lines(POND_LINE, SCREEN_H - POND_LINE, (npce_line_field)(NPCE_LINE_SCROLL_Y + 0), mirror);
     npce_lines(POND_LINE, SCREEN_H - POND_LINE, (npce_line_field)(NPCE_LINE_SCROLL_X + 0), ripple);
     npce_line(POND_LINE, (npce_line_field)(NPCE_LINE_LAYER_ON + 1), 0);                  /* no far sky in the pond */
@@ -1041,13 +1105,16 @@ static void draw(float between)
     const float b = g.paused ? 1.0f : between;
     const float cam = (float)g.last_camera + (float)(g.camera - g.last_camera) * b;
     const int32_t camera_px = (int32_t)cam >> FIX;
-    const uint32_t t = g.ticks;
-    uint16_t sky_colours[8];
+    npce_job_group sky_fill;
     npce_profile_begin("draw");
     pictures++;
     line_job.camera_px = camera_px;
-    line_job.ticks = t;
+    line_job.ticks = g.ticks;
     job = npce_jobs_begin(work_out_lines, NULL, 1);
+    /* the far sky, a quarter of the lane's scroll, its fraction kept */
+    sky_job.offset = cam / (float)(4 << FIX);
+    sky_job.ticks = g.ticks;
+    sky_fill = npce_jobs_begin(fill_sky, NULL, 1);
 
     memset(&screen, 0, sizeof screen);
     screen.width = SCREEN_W;
@@ -1063,24 +1130,17 @@ static void draw(float between)
     layer.tiles = lane_set;
     layer.map = lane_map;
     npce_layer_set(0, &layer);                   /* scrolled 0 for the status bar; the lane's from line 16 */
-    layer.tiles = sky_set;
-    layer.map = sky_map;
+    memset(&layer, 0, sizeof layer);
+    layer.enabled = 1;
+    layer.draw_list = sky;                       /* the far sky: the stars twinkle and the moon's light rises and falls */
     npce_layer_set(1, &layer);
-
-    /* the stars twinkle and the moon's light rises and falls: palette writes each picture */
-    sky_colours[0] = (t / 16) % 3 ? GRB(5, 5, 6) : GRB(2, 2, 4);
-    sky_colours[1] = (t / 16) % 3 == 1 ? GRB(7, 7, 7) : GRB(4, 4, 5);
-    sky_colours[2] = GRB(4, 4, 3);
-    sky_colours[3] = (uint16_t)(t % 120 < 60 ? GRB(6, 6, 4) : GRB(5, 5, 4));
-    sky_colours[4] = GRB(7, 7, 6);
-    npce_palette_write(64 + 1, 2, &sky_colours[0]);
-    npce_palette_write(80 + 1, 3, &sky_colours[2]);
 
     memset(&windows, 0, sizeof windows);
     windows.right[0] = g.mode == PLAY && g.wipe < SCREEN_W ? g.wipe : 0;
     npce_windows_set(&windows);
     draw_sprites(b, camera_px);
     npce_jobs_wait(job);
+    npce_jobs_wait(sky_fill);
     draw_lines(camera_px, (int16_t)((int32_t)cam & 255));
     npce_profile_end();
 }

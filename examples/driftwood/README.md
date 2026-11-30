@@ -15,7 +15,7 @@ python3 examples/driftwood/make_data.py
 | File | What it is |
 |---|---|
 | `font.bin` | The game's own font: 6 × 10 glyphs drawn in the script, in `npce/font.h`'s form |
-| `title.tiles`, `title.map`, `title.pal` | The title picture, drawn by a function of its pixel, as the console's planar tiles, 16-bit map words and 16 colours |
+| `title.img`, `title.pal` | The title picture, drawn by a function of its pixel, as an indexed image (a byte a pixel, palette entry 16 + its colour) and its 16 colours |
 | `music.flac`, `music.txt` | The music: a 4-second intro and a 16-second loop, synthesized and encoded by the script's own FLAC encoder (checked by the reference decoder, which decodes it to exactly the samples encoded); `music.txt` gives the frame the loop starts at |
 | `voices.adpcm`, `voices.txt` | Five narrations (a voice speaking no language: syllables of noise and vowels) and a chime, encoded as the console's ADPCM by the engine's decoding rule, 52 KB, inside the console's 64 KB; `voices.txt` gives each clip's first code and length |
 | `surf.pcm` | The sea: four seconds of 16-bit sound that loop without a seam |
@@ -38,8 +38,8 @@ Any platform `tools/npce-build` names builds the same way. Headless, from the re
 examples/driftwood/build/macos/driftwood.app/Contents/MacOS/driftwood --headless --updates 2400 --input examples/driftwood/replay.txt --shots SHOTS --sound out.raw
 ```
 
-`SHOTS` must be a folder that exists. A build for the `headless` platform reads its files from the folder it is run
-in, or from the folder `PORT_RESDIR` names: give it `PORT_RESDIR=examples/driftwood/data`. A run reads the saves already
+`SHOTS` is made if it is not there. A build for the `headless` platform reads its files from its package, beside the
+program (or a macOS app's `Contents/Resources`), or from the folder `PORT_RESDIR` names. A run reads the saves already
 in the save folder (`PORT_SAVEDIR` names one), as `init` would find them. At the end the game prints a hash of its state.
 
 ## Controls
@@ -80,7 +80,9 @@ the system's keyboard is shown while a name is typed.
 | A save's name typed | `npce_text_input`, `npce_text_read` | 5, 7 |
 | Each page's picture: boxes, filled boxes, lines, dots, flood fills (one up to a border), a large first letter, and the text, drawn on a 256 × 256 bitmap and shown as a layer | `npce_canvas_clear`, `_fill_box`, `_box`, `_line`, `_dot`, `_point`, `_paint`, `_paint_border`, `_char`, `_char_dots`, `_forget`, `_write`, `_map` | `npce/canvas.h` |
 | Text from the game's font: glyphs by code, for the canvas and as tiles (the log, the title's words, the pause) | `npce_font_glyph`, `npce_font_tiles` | `npce/font.h` |
-| The title picture as the console's planar tiles and map words, its colours past 9 bits | `NPCE_TILES_PLANAR`, `npce_map_write_pce`, `npce_palette_write_rgb` | 3.2 |
+| The title picture as an indexed image, its colours past 9 bits, through the palette so it fades as the rest | `npce_image_create` (`NPCE_IMAGE_INDEXED`), `npce_image_write`, `npce_palette_write_rgb` | 3.2, 4 |
+| The title in the second layer's place as a draw list: the picture as a quad textured with the image at the list's far depth, and in front of it a ring of five crystals, one octahedron mesh drawn five times by one call, turning as the view goes round them once in 20 seconds | `npce_draw_list_create`, `npce_draw_tris` (a material's image, `z`), `npce_mesh_create`, `npce_mesh_write`, `npce_view`, `npce_draw_mesh`, `npce_layer_set` (layer 1, `draw_list`) | 4 |
+| The crystals faded with the title and crossed by a glint, by the game's own shader (`shaders/crystal.shade`) | `npce_shader_load`, `npce_material` (`shader`, `inputs`), `npce_pixel()`, `npce_game(... SHADERS shaders)` | 4 |
 | Words over a picture: the first layer in front of the second | `npce_layer_set` (layers 0 and 1, `outside`) | 3.3, 3.5 |
 | A border around the picture, its colour entry 256 | `npce_screen` `border_top`, `border_bottom` | 3.1 |
 | Fades between screens by the palette; the darkest moment shows only the border | `npce_palette_write_rgb`, `npce_screen.blank` | 3.1, 3.2 |
@@ -88,8 +90,6 @@ the system's keyboard is shown while a name is typed.
 | Keys (held and pressed), controllers, the mouse and fingers, each mapped by the game; a click or tap read as the picture's place | `npce_input`, `NPCE_KEY_PRESSED`, `npce_window_to_picture`, `npce_key_name` | 7 |
 
 **Not used, and why:**
-- **Draw lists, images as layers and meshes** (`api.md` 4): these are declared but not yet built in the engine. A spinning
-  crystal on the title, drawn with instanced meshes, was planned and dropped.
 - **`npce_pause`:** Driftwood pauses in its own state, for the reason Glowjar's README gives.
 - **The console's 64 KB as `sample_bytes`:** the limit counts the sea's 16-bit sound too, where the console's counted
   only its ADPCM memory. So the game sets no byte limit, and `make_data.py` holds the ADPCM to 64 KB itself.

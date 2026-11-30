@@ -11,7 +11,9 @@
  * (npce_songs); saves under a size limit, with the room left, the list of saves and a delete; typed names; text from the
  * game's own font (npce_font), as tiles and on the canvas (npce_canvas), which draws each page's picture; every file
  * opened with npce_asset_open; a letterbox and fades by line and by palette; a border; keys, controllers, the mouse and
- * touch.
+ * touch; and on the title a draw list in the second layer's place: the title picture as an indexed image, through the
+ * palette, and in front of it a ring of crystals, one mesh drawn five times by one call and turned by its view, faded by
+ * the game's own shader.
  *
  *   driftwood                          real time, until the window closes
  *   driftwood --headless --updates N   N updates as fast as they run (--input, --shots, --sound: docs/api.md 10)
@@ -19,6 +21,7 @@
  * At exit it prints a hash of its state: the same input gives the same state however the threads ran.
  */
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -258,9 +261,13 @@ static uint64_t pictures;
 /* ---- what the picture is made from ------------------------------------------------------------------------------ */
 
 static npce_canvas canvas;                    /* the page's picture and text, 256 x 256 dots (zeroed, as canvas.h asks) */
-static npce_tiles canvas_set, title_set, ui_set;
-static npce_map canvas_map, title_map, ui_map, words_map;
-static uint32_t title_tiles, boxed;      /* the font's second copy in ui_set, on its own ground */
+static npce_tiles canvas_set, ui_set;
+static npce_map canvas_map, ui_map, words_map;
+static uint32_t boxed;                   /* the font's second copy in ui_set, on its own ground */
+static npce_image title_image;           /* the title picture: a byte a pixel, palette entries 16 to 31 */
+static npce_draw_list title_list;        /* the title: the picture, and the crystals in front of it */
+static npce_mesh crystal;
+static npce_shader crystal_shader;
 static uint32_t title_rgb[16], canvas_rgb[16];
 
 static const uint32_t canvas_colours[16] = {
@@ -298,6 +305,8 @@ static void text_at(npce_map map, uint32_t first, int x, int row, const char *s,
     }
 }
 
+static void make_crystal(void);
+
 static void font_into(npce_tiles tiles, uint32_t first, uint8_t paper)
 {
     uint32_t k;
@@ -310,18 +319,14 @@ static void font_into(npce_tiles tiles, uint32_t first, uint8_t paper)
 
 static void make_picture_sets(void)
 {
-    static uint8_t tiles[1024 * 32];
-    static uint8_t words[32 * 26 * 2];
+    static uint8_t tiles[64], title[SCREEN_W * SCREEN_H];
     uint8_t pal[64];
-    uint32_t n, i;
-    n = read_asset("title.tiles", tiles, sizeof tiles);
-    title_tiles = n / 32;
-    title_set = npce_tiles_create(8, title_tiles, 1);
-    npce_tiles_write(title_set, 0, tiles, title_tiles, NPCE_TILES_PLANAR);
-    title_map = npce_map_create(32, 32);
-    n = read_asset("title.map", words, sizeof words);
-    npce_map_write_pce(title_map, 0, 0, 32, n / 64, (const uint16_t *)(const void *)words);
+    uint32_t i;
+    read_asset("title.img", title, sizeof title);
+    title_image = npce_image_create(SCREEN_W, SCREEN_H, NPCE_IMAGE_INDEXED);
+    npce_image_write(title_image, title);
     read_asset("title.pal", pal, sizeof pal);
+    make_crystal();
     for (i = 0; i < 16; i++)
         title_rgb[i] = (uint32_t)(pal[i * 4] | pal[i * 4 + 1] << 8 | pal[i * 4 + 2] << 16);
     memcpy(canvas_rgb, canvas_colours, sizeof canvas_rgb);
@@ -337,6 +342,79 @@ static void make_picture_sets(void)
     npce_tiles_write(ui_set, boxed + 1 + 4 * font.codes, tiles, 1, NPCE_TILES_PACKED);
     ui_map = npce_map_create(32, 32);
     words_map = npce_map_create(32, 32);
+}
+
+/* ---- the title's crystals -------------------------------------------------------------------------------------- */
+
+/* a crystal: an octahedron, its points 1 apart from its centre and its top and foot 1.6, each face of its own shade,
+   lit from the upper left (the moon's side) */
+static void make_crystal(void)
+{
+    static const float pt[6][3] = { { 1, 0, 0 }, { 0, 0, 1 }, { -1, 0, 0 }, { 0, 0, -1 }, { 0, -1.6f, 0 }, { 0, 1.6f, 0 } };
+    static const uint32_t shade[8] = { 0xFFE8F4FFu, 0xFFB8D8F0u, 0xFF8CB8E0u, 0xFFC8E4F8u,
+                                       0xFF6C98C8u, 0xFF507CB0u, 0xFF3C6098u, 0xFF5888BCu };
+    npce_mesh_vertex v[24];
+    int f, k;
+    memset(v, 0, sizeof v);
+    for (f = 0; f < 8; f++) {
+        const int a = f % 4, b = (f + 1) % 4, tip = f < 4 ? 4 : 5;
+        const int idx[3] = { tip, a, b };
+        for (k = 0; k < 3; k++) {
+            v[f * 3 + k].x = pt[idx[k]][0];
+            v[f * 3 + k].y = pt[idx[k]][1];
+            v[f * 3 + k].z = pt[idx[k]][2];
+            v[f * 3 + k].colour = shade[f];
+        }
+    }
+    crystal = npce_mesh_create(24);
+    npce_mesh_write(crystal, v, 24);
+    crystal_shader = npce_shader_load("crystal");
+    title_list = npce_draw_list_create();
+}
+
+/* the title's list: the picture as a quad textured with the title image at the list's far end (z 1), then five crystals
+   in a ring about a point over the sea, the view going round them once in 20 seconds, so the ring turns; nearer than the
+   picture at every point (z = 1 - 2 / Z, Z from 4 to 8: 0.5 to 0.75) */
+static void draw_title_list(float between)
+{
+    static const npce_instance ring[5] = { { 0, -0.2f, 1.6f, 0.5f }, { 1.52f, 0.25f, 0.49f, 0.4f }, { 0.94f, -0.1f, -1.29f, 0.55f },
+                                           { -0.94f, 0.3f, -1.29f, 0.35f }, { -1.52f, 0.05f, 0.49f, 0.45f } };
+    npce_vertex q[6];
+    npce_material m;
+    npce_view view;
+    const float a = ((float)g.updates + between) * 6.2831853f / (20.0f * UPDATE_HZ), c = cosf(a), sn = sinf(a), r = 6.0f;
+    int k;
+    npce_draw_list_clear(title_list, SCREEN_W, SCREEN_H);
+    memset(q, 0, sizeof q);
+    q[1].x = q[3].x = q[4].x = SCREEN_W;
+    q[2].y = q[4].y = q[5].y = SCREEN_H;
+    for (k = 0; k < 6; k++) {
+        q[k].z = 1.0f;
+        q[k].u = q[k].x;
+        q[k].v = q[k].y;
+    }
+    memset(&m, 0, sizeof m);
+    m.image = title_image;
+    npce_draw_tris(title_list, q, 6, &m);
+    /* the eye on a circle of radius 6 about the ring's centre, looking at it */
+    memset(&view, 0, sizeof view);
+    view.eye[0] = -r * sn;
+    view.eye[2] = -r * c;
+    view.rot[0] = c;  view.rot[2] = -sn;
+    view.rot[4] = 1.0f;
+    view.rot[6] = sn; view.rot[8] = c;
+    view.f = 110.0f;
+    view.cx = 112.0f;
+    view.cy = 52.0f;
+    view.near = 1.0f;
+    view.depth_a = 1.0f;
+    view.depth_b = 2.0f;
+    view.depth_max = 0.99f;
+    memset(&m, 0, sizeof m);
+    m.shader = crystal_shader;
+    m.inputs[0] = (float)g.fade / 16.0f;
+    m.inputs[1] = a * 3.0f / 6.2831853f;             /* a glint crosses the ring three times a turn */
+    npce_draw_mesh(title_list, crystal, &view, ring, 5, &m);
 }
 
 /* ---- the canvas: each page's picture --------------------------------------------------------------------------- */
@@ -928,7 +1006,6 @@ static void draw(float between)
     npce_screen screen;
     npce_layer front, back;
     uint32_t border = 0x3A2A1A, backdrop;
-    (void)between;
     pictures++;
     memset(&screen, 0, sizeof screen);
     screen.width = SCREEN_W;
@@ -956,8 +1033,8 @@ static void draw(float between)
     front.map = words_map;
     draw_words();
     if (g.screen == TITLE) {
-        back.tiles = title_set;
-        back.map = title_map;
+        draw_title_list(g.paused ? 0.0f : between);
+        back.draw_list = title_list;
     } else if (g.screen == PAGE) {
         npce_canvas_write(&canvas, canvas_set, 0);
         back.tiles = canvas_set;

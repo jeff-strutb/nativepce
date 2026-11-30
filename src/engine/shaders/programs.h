@@ -8,6 +8,12 @@
 #define P_TILES 1       /* a layer's tiles with some texels 0 (mixed): an instance a tile */
 #define P_TILES_SOLID 2 /* a layer's tiles with no texel 0 (solid): tiles.vert, a fragment stage that rejects nothing */
 #define P_SPRITES 3     /* sprites: an instance a piece */
+#define P_IMAGE 4       /* an image as a layer: an instance a strip's rectangle */
+#define P_LIST 5        /* a draw list's triangles */
+#define P_LINES 6       /* a draw list's lines, as quads a list pixel wide */
+#define P_LIST_MESH 7   /* a draw list's instanced mesh: projected in the vertex stage, list.frag's fragment stage */
+#define P_PLACED 8      /* a draw list drawn into a side target of its own, placed where its layer is */
+#define P_OVERLAY 9     /* an overlay in window pixels */
 
 /* the stencil's bits in the window's target */
 #define SB_SPRITE 1     /* a sprite's pixel is here: those after it in the list are hidden (each set's in turn) */
@@ -16,5 +22,6 @@
 #define SB_LAYER_0 4            /* set 0's layer */
 #define SB_SPRITE_WON_1 8       /* set 1's sprite */
 #define SB_LAYER_1 16           /* set 1's layer */
+#define SB_GROUP 32     /* a draw list's strips of one group: the list is drawn once, kept to them (compose.c groups) */
 
 #endif

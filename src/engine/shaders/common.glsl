@@ -6,9 +6,12 @@
 
 layout(std140, binding = 0) uniform D { vec4 f[8]; ivec4 i[8]; } u;
 layout(std430, binding = 1) readonly buffer W { uint w[]; } data;
-layout(binding = 2) uniform sampler2D tc0;     /* the palette: 512 entries in a row, as the window shows them */
-layout(binding = 5) uniform usampler2D ti0;    /* a tile set's texels: its atlas */
-layout(binding = 6) uniform usampler2D ti1;    /* a layer's map */
+layout(binding = 2) uniform sampler2D tc0;     /* the palette: 512 entries in a row, as the window shows them, a row a
+                                                  version (a draw list's: its full-colour image; placed: the side target;
+                                                  an overlay: its image) */
+layout(binding = 3) uniform sampler2D tc1;     /* a draw list's palette; an image layer's full-colour image */
+layout(binding = 5) uniform usampler2D ti0;    /* a tile set's texels: its atlas; an indexed image */
+layout(binding = 6) uniform usampler2D ti1;    /* a layer's map; a mesh's vertices */
 layout(binding = 7) uniform usampler2D ti2;    /* a tile set's classes: a texel a tile, at the tile's place in the atlas's grid */
 
 /* a normalised point (-1 to 1, y down) as the clip space of the target it is
@@ -36,6 +39,12 @@ vec4 clip_at(vec2 p, float depth)
     return oriented(p * (2.0 / u.f[1].xy) - 1.0, depth);
 }
 
+/* a target pixel's position as window pixels, u.f[0].xy the target's size (unturned): an overlay */
+vec4 clip_at_target(vec2 p)
+{
+    return oriented(p * (2.0 / u.f[0].xy) - 1.0, 0.0);
+}
+
 /* the corner of a quad that vertex i of 6 is: two triangles */
 vec2 corner(int i)
 {
@@ -57,6 +66,23 @@ int imod(int a, int m) { int r = a % m; return r < 0 ? r + m : r; }
 int fdiv(int a, int m) { return (a - imod(a, m)) / m; }
 
 uint word(int k) { return data.w[k]; }
+float wordf(int k) { return uintBitsToFloat(data.w[k]); }
+
+/* the palette version at point p of the frame (its units), for the draws that are not kept to one strip's values (an
+   image layer, a draw list): the draw's own, u.i[7].z - 1, where every row and column it covers has one (u.i[7].z 0
+   where not); else as its row has it: the frame's words from u.i[7].w hold two a row (its
+   first entry's word, its entries), an entry the unit of the frame the version starts at and the version (compose.c) */
+int row_palette(vec2 p)
+{
+    if (u.i[7].z > 0)
+        return u.i[7].z - 1;
+    int r = clamp(int(floor(p.y)), 0, int(u.f[1].y) - 1), k = u.i[7].w + r * 2;
+    int first = int(word(k)), n = int(word(k + 1)), pal = int(word(first + 1));
+    for (int i = 1; i < n; i++)
+        if (p.x >= float(int(word(first + i * 2))))
+            pal = int(word(first + i * 2 + 1));
+    return pal;
+}
 
 /* palette entry e (0-511) of version v, the palette's row by line changes (picture.c), as the window shows it */
 vec3 palette_of(uint e, int v)

@@ -4,7 +4,8 @@
  * is ever pressed except what a script injects. For tests and for
  * comparisons with the original.
  *
- * PORT_SAVEDIR names the save folder (default build/<dir>/save).
+ * PORT_SAVEDIR names the save folder (default build/<dir>/save). The game's
+ * files are its package's, as on every host (PORT_RESDIR overrides).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,10 +69,71 @@ void *host_vulkan_loader(void)
 /* no window, so no display (rr_vulkan.c's surface on Linux) */
 void *host_x11_display(void) { return NULL; }
 
+/* where the program's own files are (host.h): PORT_RESDIR's folder when it is set, else the game's package as the
+   other hosts have it: the program's folder (what tools/npce-build headless makes), or, for a program inside a macOS
+   app bundle, its Contents/Resources; the working folder only when the program's place cannot be read */
+#if defined(_WIN32)
+static int program_path(char *out, size_t n)
+{
+    DWORD k = GetModuleFileNameA(NULL, out, (DWORD)n);
+    return k > 0 && k < n;
+}
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+static int program_path(char *out, size_t n)
+{
+    uint32_t size = (uint32_t)n;
+    char raw[1024];
+    uint32_t rs = sizeof raw;
+    if (_NSGetExecutablePath(raw, &rs) != 0)
+        return 0;
+    if (!realpath(raw, out)) {
+        if (strlen(raw) >= size)
+            return 0;
+        strcpy(out, raw);
+    }
+    return 1;
+}
+#else
+#include <unistd.h>
+static int program_path(char *out, size_t n)
+{
+    ssize_t k = readlink("/proc/self/exe", out, n - 1);
+    if (k <= 0)
+        return 0;
+    out[k] = 0;
+    return 1;
+}
+#endif
+
 const char *host_resource_dir(void)
 {
+    static char here[1024];
     const char *e = getenv("PORT_RESDIR");
-    return e ? e : ".";
+    char *s;
+    size_t len;
+    if (e)
+        return e;
+    if (here[0])
+        return here;
+    if (!program_path(here, sizeof here)) {
+        strcpy(here, ".");
+        return here;
+    }
+    s = strrchr(here, '/');
+#ifdef _WIN32
+    if (!s || strrchr(here, '\\') > s)
+        s = strrchr(here, '\\');
+#endif
+    if (s)
+        *s = 0;
+    else
+        strcpy(here, ".");
+    /* a program inside a macOS app: its files are in Contents/Resources, beside Contents/MacOS */
+    len = strlen(here);
+    if (len >= 15 && !strcmp(here + len - 15, "/Contents/MacOS") && len + 5 < sizeof here)
+        strcpy(here + len - 5, "Resources");
+    return here;
 }
 
 const char *host_save_dir(void) { return s_save; }

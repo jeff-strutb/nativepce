@@ -17,9 +17,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 **The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
 changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5), the PSG with the music code
 (stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built, and
-the hosts and backends have been built and run where this Mac and two test machines allow (stage 9: What has been run).
-Not built: `api.md` section 4 (images, draw lists, game shaders, meshes) and the overlays of section 5, which `npce.h`
-declares. What is here is stages 0 to 10, 12 and 15 of the plan, and API 1.1:
+the hosts and backends have been built and run where this Mac and two test machines allow (stage 9: What has been run),
+and `api.md` section 4 (images, draw lists, game shaders, meshes) with the overlays of section 5 (stage 17). What is
+here is stages 0 to 10, 12, 15 and 17 of the plan, and API 1.1:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -39,7 +39,7 @@ declares. What is here is stages 0 to 10, 12 and 15 of the plan, and API 1.1:
   palette are textures on the GPU and only changes cross; the layer is an instance a tile, sprites an instance a piece,
   priority is depth, the first sprite to show a pixel keeps it by a stencil bit, the backdrop and border are rectangles
   of their palette entries. Everything is drawn at the window's resolution; nothing makes a picture of the console's
-  size. Not built: grey (no settled rule, C-8), an image or draw list as a layer (section 4). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
+  size. Not built: grey (no settled rule, C-8). A colour's 3-bit step is shown at n x 255 / 7 (the engine's own rule, open for the
   maintainer: the console's levels are unsourced, C-1).
 - **Changes by line (stage 4):** `npce_line`, `npce_line_from` and `npce_lines` for every field of `api.md` 3.6 that
   the one layer and sprite set have: the layer's scroll (with V-5's value + 1), enable, planes and fractions; the
@@ -59,7 +59,7 @@ declares. What is here is stages 0 to 10, 12 and 15 of the plan, and API 1.1:
   the rate the game names, takes the game's messages from a one-way queue, and plays the PSG's voices: the 32-step
   wave, the period, the level and the two balances, direct mode and `npce_psg_play`, noise, modulation,
   `npce_psg_read`, mute and the voice limit. Each voice is worked out at its own counts with exact phase and band-limited
-  straight to the device's own rate (decision D; Sound, below). Section 4's calls are declared and not defined.
+  straight to the device's own rate (decision D; Sound, below).
 - **ADPCM, the sample voices and the music player (stage 7):** `src/engine/sound.c` (`api.md` 6.4: ADPCM decoded by the
   chip's rule, 16-bit and step samples, the sixteen rates and any rate, the three ends, stop, volume, fade, the reads and
   the limits) and `src/engine/music.c` with `decoders.c` (6.6: WAV and FLAC from the game's package, and nothing else,
@@ -80,6 +80,20 @@ declares. What is here is stages 0 to 10, 12 and 15 of the plan, and API 1.1:
   and instruments; pitch and tempo are computed); `npce_font` (a font the game supplies, in the module's own format);
   `npce_canvas` (the card's drawing on a bitmap of the module's own). Each is held to the card's own C, run as it is
   (Checks, the modules). For converting a game: The modules, below.
+- **The drawing pipeline (stage 17):** `src/engine/draw.c` (the calls of `api.md` 4 and `npce_overlay_set`, and their
+  objects) and `compose.c` (where they go in the picture), with the programs `image`, `list`, `lines`, `list_mesh`,
+  `placed` and `overlay` in `src/engine/shaders`, brought across from nativeshvc's (where they lived in the files that
+  draw the SNES's picture, which were not copied at stage 0) and fitted to this engine's picture: an image or a draw list
+  takes a layer's place, for layer 0 and layer 1. A list is the game's own triangles, lines and instanced meshes drawn as
+  native geometry at the window's resolution, in the picture's one pass, its depths in a slice between its set's sprites
+  in front and behind; it is kept to its layer's strips, so the windows' regions, a layer turned off by line and each
+  line's own width and border apply to it, and it reads the palette as each row has it. With fewer samples than the
+  picture's, a depth of its own, or in a SuperGrafx picture with another order than the plain one, it is drawn first into
+  a window-sized target of its own and placed where its layer is (one pass more, only on those pictures). Game shaders
+  in the engine's one shading language are compiled by `tools/npce-shaders` for Metal, Vulkan and Direct3D 12 from one
+  source, and `npce_game()`'s `SHADERS` folder is compiled at build time. The whole design, its costs and the readings
+  chosen where the API is silent: The drawing pipeline, below. Checked on Metal, Vulkan (MoltenVK, AMD on Windows, lavapipe
+  on Linux) and Direct3D 12 (Checks; What has been run). Overlays are blended, as nativeshvc's (the maintainer).
 - **The examples (stage 15):** two small original games, [examples/glowjar](examples/glowjar) and
   [examples/driftwood](examples/driftwood), that use the API together as a game does, built for every platform and run
   on three machines (The examples, below, with what they found).
@@ -200,15 +214,16 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
 ## Layout
 
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
-    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound, the music player
-                             and its decoders; the resampler
+    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the drawing pipeline (draw.c),
+                             the sound, the music player and its decoders; the resampler
     third_party/             the two sound-file decoders (WAV, FLAC), unmodified, the commit and hashes in its README
     src/modules              the optional modules converted from the card's shared code (songs, font, canvas)
     include/npce             the API's header, 1.1, and one header for each module
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
                              music (the sample voices, ADPCM and the music player), feature (input and saves),
                              modules (the song player, the font and the canvas, against the card's own C),
-                             kit (the guides against the record and the headers, their examples, the two tools)
+                             kit (the guides against the record and the headers, their examples, the two tools),
+                             draw (the drawing pipeline: nativeshvc's own checks of it, and its place in this picture)
     examples/                two small original games that use the whole API (stage 15): glowjar, driftwood
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract, the conversion guide and the
@@ -418,6 +433,61 @@ passed unchanged. With them, as at stage 12: `scenes.py --player` on Metal (56 C
 `--prove-sound`, `music.py --prove`, `feature.py --prove` (17 plants), `modules.py --prove` and `kit.py --prove`. Not
 run: Windows, Linux, iOS and Android; no host's code changed, but the two calls are built there only with the engine.
 
+## The drawing pipeline (stage 17)
+
+`api.md` section 4 and the overlays of section 5, brought across from nativeshvc (`fe9be79`, API 6.15), where they lived
+in `picture.c` and `compose.c` among the SNES's picture and were therefore not copied at stage 0 (the plan wrongly listed
+them as copied until stage 15 found them declared and defined nowhere). The calls and objects are `src/engine/draw.c`;
+where they go in the picture is `compose.c`; the programs are `image`, `list`, `lines`, `list_mesh` (projected on the
+GPU, cut by clip distances) with `list_fs.glsl`, `placed` and `overlay` (`src/engine/shaders`). The renderer needed
+nothing new: its side targets, a list's own depth, culling, bias and game shaders came at stage 0; the Vulkan backend's
+check for `shaderClipDistance` before it builds the mesh program, dropped then, is back. `npce_layer_set` takes an image
+or a draw list for layer 0 or layer 1.
+
+**Where each sits in the one pass** (the GPU makes every pixel, at the window's resolution; nothing is drawn at the
+console's size and scaled; no pixel is made on the CPU, which only places geometry and writes the words it reads):
+
+| Piece | In the picture |
+|---|---|
+| An image in a layer's place | A quad over each rectangle of the layer's strips, drawn as the layer's tiles are (the same depth, the same draw state in each of the three SuperGrafx orders), its texels placed by the strip's scroll as a map's, the image's size over the picture's a pixel |
+| A draw list, order `NPCE_ORDER_FIRST_FRONT` (every PC Engine picture) | In the pass, its z mapped into a slice of a sixteenth between its set's sprite in front and sprite behind (set 0: 0.4376 to 0.5, between 0.25 and 0.75; set 1: 0.8126 to 0.875, between 0.8 and 0.9), so a sprite in front covers it, a sprite behind shows only through its see-through, and set 1 stays behind set 0. Drawn once for all its strips, kept to them by stencil bit `SB_GROUP` (32, unused before), set over the strips' rectangles and cleared after; the sprites' bit and the orders' bits are untouched |
+| A draw list in a picture with another order anywhere | Drawn first into a side target, then placed as a quad over each rectangle of its strips at its layer's depth: to the order's stencil steps (each set's winner recorded with depth, then each set's colour drawn with depth off) it is what a layer's texels are. In the pass it could not be: the colour step draws with depth off and the depth then holds the other set's band, so the list's own depths would be lost |
+| A list with fewer samples than the picture's, or a depth of its own | The same: a side target at its samples (with 32-bit float depth for its own), placed at its layer's depth |
+| Windows and regions, a layer off by line, each line's width, pixel width and border | Each list or image draw is kept to its layer's strips, which are cut by the regions where its set is hidden and by each line's own picture, as a layer's tiles are |
+| A change of the palette by line across a list | Read by row in the list's draws (a table of each row's palette versions by the unit each starts at), so the list is not split |
+| Pixel widths and the border | A list's `width` x `height` pixels lie over the picture as `npce_screen_set` gives it: the screen's `width` pixels of its `pixel_width` from `border_left`, and its lines from `border_top`, in the frame's units (a quarter of a `NPCE_PIXEL_256` pixel); a line of another width, border or picture width only cuts it. `npce_pixel()` gives the list's own pixel whatever these are |
+| Overlays | A quad each in the window's pixels, after the picture, in the same pass |
+
+**What each costs**, in passes and draws:
+
+| Piece | Cost |
+|---|---|
+| An image in a layer's place | One draw of one quad for each rectangle of its strips (one, in a picture with no change by line or region); its texture sent once, when written |
+| A draw list in the pass | One draw for each call that drew into it (`npce_draw_tris`, `_lines`, `_image`, `_mesh`) and two stencil-only draws of its strips' rectangles; its vertices put in the frame's words once a picture (28 bytes a vertex) |
+| A list drawn apart (fewer samples, its own depth, or another order) | One window-sized pass more, at its samples, with a draw for each of its calls; then one quad for each rectangle of its strips in the picture's pass (two in a picture with another order: its winner, then its colour). At most 8 such lists a picture; the rest are drawn in the pass and the engine says so once |
+| An instanced mesh | One instanced draw for each `npce_draw_mesh`: 16 bytes an instance and 80 for the view in the frame's words; the mesh's vertices sent only when written |
+| A game's shader | No pass or draw more: it is the fragment stage of the list's own draws, one pipeline for each shader and state |
+| An overlay | One draw each |
+
+**Readings chosen where the API is silent**, each for the maintainer:
+
+1. **A list under another SuperGrafx order is drawn apart.** `api.md` 4 says a list with the picture's samples is drawn in the
+   picture's own pass; under `_SECOND_SPRITES_BETWEEN` or `_FIRST_SPRITES_BEHIND` (anywhere in the picture) it takes a
+   window-sized pass of its own, for the reason above.
+2. **An image in a layer's place is scrolled as a map**, by the layer's scroll, by line (with V-5's value + 1) and its
+   fractions, repeating or not by `outside`. nativeshvc's image layer covers its screen and is not scrolled; at scroll 0
+   the two are the same.
+3. **A list is not scrolled** by its layer's scroll (as nativeshvc's): the game places its own drawing.
+4. **A list lies over the picture, not the border**, at the screen's own pixel width; a line of another pixel width or
+   border keeps the list where it is and is cut to its own picture (`place.c` scenario 11 holds this).
+5. **An indexed image's texel n is palette entry n**, 0 to 255: the layers' sixteen palettes. The sprites' (256 to 511)
+   cannot be reached from an indexed image.
+6. **Grey** (3.1) applies to a list as to its layer, and like the layer's is not drawn until C-8 has a rule.
+
+**Overlays are blended** (the maintainer, 2026-11-30: "Blended, as built"): as nativeshvc's, the overlay's alpha and
+its image's, filtered, over the picture (`RR_BLEND_OVER`), any alpha from 0 to 1. They are the one blended drawing; the
+picture and every draw list keep a see-through share as a whole number of the pixel's samples.
+
 ## The examples (stage 15)
 
 Two small original games, [examples/glowjar](examples/glowjar) (a HuCard's manner: the picture, the PSG, input and saves)
@@ -459,7 +529,7 @@ found is below.
   A3; the pause silent; the ending's fade over 4 s.
 - **The sources**: neither has any `#if`, `#ifdef` or other conditional line, or any platform's name; neither includes
   anything but `npce/npce.h`, the modules' headers and the C library. Every file of Driftwood's `data/` is made by
-  `make_data.py`, which makes the same bytes on each run; Glowjar reads no file.
+  `make_data.py`, which makes the same bytes on each run; Glowjar read no file (from stage 17 it reads its moon's shader).
 - **The existing suites**, on the engine as changed below, all passed on macOS: `scenes.py --player` on Metal (all 56
   COMPARE held), its `--prove` and `--prove-sound` (each plant failing, only where planted), `look.py` and `look.py --sgx`
   at both sizes (no blue, no red, no seam), `music.py --prove` and `feature.py --prove` (with the app) on a debug build
@@ -479,9 +549,12 @@ found is below.
    now gives Apple's linker `-no_warn_duplicate_libraries` (`CMakeLists.txt`); nothing else changes.
 
 **What the API lacked, made awkward or did not say**, each with what the examples did and a proposal; nothing here was
-changed in the engine:
+changed in the engine at stage 15. At stage 17 the first was built, the sixth and seventh were found to be the engine
+differing from its own documents and were fixed, and the rest, each needing an addition to the API or a decision, were put
+to the maintainer with these proposals (stage 17's report):
 
-1. **Section 4 is not built, nor `npce_overlay_set`.** Every call of `api.md` 4 (images, draw lists, game shaders,
+1. **Built at stage 17** (The drawing pipeline, above): Glowjar's far sky is now a draw list with a game shader, and
+   Driftwood's title its mesh. As stage 15 found it: **Section 4 is not built, nor `npce_overlay_set`.** Every call of `api.md` 4 (images, draw lists, game shaders,
    meshes, depth state) and the overlays of 5 are declared in `npce.h` and defined nowhere; `npce_layer_set` reports "an
    image or draw list as a layer is section 4's, not yet built". The stage asked for a draw list or game shader as
    nativeshvc's comet uses one, and touch buttons drawn as overlays: neither could be done. Glowjar's far sky is a tile
@@ -501,11 +574,16 @@ changed in the engine:
 5. **Keys type into the text buffer while text input is off**, up to 64 characters (`input.c`), so a game that turns
    it on first reads letters typed long before (a replay's S and L, here). Driftwood reads the buffer empty first.
    Proposal: empty it at `npce_text_input(1)`, or type only while it is on.
-6. **A headless build does not find its own files.** The null host reads files from the working folder or
+6. **Fixed at stage 17:** the null host now reads the game's files from its package, as `host.h` and `api.md` 8 say
+   (the program's folder, or a macOS app's `Contents/Resources`; `PORT_RESDIR` still overrides), and `feature.py` holds
+   it (the program beside its files, run from another folder; a plant reading the working folder fails). As stage 15
+   found it: **A headless build does not find its own files.** The null host reads files from the working folder or
    `PORT_RESDIR`, not from the package `npce-build headless` makes, so the conversion guide's check command fails for a
    game with files; `PORT_RESDIR` and `PORT_SAVEDIR` are not in `api.md` or the guide. Proposal: the null host reading
    from the program's package as the others do, or both settings documented.
-7. **`--shots` needs its folder to exist**, and otherwise prints "cannot write" for every picture and goes on.
+7. **Fixed at stage 17:** `--shots` makes its folder, each level of it, as `api.md` 10's "writes the same" asks, and
+   says once if a picture still cannot be written; `draw.py` holds it (each run into a folder not yet made; a plant not
+   making it fails). As stage 15 found it: **`--shots` needs its folder to exist**, and otherwise prints "cannot write" for every picture and goes on.
    Proposal: make the folder, or stop with one message.
 8. **`npce_sprites_events` cannot be game state** in a game that interpolates: it answers for the list set in a picture,
    and how many pictures an update gets varies with timing. Not used. Proposal: say so in `api.md` 3.4 (it serves a
@@ -937,6 +1015,39 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
     declared function no library defines, the math's sine of 3 degrees one too large and its divide by 0 answered as C
     would, a PSG write planted in a copy of the engine's `sound.c`, a call removed from `every_entry.c`, a period write one
     count off and a wave a write short in `npce-check`'s input: each must fail.
+- **The drawing pipeline** (stage 17): `tests/draw/draw.py` compiles the check shaders (`tests/draw/shaders`) with
+  `tools/npce-shaders` for every backend and runs five programs headless, each holding its pictures to values worked out
+  by hand in its own comment; each run's pictures are kept, so `--compare` sets two backends' side by side:
+
+  ```bash
+  python3 tests/draw/draw.py --tests build/s17-metal/tests --out build/draw-metal --render metal --prove
+  ```
+
+  ```bash
+  python3 tests/draw/draw.py --compare build/draw-metal build/draw-d3d12
+  ```
+
+  - `features`, `mesh`, `depth` and `pixel` are nativeshvc's own checks of these, brought across with their values:
+    the exact rule, lines, a full-colour and an indexed image, a game's shader and an overlay; meshes against the same
+    triangles projected on the CPU, the near plane, kept and rewritten meshes and 4,096 instances; cull, bias, a kept
+    depth, equal depths and a list's own depth in both orders, its precision far away, and an image over drawing that
+    wrote depth; `npce_pixel()` in every kind of draw, with its own depth, its own samples and lists of other sizes, at
+    the screen's size and at 640 x 360 and 360 x 640. `depth`'s composed scenario is rewritten for this picture (a list
+    with and without its own depth between layer 0's sprites in front and behind and layer 1, a window's region cutting
+    it) and `pixel` has two more (the screen's pixels `_341`, and a border).
+  - `place` is this engine's: a list between a layer and its sprites and between the two layer sets, with a window's
+    regions, a region changed by line, the layer turned off by line, a line's width and a palette entry changed by line
+    across it, under each of the three SuperGrafx orders, at each pixel width with a border, at one sample and with a
+    depth of its own; a list on layer 1; two lists at once in the plain order and in another; an image as a layer scrolled
+    and split by line (V-5's value + 1); and a line of another pixel width cutting a list by its own picture.
+  - Every run writes its pictures with `--shots` into a folder not yet made, and must find them all there.
+  - `--prove`: in a copy of the engine, each must fail the checks named: the exact rule not moving x; a list's z reversed
+    in its slice; the front face's winding reversed; `depth_keep` writing depth; a mesh's instances at size 1; a list
+    placed from the screen's edge, not the picture's; no overlays; a list not kept to its strips; a list drawn apart
+    placed at the sprites' front depth; set 0's slice past its sprites behind; one palette version for a list's whole
+    box; an image layer not scrolled across, or its vertical scroll by line lost; `--shots` not making its folder; and, in
+    the shader tool, `npce_pixel()` half a pixel off. Through `tests/remote.py` the `--shots` plant cannot fail (the
+    wrapper makes the folder there) and is not run.
 - **On another machine** (stage 9): `tests/remote.py` runs the engine's check program on another machine while the
   check itself (its oracle, its comparisons, its verdicts) runs here, unchanged. A wrapper stands where the check expects
   the program: it sends the program's inputs over ssh (`--scene`, `--script`, `--input`, the files of `PORT_RESDIR`,
@@ -1308,3 +1419,30 @@ Stage 12, on macOS (Apple clang 21), 2026-11-30, headless:
   `music.py --prove`, `modules.py --prove` and `feature.py --prove` headless, all passing. Not run: `feature.py`'s half
   in the macOS app (`--app`), which was not rebuilt.
 - Not run: `npce-check` on a game's recordings (no game is converted), and the tools on any host but macOS.
+
+Stage 17, the drawing pipeline, on macOS (Apple clang 21), the Windows machine (AMD) and the Linux machine, 2026-11-30:
+
+- Built with no warnings: headless with Metal, with Vulkan (MoltenVK) and with no renderer; the Windows checks cross-built
+  here (Direct3D 12 and Vulkan), the Linux ones built there. The programs' three forms made by `src/render/shaders/build.sh`
+  with nativeshvc's `dxc`.
+- `tests/draw/draw.py`: `features`, `mesh`, `depth`, `pixel` (at the screen's size, 640 x 360 and 360 x 640) and `place`
+  pass on Metal, Vulkan (MoltenVK), Direct3D 12, Vulkan on Windows (AMD) and Vulkan on Linux (lavapipe). `--prove`: all 15
+  plants fail what they must on Metal; 14 on Direct3D 12 (the `--shots` plant is not run through `tests/remote.py`).
+  Two of my own expectations were wrong before any engine change and were corrected from the pixels: a sprite seen past a
+  line's width (`sprites_clip` 0, `api.md` 3.1), and a line count in `pixel.c` at a window size (300 x 500) where a list
+  pixel is 1.17 window pixels, too narrow for a line to cover a pixel's samples whole; that size was replaced by 360 x 640.
+  One plant first passed: `depth.c`'s scenario 34 drew at one sample, so into a side target, not the pass the plant moves;
+  it now asks for the picture's samples and the plant fails it.
+- Between backends: Metal and MoltenVK the same picture for picture; Direct3D 12 and Vulkan on the AMD GPU the same; Metal
+  against the AMD GPU and lavapipe, differences only at a geometric edge's pixel (4 samples against 8: at most 32 of 255),
+  at a list place that falls on a whole number (`pixel.c`'s shader's `floor`, which the check leaves to rounding), and in
+  `depth.c`'s cases marked "shows" that rounding decides (coplanar floors without bias, the far pair in NEAR_0).
+- The 56 COMPARE scenes on Metal and Direct3D 12: verdicts the same as before the stage, every one of the 62 engine
+  pictures the same byte for byte on both; `--prove` and `--prove-sound` fail every plant there. `music.py --prove`,
+  `feature.py --prove` (with the app), `modules.py --prove` and `kit.py --prove` pass on macOS.
+- The examples, from their replays, headless with Metal and with no renderer, with no `PORT_RESDIR` (their files and
+  shaders from their packages): Glowjar `8e4d43b60d2e24d6`, Driftwood `a896abdcb13766ca`, the same as before the stage.
+  Their pictures looked at, at the screen's size and at 1,280 x 720: the far sky's hills, stars and moon; the title's
+  crystals.
+- Not run: a window for this stage (the pictures are headless reads), a phone, the examples on Windows and Linux.
+

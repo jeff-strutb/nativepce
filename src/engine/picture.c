@@ -77,6 +77,7 @@ static void *grow(void *p, size_t *cap, size_t want, size_t size)
 
 /* ---- textures ---- */
 uint32_t eng_texture_id(void) { return ntextures++; }
+rr_frame *eng_frame_now(void) { return &frames[cur]; }
 
 void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format, int flags)
 {
@@ -365,7 +366,13 @@ void npce_layer_set(uint8_t n, const npce_layer *l)
         return;
     }
     if (l->image.id || l->draw_list.id) {
-        eng_report("npce_layer_set", "an image or draw list as a layer is section 4's, not yet built");
+        /* an image or a draw list in the place of tiles and map (api.md 3.3, 4): one of them */
+        if ((l->image.id && l->draw_list.id) || l->image.id >= eng_nimages || l->draw_list.id >= eng_nlists) {
+            eng_report("npce_layer_set", "image %u, draw list %u: one or the other, made by the game", l->image.id,
+                       l->draw_list.id);
+            return;
+        }
+        layers[n] = *l;
         return;
     }
     if (l->enabled && (!l->tiles.id || l->tiles.id >= eng_ntiles || eng_tiles_of[l->tiles.id].size != 8 || !l->map.id ||
@@ -736,9 +743,10 @@ static void inspect(FILE *f)
             screen.border_top, screen.border_bottom, (double)screen.aspect);
     fprintf(f, "  limits cells %u clip %u\n", limits.sprite_cells_per_line, limits.sprites_clip);
     for (k = 0; k < 2; k++)
-        fprintf(f, "  layer %u enabled %u tiles %u map %u scroll %d,%d sub %d,%d outside %u planes %u\n", k, layers[k].enabled,
-                layers[k].tiles.id, layers[k].map.id, layers[k].scroll_x, layers[k].scroll_y, layers[k].scroll_x_sub,
-                layers[k].scroll_y_sub, layers[k].outside, layers[k].planes);
+        fprintf(f, "  layer %u enabled %u tiles %u map %u image %u list %u scroll %d,%d sub %d,%d outside %u planes %u\n", k,
+                layers[k].enabled, layers[k].tiles.id, layers[k].map.id, layers[k].image.id, layers[k].draw_list.id,
+                layers[k].scroll_x, layers[k].scroll_y, layers[k].scroll_x_sub, layers[k].scroll_y_sub, layers[k].outside,
+                layers[k].planes);
     fprintf(f, "  windows right %d %d regions %u %u %u %u\n", windows.right[0], windows.right[1], region_pack(&windows.region[0]),
             region_pack(&windows.region[1]), region_pack(&windows.region[2]), region_pack(&windows.region[3]));
     fprintf(f, "  palette");
@@ -995,6 +1003,7 @@ rr_frame *eng_picture_end(void)
     p.sw = sw;
     p.sh = sh;
     p.uw = sw * ENG_UNITS(screen.pixel_width);
+    p.pixel_width = screen.pixel_width;
     p.blank = screen.blank != 0;
     p.limits = limits;
     for (k = 0; k < 2; k++) {
@@ -1006,6 +1015,7 @@ rr_frame *eng_picture_end(void)
     p.parts = parts;
     p.states = states;
     p.palette_tex = palette_tex;
+    p.overlays = eng_overlays;
     done->width = p.sw;         /* the renderer's units for a target of no size given: the screen's own pixels */
     done->height = p.sh;
     done->aspect = eng_picture_aspect();

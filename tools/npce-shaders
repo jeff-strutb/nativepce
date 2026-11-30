@@ -6,40 +6,34 @@ RENDER, the build's renderer, is d3d12.
 
 A shader is a fragment-only subset of GLSL 4.5 that defines
 vec4 shade(vec2 uv): the colour of a draw list's pixel at the material's
-texture coordinate uv, its alpha how much of the pixel it covers (0 none).
-It takes the place of the fragment stage of the engine's draw-list program
-(src/engine/shaders/list_fs.glsl), so it reads that program's uniforms and inputs,
-and its colour goes through the colour maths of the picture's settings
-(src/engine/shaders/maths.glsl) as that program's does:
-the engine provides npce_image(ivec2), the material's image's texel (an
-indexed image's through the palette, 0 see-through; the vertices' colour
-without an image), npce_input(int), its eight inputs, and npce_pixel(), the
-place of the pixel being shaded in the draw list's own pixels, the frame its
-vertices' x and y are given in (x right, y down, the centre of the first pixel at
-(0.5, 0.5)); it is the pixel's centre, not a sample's, whatever the picture's or
-the list's samples, size or shape, the display's turn, or the list's depth."""
+texture coordinate uv, its alpha how much of the pixel it covers (0 none),
+kept as a whole number of the pixel's samples, as every draw of a list's is
+(no blended drawing). It takes the place of the fragment stage of the
+engine's draw-list program (src/engine/shaders/list_fs.glsl), so it reads that
+program's uniforms and inputs: the engine provides npce_image(ivec2), the
+material's image's texel (an indexed image's through the palette, 0
+see-through; the vertices' colour without an image), npce_input(int), its
+eight inputs, and npce_pixel(), the place of the pixel being shaded in the
+draw list's own pixels, the frame its vertices' x and y are given in (x right,
+y down, the centre of the first pixel at (0.5, 0.5)); it is the pixel's
+centre, not a sample's, whatever the picture's or the list's samples, size or
+shape, the display's turn, or the list's depth. Adapted from nativeshvc's
+nshvc-shaders (same owner and licence), with the SNES's colour maths left out."""
 import os, shutil, subprocess, sys, tempfile
 
 PRE = '''#version 450
-#extension GL_GOOGLE_include_directive : require
 layout(std140, binding = 0) uniform D { vec4 f[8]; ivec4 i[8]; } npce_u;
 layout(std430, binding = 1) readonly buffer W { uint w[]; } npce_data;
 layout(binding = 2) uniform sampler2D npce_tex;
 layout(binding = 3) uniform sampler2D npce_palette;
 layout(binding = 5) uniform usampler2D npce_index;
-layout(binding = 11) uniform sampler2D npce_sub;
-layout(binding = 12) uniform sampler2D npce_aux;
 layout(location = 0) in vec2 npce_uv;
 layout(location = 1) in vec4 npce_colour;
 layout(location = 2) noperspective in vec2 npce_p;
 layout(location = 0) out vec4 npce_out;
-#define MATHS_U npce_u
-#define MATHS_DATA npce_data
-#define MATHS_SUB npce_sub
-#define MATHS_AUX npce_aux
-#include "maths.glsl"
+/* the palette's version at the frame's point p (src/engine/shaders/common.glsl row_palette) */
 int npce_row_palette() {
-    if (npce_u.i[7].x > 0) return npce_u.i[7].x - 1;
+    if (npce_u.i[7].z > 0) return npce_u.i[7].z - 1;
     int r = clamp(int(floor(npce_p.y)), 0, int(npce_u.f[1].y) - 1), k = npce_u.i[7].w + r * 2;
     int first = int(npce_data.w[k]), n = int(npce_data.w[k + 1]), pal = int(npce_data.w[first + 1]);
     for (int i = 1; i < n; i++)
@@ -57,20 +51,20 @@ vec4 npce_image(ivec2 p) {
     return texelFetch(npce_tex, p, 0);
 }
 float npce_input(int i) { return npce_u.f[4 + i / 4][i % 4]; }
-/* npce_p is the pixel's place in the picture's pixels (the vertex stage's list place times npce_u.f[6].xy, the picture's pixels a
-   list pixel, interpolated without perspective: affine in the screen, so exact at the pixel's centre, which is where it is
-   evaluated, extrapolated where the primitive does not cover the centre); divided by that, the list's pixels */
-vec2 npce_pixel() { return npce_p / npce_u.f[6].xy; }
+/* npce_p is the pixel's place in the frame's units (the vertex stage's list place times npce_u.f[6].xy, the frame's units
+   a list pixel, from npce_u.f[7].xy, interpolated without perspective: affine in the screen, so exact at the pixel's
+   centre, which is where it is evaluated, extrapolated where the primitive does not cover the centre); back in the list's
+   pixels */
+vec2 npce_pixel() { return (npce_p - npce_u.f[7].xy) / npce_u.f[6].xy; }
 #line 1
 '''
 POST = '''
 void main() {
-    vec2 hh = npce_half(npce_p);     /* before anything discards */
     vec4 c = shade(npce_uv);
     int n = int(clamp(c.a, 0.0, 1.0) * npce_u.f[0].z + 0.5);
     if (n <= 0) discard;
     gl_SampleMask[0] = n >= 31 ? -1 : int((1u << uint(n)) - 1u);
-    npce_out = npce_maths(clamp(c.rgb, 0.0, 1.0), npce_u.f[3].x, npce_p, hh);
+    npce_out = vec4(clamp(c.rgb, 0.0, 1.0), npce_u.f[3].x);
 }
 '''
 
@@ -81,7 +75,6 @@ def run(*cmd):
     return r.stdout
 
 def main():
-    engine = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'engine', 'shaders')
     if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     src, out = sys.argv[1:3]
@@ -100,8 +93,8 @@ def main():
             with open(frag, 'w') as f:
                 f.write(PRE + body + POST)
             spv = os.path.join(out, name + '.spv')
-            run('glslangValidator', '-V', '-DFRAG', '-I' + engine, '-o', spv, frag)
-            # the bindings as the engine's programs have them: buffers 0 and 1, textures and samplers 2, 3, 5, 11 and 12
+            run('glslangValidator', '-V', '-o', spv, frag)
+            # the bindings as the engine's programs have them: buffers 0 and 1, textures and samplers 2, 3 and 5
             with open(os.path.join(out, name + '.metal'), 'w') as f:
                 f.write(run('spirv-cross', spv, '--msl', '--msl-version', '20100', '--msl-decoration-binding'))
             if not dxc:
