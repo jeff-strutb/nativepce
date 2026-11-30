@@ -113,7 +113,7 @@ And one more:
 | Timer interrupt driving a sound driver | The music code's tick rate |
 | CD data reads | The game's packaged assets (`npce_asset_open`), as nativeshvc has them. No disc is read |
 | CD-DA play, pause, search | A music player over sound files the game packages: play, pause, stop, loop, a place to start from, volume. Subcode goes |
-| ADPCM: 64 KB, rates to 16 kHz, play, repeat, stop at length | Sample voices decoded by the chip's rule |
+| ADPCM: 64 KB, sixteen rates from about 2 kHz to about 32 kHz, play, stop at length or play on (repeat was the System Card's doing, not the chip's) | Sample voices decoded by the chip's rule, with a loop at the end as a setting (`hardware-rules.md` A-3 to A-5) |
 | The fader | The music player's and the voices' volume |
 | Pad, 6-button pad, multitap, mouse | Devices as they are; the game maps them |
 | Backup RAM, Memory Base 128 | Native save files (decision C) |
@@ -183,7 +183,7 @@ tools from nativeshvc at a named commit, renamed `npce`. Move the card (section 
 differing bytes and fails on a planted instruction, `cardmap.py --check` and the C compile pass, all from their
 new home.
 
-**1. The hardware's rules, then the API.** Read, do not run. Appendix A of this plan is written first: every
+**1. The hardware's rules, then the API.** Read, do not run. Appendix A of this plan ([`hardware-rules.md`](hardware-rules.md)) is written first: every
 feature of the hardware in scope (the video controller and colour encoder, the SuperGrafx's second set and
 priority controller, the sound generator, ADPCM, the pads and other devices, backup memory), each rule stated
 with where it comes from: the published documentation and reverse-engineering notes, Beetle PCE's source, and
@@ -208,6 +208,11 @@ engine plays.
   never made to match Beetle PCE for its own sake.
 - Nothing of the reference enters `src`. The engine implements the PC Engine's rules natively; it models no
   clock, cycle, bus or chip to agree with an emulator.
+- **More accurate than the reference where the documents prove it** (the maintainer, 2026-11-29: "we should aim to
+  be even more accurate than beetlepce if possible (and substantiated through proven reliable documentation!)").
+  Where a primary document (Hudson's or the chip maker's) or a hardware-tested note settles a rule and Beetle PCE
+  differs, the rule follows the document, and the scene is held to the document, not to Beetle PCE. Where the
+  documents themselves disagree, or say nothing, the rule stays OPEN.
 
 **3. The picture.** Tiles, maps, the layer, sprites with their priority and line limit, the palette, the three
 widths, overscan. *Done when:* every base scene matches the oracle byte for byte at the console's size on Metal,
@@ -289,3 +294,8 @@ Open:
 - Whether a game uses a music track's position as game state (a cutscene timed to its music). The music player
   gives its position; whether that is enough is not known until a game needs it.
 - The size of the work. No duration is claimed.
+
+## Appendix A. The hardware's rules
+
+In its own document, [`hardware-rules.md`](hardware-rules.md) (stage 1). [`api.md`](api.md) section 12 maps each of its
+rules to a call or lists it as retired.

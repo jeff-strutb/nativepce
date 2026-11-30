@@ -14,8 +14,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 ## Where it stands (2026-11-29)
 
-**The engine does not exist yet.** There is no API, no picture and no sound. What is here is stage 0 of
-the plan:
+**The engine does not exist yet.** Its API is written; nothing of the picture, sound or music player is built. What
+is here is stages 0 and 1 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -24,10 +24,15 @@ the plan:
   the loop, jobs, files and input (`src/engine`), the resampler (`src/dsp`) and the build tools. Nothing of the
   PC Engine is written on them. The renderer keeps only its own three programs; nativeshvc's SNES picture programs
   were not brought.
-- **A temporary stand-in,** so that the copied layers build and run before the engine exists: a provisional header
-  (`include/npce/npce.h`) holding only what those layers use, and a picture and sound that do nothing
-  (`src/engine/stub.c`). It is not the API, and it goes when stage 1 writes the API and stages 3 and 6 the picture
-  and the sound. `tools/npce-shaders` is copied but cannot run until the engine has a drawing program of its own.
+- **The hardware's rules and the API (stage 1), for review:** [docs/hardware-rules.md](docs/hardware-rules.md), every
+  rule of the hardware in scope with its source, some marked OPEN where the sources disagree;
+  [docs/api.md](docs/api.md), version 1.0, which maps every rule to a call or retires it;
+  [docs/contract.md](docs/contract.md); and the header, [include/npce/npce.h](include/npce/npce.h), which declares all
+  of 1.0.
+- **A temporary stand-in,** so that the copied layers build and run before the engine exists: a picture and sound
+  that do nothing (`src/engine/stub.c`). Most of the header's calls are declared and not yet defined. The stand-in
+  goes when stages 3 and 6 write the picture and the sound. `tools/npce-shaders` is copied but cannot run until the
+  engine has a drawing program of its own.
 - **The System Card 3.0 decompilation,** brought here from
   [rondoofblood](https://github.com/jeff-strutb/rondoofblood) with its history: [cards/super-3.0-j](cards/super-3.0-j).
 
@@ -97,10 +102,10 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
 
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
     src/engine, src/dsp      the loop, jobs, files, input, the temporary stand-in; the resampler
-    include/npce             the provisional header
+    include/npce             the API's header, 1.0
     tests/                   the one check so far: the engine links and its loop runs
     cards/                   the System Card records, one folder per card, and their tools
-    docs/                    the plan
+    docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
     references/              your card images (not tracked)
 
@@ -115,6 +120,9 @@ On macOS (Apple clang 21), 2026-11-29:
 - The engine, built headless with no renderer and headless with Metal (`-DNPCE_TESTS=ON`), with no warnings. On
   each, `tests/link --headless --updates 5` saw 5 updates and 5 draws in order and passed; asked for 0 updates it
   fails. The macOS window host on Metal builds and links.
+- With stage 1's header: it compiles on its own as C99, C11 and C++11 with no warnings, and the headless build with
+  no renderer links with it, with no warnings, and passes `tests/link --headless --updates 5`. The Metal and window
+  builds were not re-run with it.
 
 Not run: the macOS window host; the Vulkan and Direct3D 12 builds, and every host but macOS and headless. Nothing is
 drawn or heard: there is no picture or sound yet.
