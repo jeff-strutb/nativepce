@@ -324,8 +324,14 @@ Docs: [HU-PSG] 2.1.2, 2.1.5 (2), 2.1.6, 2.3 (P8-3, P8-4, P8-10); [PAT-4924744]; 
 **SETTLED:** by Hudson's manual, section 2.3 (P8-10), stated with its arithmetic. Beetle PCE differs in two ways and
 is set aside: it maps a balance step to a 1.5 dB count through a table that is not a constant 3 dB a step
 (`pce_psg.cpp:61-65`), and it silences at 31 of its 1.5 dB steps, 46.5 dB (`pce_psg.cpp:403-406`). [PCEDOC] Audio's
-reversed nibbles and 4-bit level are against Hudson, the patent and [DC-PSG]. **UNSOURCED:** the curve's real shape
-beyond the nominal steps.
+reversed nibbles and 4-bit level are against Hudson, the patent and [DC-PSG]. **OPEN (the curve):** Hudson gives
+"about" 1.5 dB and 3 dB a step, so the curve's real shape beyond the nominal steps is not proven either way; the engine
+is held to the nominal figures. What Beetle PCE showed (stage 6, `psg-level`, `psg-balance`, `psg-silence`, 2026-11-29):
+within 0.14 dB of the nominal figures to 31.5 dB, then further under them as the attenuation grows: 0.18 dB at 33 dB,
+0.19 at 36, 0.24 at 39, 0.27 at 42, 0.36 at 45, the same for a level, a balance or the PSG's balance at the same
+attenuation. Its own table's 2^(-1/4) unit, truncated to whole numbers, gives 0.13 at 33 dB and 0.17 at 45; the rest
+grows as its signal falls (its arithmetic past the voices' counts). Recorded as a WITNESS from 33 dB (the maintainer,
+2026-11-29).
 
 **P-6. When a volume change is heard.** Beetle PCE applies a change to one voice side at a time, in turn, about 256
 of its 7.16 MHz counts apart.

@@ -655,7 +655,8 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     auser = user;
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setChannelCount(b, 2);
-    AAudioStreamBuilder_setSampleRate(b, rate);
+    if (rate > 0)
+        AAudioStreamBuilder_setSampleRate(b, rate);      /* else the device's own */
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setDataCallback(b, audio_cb, NULL);
     if (AAudioStreamBuilder_openStream(b, &stream) != AAUDIO_OK) {
@@ -663,7 +664,8 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
         return 0;
     }
     AAudioStreamBuilder_delete(b);
-    return AAudioStream_requestStart(stream) == AAUDIO_OK;
+    rate = AAudioStream_getSampleRate(stream);
+    return AAudioStream_requestStart(stream) == AAUDIO_OK ? rate : 0;
 }
 
 void host_audio_close(void)

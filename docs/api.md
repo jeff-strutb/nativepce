@@ -553,18 +553,20 @@ void npce_psg_balance(uint8_t left, uint8_t right);
 npce_psg_state npce_psg_read(uint32_t v);
 ```
 
-- **A voice** plays its 32 steps, each 0-31 (P-1), at its period, in the console's units: a step every 2 x period counts
-  of the PSG's 3.58 MHz clock, so the wave's pitch is 111,861 / period Hz, and 0 is 4,096 (P-2). `npce_psg_wave` gives
+- **A voice** plays its 32 steps, each 0-31 (P-1), at its period, in the console's units: a step every `period` counts
+  of the PSG's 3.58 MHz clock (2 x period of its 7.16 MHz), so the wave's pitch is 111,861 / period Hz, and 0 is 4,096 (P-2). `npce_psg_wave` gives
   all 32 steps and sets the voice back to its first, which is what the console's wave writes did (P-3); a converted
   driver gathers the 32 values it wrote. That turning a voice on moves it one step (P-3) is Beetle PCE's alone,
   UNSOURCED, and the engine does not do it until it is sourced.
 - **Modes** (P-4): `NPCE_PSG_OFF` silent, `_WAVE` the wave, `_DIRECT` the value last given. `npce_psg_direct` sets that
-  value now, as a write in direct mode did; `npce_psg_play` plays a sample of steps from its start, one every 1 / rate
-  seconds (`rate_mhz` in thousandths of a hertz), what a game did by writing from its timer or line interrupt. A
-  voice's direct value or sample is heard at its volume and balance.
+  value now, as a write in direct mode did; `npce_psg_play` plays a sample from its start, one value every 1 / rate
+  seconds (`rate_mhz` in thousandths of a hertz), what a game did by writing from its timer or line interrupt: a
+  `NPCE_SAMPLE_STEPS` sample its steps, a `NPCE_SAMPLE_PCM16` sample its 16 bits, -32,768 to 32,767 being the voice's
+  full swing (for new sound). A voice's direct value or sample is heard at its volume and balance.
 - **Volume** (P-5, SETTLED by Hudson's manual): `level` 0-31 and `left`, `right` 0-15 a voice, `npce_psg_balance` 0-15
   for all. Each balance step and each step of the level's top four bits is 3 dB, the level's lowest bit 1.5 dB, the
-  three summed; a side is silent when any of the three is 0 or they sum past 45 dB. When a change is heard is
+  three summed; a side is silent when any of the three is 0 or, counted in 3 dB steps from their tops (the level by its top
+  four bits), they sum to more than 15 (P-5's arithmetic: past 45 dB in those steps, the level's lowest bit apart). When a change is heard is
   UNSOURCED (P-6); the engine applies it from the tick it is made in.
 - **Noise** (P-8): `npce_psg_noise` puts noise in place of the wave, at the console's 5-bit rate. On the console only
   voices 5 and 6 (4 and 5 here, from 0) had it; here any voice may, a limit gone.
@@ -617,10 +619,10 @@ void npce_sound_mute(int on);
 uint32_t npce_music_receive(void *buffer, uint32_t max);    /* the next message from the game, or 0 */
 ```
 
-- **The mixing rate and the PSG's standard are decision D, open** (plan, section 10). The engine mixes the voices
-  natively, by these rules, and gives the device its own rate; whether the PSG is mixed at its own counts with exact
-  phase or at a fixed rate by a stated rule, and what it is held to, is the maintainer's to settle. What Beetle PCE
-  does is in `hardware-rules.md` section 9.
+- **The mixing rate and the PSG's standard are decision D, settled** (plan, section 10): the PSG is mixed natively
+  at its voices' own counts, with exact phase, and given to the device at the device's own rate (headless, 48,000 Hz).
+  It is held first to the documents, and to Beetle PCE as a check within a stated tolerance on what can be measured,
+  never sample for sample. What Beetle PCE does is in `hardware-rules.md` section 9.
 - **Audio thread rules:** music code must never wait, lock, allocate, do file work or block. The engine reports any call
   that would, naming it.
 
@@ -907,9 +909,8 @@ Not settled by this document.
 1. **Every rule marked OPEN in `hardware-rules.md`** (search it for OPEN): each gives its readings and sources, and the
    engine follows the reading the maintainer settles. Rules marked SETTLED there follow the maintainer's direction of
    2026-11-29, documentation over Beetle PCE where it is proven (plan, stage 2).
-2. **Decision D** (sound's standard and mixing rate, section 6.5).
-3. **The pixel's shape** with `aspect` 0 (3.1; `hardware-rules.md` C-6), from a general source only.
-4. **Sprite events on the game thread** (3.4): the plan asks for the overflow and collision reads; worked out from the
+2. **The pixel's shape** with `aspect` 0 (3.1; `hardware-rules.md` C-6), from a general source only.
+3. **Sprite events on the game thread** (3.4): the plan asks for the overflow and collision reads; worked out from the
    tile sets' texels on the CPU, they are not pixels drawn, but they are per-texel work outside the GPU, and nativeshvc
    retired its console's equivalent (`STAT77`) as "hardware state a game read".
-5. **The palette's size**: 512 entries in 1.0, where nativeshvc grew its own for sprite palettes past the console's.
+4. **The palette's size**: 512 entries in 1.0, where nativeshvc grew its own for sprite palettes past the console's.

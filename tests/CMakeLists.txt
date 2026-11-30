@@ -13,7 +13,7 @@ if(NOT MSVC)
 endif()
 set_target_properties(oracle PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 
-# the scene's PSG calls are compiled in only with PLAYER_SOUND, once the engine has sound (stage 6)
+# the scene player: a scene file played through the engine, its picture in draw and its PSG calls by its music code
 add_executable(scene_player scenes/player.c)
 target_link_libraries(scene_player PRIVATE npce)
 if(NOT MSVC)

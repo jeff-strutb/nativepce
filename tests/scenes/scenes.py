@@ -22,12 +22,13 @@ Each scene's ROM is run on the oracle twice, and the two runs' pictures and soun
 each scene file is also played by the engine and its picture compared with the oracle's; until stage 3 the engine
 draws nothing, so without --player no engine picture is made, and none is claimed.
 """
-import argparse, hashlib, os, random, subprocess, sys
+import argparse, hashlib, math, os, random, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import compare as cmp
+import sound as snd
 
 CC65 = os.environ.get("NPCE_CC65", os.path.join(TOP, "tools", "toolchains", "cc65"))
 FRAMES = 60                     # the frame shot: the set-up is long done and the picture has been steady for many
@@ -116,6 +117,21 @@ def region_value(bits, order):
 WITNESS_BEFORE, WITNESS_AFTER = 2, 2
 
 
+# ---- sound (stage 6) ----
+PSG_OFF, PSG_WAVE, PSG_DIRECT = 0, 1, 2                 # npce_psg_kind
+SAMPLE_STEPS = 1                                        # NPCE_SAMPLE_STEPS
+MUSIC_HZ, TICKS_PER_FRAME = 240, 4                      # the scene player's music code: 240 ticks a second, 4 a frame
+ENGINE_FRAME = 1 / 60                                   # a frame of a sequence on the engine: 4 ticks at 240
+MARGIN = 8                                              # frames left out at each end of a segment's measure
+SOUND_TAIL = 30                                         # frames run after a sequence ends
+
+
+def timer_rate_mhz(n):
+    """the processor's timer at its value n, in thousandths of a hertz: 7,159,090.9 / 1,024 / (n + 1) (T-1,
+    UNSOURCED: Beetle PCE's figure, the only one gathered)"""
+    return round(315e6 / 44 * 1000 / 1024 / (n + 1))
+
+
 def grb9_hex(words):
     return b"".join(w.to_bytes(2, "little") for w in words).hex()
 
@@ -153,6 +169,9 @@ class Scene:
         self.doc_pixel = None           # and what each differing pixel there must be: f(oracle rgb, engine rgb)
         self.twin = None                # an engine-only twin scene and the rows it must equal (api.md's rule, held)
         self.cols = None                # f(engine line): the capture's columns held on it, from 0 (None: all)
+        self.snd = None                 # a sound scene (stage 6): its sequence as the builder below keeps it
+        self.frames = None              # the oracle's frames, when not FRAMES
+        self.measure = None             # a sound scene's measure: f(scene, (left, right), fs, start, frame) -> rows
 
     # -- which controller the description is of (the SuperGrafx's: 0 the first, 1 the second) --
     def chip(self, k):
@@ -315,6 +334,94 @@ class Scene:
 
     def psg(self, reg, v):
         self.poke(PSG + reg, v)
+
+    # -- sound (stage 6): one description, the console's register writes and the engine's calls side by side. A
+    # sound scene is a sequence: each change is made at a frame from the sequence's start, the ROM waiting for that
+    # many vertical blanks (op 05) and the engine's music code (MUSIC_HZ) making the call at that frame's tick --
+    def sound_scene(self):
+        self.snd = dict(frame=0, sel=None, ctrl={}, segments=[], samples=0)
+
+    def _sel(self, v):
+        if self.snd["sel"] != v:
+            self.psg(0, v)
+            self.snd["sel"] = v
+
+    def _eng(self, line):
+        self.sound.append(f"@{self.snd['frame'] * TICKS_PER_FRAME} {line}")
+
+    def _ctrl(self, v, value):
+        self._sel(v)
+        self.psg(4, value)
+        self.snd["ctrl"][v] = value
+
+    def wave(self, v, steps):
+        """the voice's 32 steps from its first: on the console the counter reset (off and direct), then off, then 32
+        writes (P-3), then its control as it was"""
+        was = self.snd["ctrl"].get(v, 0)
+        self._ctrl(v, 0x40); self._ctrl(v, 0x00)
+        for x in steps:
+            self.psg(6, x)
+        if was:
+            self._ctrl(v, was)
+        self._eng(f"psg_wave {v} {bytes(steps).hex()}")
+
+    def period(self, v, p, rom=None):
+        """(rom: a value for the ROM alone, a planted fault)"""
+        q = p if rom is None else rom
+        self._sel(v)
+        self.psg(2, q & 255); self.psg(3, q >> 8)
+        self._eng(f"psg_period {v} {p}")
+
+    def volume(self, v, level, l, r, rom=None):
+        """(rom: a level for the ROM alone, a planted fault)"""
+        self._sel(v)
+        self.psg(5, l << 4 | r)
+        self._ctrl(v, (self.snd["ctrl"].get(v, 0) & 0xC0) | (level if rom is None else rom))
+        self._eng(f"psg_volume {v} {level} {l} {r}")
+
+    def mode(self, v, kind):
+        self._ctrl(v, {PSG_OFF: 0x00, PSG_WAVE: 0x80, PSG_DIRECT: 0xC0}[kind] | (self.snd["ctrl"].get(v, 0) & 31))
+        self._eng(f"psg_mode {v} {kind}")
+
+    def balance(self, l, r):
+        self.psg(1, l << 4 | r)
+        self._eng(f"psg_balance {l} {r}")
+
+    def noise(self, v, on, rate):
+        self._sel(v)
+        self.psg(7, (0x80 if on else 0) | rate)
+        self._eng(f"psg_noise {v} {int(on)} {rate}")
+
+    def lfo(self, depth, rate, hold):
+        self.psg(8, rate)
+        self.psg(9, (0x80 if hold else 0) | depth)
+        self._eng(f"psg_lfo {depth} {rate} {int(hold)}")
+
+    def direct(self, v, step):
+        self._sel(v)
+        self.psg(6, step)
+        self._eng(f"psg_direct {v} {step}")
+
+    def play(self, v, values, n):
+        """direct mode from the timer at its value n (op 09); the engine plays the same values as a sample at the
+        rate T-1 gives the timer (7,159,090.9 / 1,024 / (n + 1) Hz, UNSOURCED)"""
+        self._sel(v)
+        self.steps += bytes([9, n, len(values) & 255, len(values) >> 8]) + bytes(values)
+        self.snd["samples"] += 1
+        k = self.snd["samples"]
+        self.lines.append(f"sample {k} {SAMPLE_STEPS} {bytes(values).hex()}")
+        self._eng(f"psg_play {v} {k} {timer_rate_mhz(n)}")
+
+    def hold(self, frames, **meta):
+        """the sound as it is for `frames` frames: a segment of the sequence, measured by its meta"""
+        f = self.snd["frame"]
+        self.snd["segments"].append((f, f + frames, meta))
+        left = frames
+        while left:
+            n = min(left, 255)
+            self.wait(n)
+            left -= n
+        self.snd["frame"] = f + frames
 
     # -- changes by line --
     def at(self, n, console, engine):
@@ -503,6 +610,8 @@ class Scene:
                f"{0 if on else 1} {left} {w - clk['width'] - left} {top} {h - self.height - top}",
                "limits 16 1",
                f"palette 0 {grb9_hex(self.palette)}"]
+        if self.snd:
+            out.append(f"music {MUSIC_HZ}")
         out += self.lines
         for k in chips:
             c = self.chip_state(k)
@@ -901,22 +1010,7 @@ def scenes():
     s.analyse = analyse_grey_lines
     out.append(s)
 
-    s = base("psg-tone", "WITNESS", ["P-1", "P-2", "P-3", "P-5"],
-             note="voice 1 playing a 32-step wave at period 256, every volume at its top: what the PSG's standard holds "
-                  "it to is decision D, open")
-    wave = [round(15.5 + 15.5 * __import__("math").sin(2 * 3.141592653589793 * k / 32)) for k in range(32)]
-    s.psg(0, 0); s.psg(1, 0xFF)                     # voice 1 selected; the PSG's balance at its top
-    s.psg(2, 0x00); s.psg(3, 0x01)                  # period 256 (P-2)
-    s.psg(4, 0x40); s.psg(4, 0x00)                  # off and direct, then off: the step counter at the first (P-3)
-    for v in wave:
-        s.psg(6, v)
-    s.psg(5, 0xFF)                                  # the voice's balance at its top (P-5)
-    s.psg(4, 0x9F)                                  # on, level 31
-    s.sound = ["psg_balance 15 15", f"psg_wave 0 {bytes(wave).hex()}", "psg_period 0 256",
-               "psg_volume 0 31 15 15", "psg_mode 0 1"]
-    s.analyse = analyse_sound
-    out.append(s)
-    return out + sgx_scenes()
+    return out + sgx_scenes() + sound_scenes()
 
 
 # ---- the SuperGrafx (stage 5): the core in its SuperGrafx mode, a ROM named .sgx ----
@@ -1370,25 +1464,529 @@ def analyse_grey_lines(s, ppm, ctx):
     return "picture lines all grey: " + (", ".join(f"{a}-{b}" for a, b in runs) or "none")
 
 
-def analyse_sound(s, ppm, ctx):
-    """the tone's period, from the autocorrelation of the last half second of the left channel"""
-    import array
-    with open(ctx["sound"], "rb") as f:
-        a = array.array("h", f.read())
-    left, right = a[0::2], a[1::2]
-    last = left[-22050:]
-    mean = sum(last) / len(last)
-    x = [v - mean for v in last]
-    n = len(x) - 400
-    corr = [sum(x[i] * x[i + lag] for i in range(0, n, 2)) for lag in range(400)]
-    lag = max(range(40, 400), key=lambda k: corr[k])        # 110 Hz to 1,100 Hz
-    d = [abs(p - q) for p, q in zip(left, right)]
-    big = [i for i in range(len(d)) if d[i] > 4]
-    diff = (f"by more than 4 only from sample {big[0]} to {big[-1]} ({(big[-1] - big[0]) * 1000 / 44100:.0f} ms from the "
-            f"tone's start), then by at most {max(d[big[-1] + 1:])}") if big else f"by at most {max(d)}"
-    return (f"{len(left)} stereo samples at 44,100 Hz; the last half second from {min(last)} to {max(last)}, mean "
-            f"{mean:.1f}; period {lag} samples, {44100 / lag:.1f} Hz (P-2: 111,861 / 256 = 437.0 Hz); "
-            f"left and right differ {diff}")
+# ---- the PSG's scenes (stage 6): measured, not compared sample for sample (decision D; sound.py) ----
+#
+# Each is a sequence (Scene.sound_scene): the ROM writes the PSG's registers and waits frames, and the engine's scene
+# file makes the same changes from the music code at 240 ticks a second, 4 a frame. Neither output's start is the
+# other's (the ROM sets up first), so each is measured from its own onset, and each segment only in its middle
+# (MARGIN frames left out at each end, past when a change is heard, P-6, OPEN). A frame is 1/60 s on the engine and,
+# on the oracle, its own (the run's samples over its frames). Each measure's rows hold a value to the document within
+# a tolerance for each side; sound.py says how each is read.
+
+# A sine of 32 steps taken half a step on, so that no step lies at its middle: crossing its mean is always on one
+# edge (14 to 17), a step and a half from either plateau, which a measure's line can wander within (sound.py)
+SINE = [round(15.5 + 15.5 * math.sin(2 * math.pi * (k + 0.5) / 32)) for k in range(32)]
+STAGE2_SINE = [round(15.5 + 15.5 * math.sin(2 * math.pi * k / 32)) for k in range(32)]       # psg-tone's, as at stage 2
+SQUARE = [31] * 16 + [0] * 16
+
+
+def sound_base(name, kind, rules, note, sgx=False):
+    s = base(name, kind, rules, note=note, sgx=sgx)
+    if sgx:
+        s.chip(1); s.chip(0)    # the second controller's state, as at power on
+    s.sound_scene()
+    return s
+
+
+SOUND_PLANT = ("psg-pitch", 256, 257, "psg-level", 20, 21)     # --prove: a wrong period and a wrong attenuation step
+
+
+def sound_scenes(plant=False):
+    """plant: the ROMs of psg-pitch and psg-level with SOUND_PLANT's faults (the scene files as they are)"""
+    out = []
+
+    # -- COMPARE: settled by the documents (P-2, P-5, P-1, P-3, P-8, P-9, P-4) --
+    s = sound_base("psg-pitch", "COMPARE", ["P-2", "P-1"],
+                   "voice 0's sine at periods 256, 112, 1,024, 4,095, 0 (4,096) and 16: 3,579,545.45 / (32 x period) Hz")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 256, rom=SOUND_PLANT[2] if plant else None)
+    s.volume(0, 31, 15, 15); s.mode(0, PSG_WAVE)
+    for p, f in ((256, 30), (112, 30), (1024, 40), (4095, 60), (0, 60), (16, 30)):
+        if p != 256:
+            s.period(0, p)
+        s.hold(f, period=p)
+    s.measure = measure_pitch
+    out.append(s)
+
+    s = sound_base("psg-level", "COMPARE", ["P-5"],
+                   "voice 0's level 31 to 1 at 1 kHz: 1.5 dB a step, each side (Beetle PCE's past 32 dB a WITNESS: P-5's curve)")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE)
+    for lv in range(31, 0, -1):
+        s.volume(0, lv, 15, 15, rom=SOUND_PLANT[5] if plant and lv == SOUND_PLANT[4] else None)
+        s.hold(24, level=lv, bal=(15, 15), gbal=(15, 15))
+    s.measure = measure_levels
+    out.append(s)
+
+    s = sound_base("psg-balance", "COMPARE", ["P-5"],
+                   "each side's voice balance and the PSG's 14 to 1 (8 apart: psg-balance-8): 3 dB a step, the other side "
+                   "unchanged (Beetle PCE's past 32 dB a WITNESS: P-5's curve)")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE); s.volume(0, 31, 15, 15)
+    s.hold(24, level=31, bal=(15, 15), gbal=(15, 15))
+    for side in (0, 1):
+        for k in range(14, 0, -1):
+            if k == 8:
+                continue
+            b = (k, 15) if side == 0 else (15, k)
+            s.volume(0, 31, *b)
+            s.hold(24, level=31, bal=b, gbal=(15, 15))
+    s.volume(0, 31, 15, 15)
+    for side in (0, 1):
+        for k in range(14, 0, -1):
+            if k == 8:
+                continue
+            g = (k, 15) if side == 0 else (15, k)
+            s.balance(*g)
+            s.hold(24, level=31, bal=(15, 15), gbal=g)
+    s.measure = measure_levels
+    out.append(s)
+
+    s = sound_base("psg-silence", "COMPARE", ["P-5"],
+                   "Hudson's 2.3 at its edge: 45 dB heard, past it silent, and each of the three at 0 silent (Beetle PCE's "
+                   "levels past 32 dB a WITNESS: P-5's curve)")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE); s.volume(0, 31, 15, 15)
+    s.hold(24, level=31, bal=(15, 15), gbal=(15, 15))
+    for lv, b, g in ((3, (14, 15), (15, 15)), (1, (14, 15), (15, 15)), (0, (15, 15), (15, 15)), (31, (0, 15), (15, 15)),
+                     (31, (15, 15), (15, 0))):
+        s.volume(0, lv, *b); s.balance(*g)
+        s.hold(24, level=lv, bal=b, gbal=g)
+    s.measure = measure_levels
+    out.append(s)
+
+    r = random.Random("psg-wave")
+    perm = list(range(32))
+    r.shuffle(perm)
+    s = sound_base("psg-wave", "COMPARE", ["P-1", "P-3"],
+                   "a wave of the 32 values 0-31 in a shuffled order at period 112: its steps recovered in order")
+    s.balance(15, 15); s.wave(0, perm); s.period(0, 112); s.volume(0, 31, 15, 15); s.mode(0, PSG_WAVE)
+    s.hold(60, wave=perm, period=112)
+    s.measure = measure_wave
+    out.append(s)
+
+    s = sound_base("psg-noise", "COMPARE", ["P-8"],
+                   "voice 4 (the console's 5) noise at rates 0, 15 and 25: a new value 3,579,545.45 / (64 x (31 - rate)) "
+                   "times a second")
+    s.balance(15, 15); s.wave(4, SINE); s.period(4, 112); s.volume(4, 31, 15, 15); s.mode(4, PSG_WAVE)
+    for rate in (0, 15, 25):
+        s.noise(4, 1, rate)
+        s.hold(40, noise=rate)
+    s.measure = measure_noise
+    out.append(s)
+
+    s = sound_base("psg-lfo", "COMPARE", ["P-9"],
+                   "voice 1's square (31, 0) bending voice 0's period 1,024 at depths 1, 2, 3, rate 128, voice 1's "
+                   "period 400; then held: periods 1,024 + (15, -16) shifted 0, 2, 4; 2.1848 Hz")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 1024); s.volume(0, 31, 15, 15)
+    s.wave(1, SQUARE); s.period(1, 400); s.volume(1, 0, 15, 15); s.mode(1, PSG_WAVE)
+    s.lfo(1, 128, 0)
+    s.mode(0, PSG_WAVE)
+    s.hold(90, lfo=(1, 128, 0))
+    for d, h in ((2, 0), (3, 0), (3, 1)):
+        s.lfo(d, 128, h)
+        s.hold(90 if not h else 60, lfo=(d, 128, h))
+    s.measure = measure_lfo
+    out.append(s)
+
+    r = random.Random("psg-direct")
+    vals, prev = [], 16
+    while len(vals) < 256:
+        v = r.randrange(32)
+        if abs(v - prev) >= 4:
+            vals.append(v)
+            prev = v
+    s = sound_base("psg-direct", "COMPARE", ["P-4", "T-1"],
+                   "voice 2 in direct mode: 256 known values from the timer at its value 3 (the ROM), npce_psg_play "
+                   "at 1,747.825 Hz (the engine): the values in order; the rate (T-1 UNSOURCED) recorded on the oracle")
+    s.balance(15, 15); s.volume(2, 31, 15, 15); s.mode(2, PSG_DIRECT); s.direct(2, 16)
+    s.hold(10, direct=16)
+    s.play(2, vals, 3)
+    s.hold(30, play=vals, rate=timer_rate_mhz(3) / 1000)
+    s.measure = measure_direct
+    out.append(s)
+
+    # -- DOCUMENT: Hudson's manual settles a balance step at 3 dB; Beetle PCE's table gives step 8 as 22.5 dB --
+    s = sound_base("psg-balance-8", "DOCUMENT", ["P-5"],
+                   "each balance at 8: 21 dB by Hudson's 2.3 (3 dB a step), where Beetle PCE's table has 22.5")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE); s.volume(0, 31, 15, 15)
+    s.hold(24, level=31, bal=(15, 15), gbal=(15, 15))
+    for b, g in (((8, 15), (15, 15)), ((15, 8), (15, 15)), ((15, 15), (8, 15)), ((15, 15), (15, 8))):
+        s.volume(0, 31, *b); s.balance(*g)
+        s.hold(24, level=31, bal=b, gbal=g)
+    s.measure = measure_levels
+    out.append(s)
+
+    # -- WITNESS: OPEN or UNSOURCED, recorded with no verdict --
+    s = sound_base("psg-silence-46", "WITNESS", ["P-5"],
+                   "level 2 with a balance of 14: 46.5 dB in all, 15 3-dB steps by the level's top bits (hardware-rules "
+                   "P-5's arithmetic, and api.md 6.3: heard; Beetle PCE silent at 31 of its units)")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE); s.volume(0, 31, 15, 15)
+    s.hold(24, level=31, bal=(15, 15), gbal=(15, 15))
+    s.volume(0, 2, 14, 15)
+    s.hold(24, level=2, bal=(14, 15), gbal=(15, 15))
+    s.measure = measure_levels
+    out.append(s)
+
+    s = sound_base("psg-tone", "WITNESS", ["P-1", "P-2", "P-3", "P-5", "P-6"],
+                   "stage 2's tone: voice 0's sine at period 256, every volume at its top; its pitch, and how long its two "
+                   "sides differ after it starts")
+    s.balance(15, 15); s.wave(0, STAGE2_SINE); s.period(0, 256); s.volume(0, 31, 15, 15); s.mode(0, PSG_WAVE)
+    s.hold(40, period=256)
+    s.measure = measure_tone
+    out.append(s)
+
+    s = sound_base("psg-volume-timing", "WITNESS", ["P-6"],
+                   "voice 0 at 1 kHz turned from level 0 to 31: when each side is heard (P-6: Beetle PCE staggers each "
+                   "voice side; the engine from the tick)")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.mode(0, PSG_WAVE); s.volume(0, 31, 15, 15)
+    s.hold(24, level=31)
+    s.volume(0, 0, 15, 15)
+    s.hold(24, level=0)
+    s.volume(0, 31, 15, 15)
+    s.hold(24, level=31, turned_on=True)
+    s.measure = measure_volume_timing
+    out.append(s)
+
+    for sgx in (False, True):
+        s = sound_base("psg-output-form" + ("-sgx" if sgx else ""), "WITNESS", ["P-7", "P-4"],
+                       "voice 0 in direct mode from off to 0 and from off to 31: the two jumps' ratio (P-7: Beetle PCE's "
+                       "HuC6280 above zero, its HuC6280A centred; the engine centred)" +
+                       (", in the SuperGrafx's mode" if sgx else ""), sgx=sgx)
+        s.balance(15, 15); s.volume(0, 31, 15, 15); s.mode(0, PSG_DIRECT); s.direct(0, 31)
+        s.hold(24, form="mark")
+        for v in (0, 31):
+            s.mode(0, PSG_OFF)
+            s.hold(24, form="off")
+            s.mode(0, PSG_DIRECT); s.direct(0, v)
+            s.hold(24, form=v)
+        s.mode(0, PSG_OFF)
+        s.hold(24, form="off")
+        s.measure = measure_output_form
+        out.append(s)
+
+    s = sound_base("psg-noise-31", "WITNESS", ["P-8"],
+                   "noise at rate 30 and at 31 (OPEN: undefined, Hudson; higher and quieter, [NESDEV-PSG]; the engine "
+                   "every 32 counts, api.md): the level in the band")
+    s.balance(15, 15); s.wave(4, SINE); s.period(4, 112); s.volume(4, 31, 15, 15); s.mode(4, PSG_WAVE)
+    for rate in (30, 31):
+        s.noise(4, 1, rate)
+        s.hold(40, noise=rate)
+    s.measure = measure_noise_level
+    out.append(s)
+
+    s = sound_base("psg-lfo-rate-0", "WITNESS", ["P-9"],
+                   "the modulation at rate 0 (OPEN; the engine 256, api.md; Beetle PCE 256): its frequency")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 1024); s.volume(0, 31, 15, 15)
+    s.wave(1, SQUARE); s.period(1, 400); s.volume(1, 0, 15, 15); s.mode(1, PSG_WAVE)
+    s.lfo(3, 0, 0)
+    s.mode(0, PSG_WAVE)
+    s.hold(150, lfo=(3, 0, 0))
+    s.measure = measure_lfo
+    out.append(s)
+
+    s = sound_base("psg-high-pitch", "WITNESS", ["P-10", "P-2"],
+                   "voice 0's sine at periods 8, 5, 4, 3, 2 and 1 (P-10: Beetle PCE plays 3 or less as the wave's mean; "
+                   "the engine band-limits the steps): each level against period 112's")
+    s.balance(15, 15); s.wave(0, SINE); s.period(0, 112); s.volume(0, 31, 15, 15); s.mode(0, PSG_WAVE)
+    s.hold(24, period=112)
+    for p in (8, 5, 4, 3, 2, 1):
+        s.period(0, p)
+        s.hold(24, period=p)
+    s.measure = measure_high
+    out.append(s)
+
+    for x in out:
+        x.frames = 40 + x.snd["frame"] + SOUND_TAIL     # the ROM's set-up first (about 10 frames), then the sequence
+    return out
+
+
+# -- reading the outputs --
+
+def segment(s, fs, start, frame, k):
+    """segment k's samples to measure: its frames less MARGIN at each end, from the output's onset"""
+    f0, f1, meta = s.snd["segments"][k]
+    return start + (f0 + MARGIN) * frame * fs, start + (f1 - MARGIN) * frame * fs, meta
+
+
+def row(label, value, expect=None, tol_e=None, tol_b=None, how="abs", unit="", note=""):
+    return dict(label=label, value=value, expect=expect, tol_e=tol_e, tol_b=tol_b, how=how, unit=unit, note=note)
+
+
+def measure_pitch(s, lr, fs, start, frame):
+    rows = []
+    for k in range(len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        p = m["period"] or 4096
+        expect = snd.PSG_HZ / (32 * p)
+        f, left_out = snd.pitch_detail(lr[0], fs, a, b)
+        rows.append(row(f"period {m['period']}", f, expect, 1e-4, 1e-4, "rel", "Hz",
+                        f"{left_out} irregular cycles left out" if left_out else ""))
+    return rows
+
+
+def attenuation(m):
+    """the document's attenuation of each side in dB (Hudson 2.3), or None for silent"""
+    lv, (bl, br), (gl, gr) = m["level"], m["bal"], m["gbal"]
+    out = []
+    for b, g in ((bl, gl), (br, gr)):
+        if not lv or not b or not g or (15 - (lv >> 1)) + (15 - b) + (15 - g) > 15:
+            out.append(None)
+        else:
+            out.append(1.5 * (31 - lv) + 3 * (15 - b) + 3 * (15 - g))
+    return out
+
+
+LEVEL_F0 = snd.PSG_HZ / (32 * 112)     # the level scenes' tone: period 112
+# Beetle PCE's level is a WITNESS past this attenuation, the engine's still COMPARE (the maintainer, 2026-11-29): P-5's
+# curve is OPEN (Hudson's "about" 1.5 dB a step), and measured, Beetle PCE holds to 31.5 dB (0.13 dB under, its
+# tolerance 0.146) and from 33 dB does not (0.18 under, its tolerance 0.152; 0.36 at 45 dB), so it is recorded from
+# 33 dB with no verdict, and no tolerance is widened
+BEETLE_LEVEL_WITNESS_PAST = 32.0
+
+
+def measure_levels(s, lr, fs, start, frame):
+    """each side's level against the first segment's (every volume at its top); silent: its tone's fundamental more
+    than 70 dB down"""
+    a, b, _ = segment(s, fs, start, frame, 0)
+    ref = [snd.rms(lr[c], a, b) for c in (0, 1)]
+    ref_f = [snd.fundamental(lr[c], fs, a, b, LEVEL_F0) for c in (0, 1)]
+    rows = []
+    for k in range(1, len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        att = attenuation(m)
+        for c, side in ((0, "left"), (1, "right")):
+            if att[c] is None:      # silent: the tone's fundamental, which a settling offset barely touches
+                v = snd.db(snd.fundamental(lr[c], fs, a, b, LEVEL_F0), ref_f[c])
+            else:
+                v = snd.db(snd.rms(lr[c], a, b), ref[c])
+            name = f"level {m['level']} balance {m['bal'][c]} PSG {m['gbal'][c]} {side}"
+            if att[c] is None:
+                rows.append(row(name, v, None, 0, 0, "silent", "dB"))
+            else:
+                past = att[c] > BEETLE_LEVEL_WITNESS_PAST
+                rows.append(row(name, v, -att[c], 0.02, None if past else 0.02 + 0.004 * att[c], "abs", "dB",
+                                "on Beetle PCE a WITNESS (P-5's curve OPEN)" if past else ""))
+    return rows
+
+
+def measure_tone(s, lr, fs, start, frame):
+    a, b, _ = segment(s, fs, start, frame, 0)
+    d = [abs(p - q) for p, q in zip(lr[0][start:start + int(0.2 * fs)], lr[1][start:start + int(0.2 * fs)])]
+    big = [i for i, v in enumerate(d) if v > 4]
+    return [row("pitch", snd.pitch(lr[0], fs, a, b), snd.PSG_HZ / (32 * 256), None, None, "rel", "Hz"),
+            row("its sides differ by more than 4 until", (big[-1] + 1) / fs * 1000 if big else 0, None, None, None, "rec",
+                "ms after it starts")]
+
+
+def measure_wave(s, lr, fs, start, frame):
+    a, b, m = segment(s, fs, start, frame, 0)
+    f0 = snd.PSG_HZ / (32 * m["period"])        # the document's pitch, which psg-pitch holds
+    rot, err, got = snd.wave_steps(lr[0], fs, a, b, f0, m["wave"])
+    wave = m["wave"]
+    in_order = got == [wave[(k + rot) % 32] for k in range(32)]
+    return [row("the steps' largest error", err, 0, 0.5, 0.5, "le", "steps", f"rotation {rot}"),
+            row("the 32 steps recovered in order", in_order, True, True, True, "eq")]
+
+
+def measure_noise(s, lr, fs, start, frame):
+    rows = []
+    for k in range(len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        x = lr[0]
+        lo, hi = window_ints(a, b)
+        dmax = max(abs(x[i + 1] - x[i]) for i in range(lo, hi - 1))
+        t = snd.edges(x, a, b, 0.5 * dmax)
+        r, worst = snd.rate_of(t, fs)
+        expect = snd.PSG_HZ / (64 * (31 - m["noise"]))
+        rows.append(row(f"rate {m['noise']}", r, expect, 1e-3, 1e-3, "rel", "values/s",
+                        f"{len(t)} jumps, the worst {worst:.3f} of a value from a whole number"))
+    return rows
+
+
+def window_ints(a, b):
+    return int(a), int(b)
+
+
+def measure_noise_level(s, lr, fs, start, frame):
+    vals = []
+    for k in range(len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        vals.append((m["noise"], snd.rms_plain(lr[0], a, b)))
+    return [row(f"rate {n} against rate 30", snd.db(v, vals[0][1]), None, None, None, "rec", "dB") for n, v in vals[1:]] + \
+        [row("rate 30's level", vals[0][1], None, None, None, "rec", "of 32,767")]
+
+
+def measure_lfo(s, lr, fs, start, frame):
+    rows = []
+    per = lambda d: d * snd.PSG_HZ / 32            # a cycle's length as the carrier's period in PSG counts
+    for k in range(len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        depth, rate, hold = m["lfo"]
+        sh = (depth - 1) * 2
+        up, down = 1024 + (15 << sh), 1024 - (16 << sh)
+        name = f"depth {depth} rate {rate}" + (" held" if hold else "")
+        if hold:
+            cy = sorted(per(d) for d, _ in snd.cycles(lr[0], fs, a, b))
+            rows.append(row(name + ": the period", cy[len(cy) // 2], up, 0.5, 0.5, "abs", "counts"))
+            continue
+        lo, hi, f_mod, n = snd.modulation(lr[0], fs, a, b, per)
+        f_expect = snd.PSG_HZ / (32 * 400 * (rate or 256))
+        witness = s.kind == "WITNESS"
+        rows.append(row(name + ": the lower period", lo, down, None if witness else 0.5, None if witness else 0.5,
+                        "abs", "counts"))
+        rows.append(row(name + ": the higher period", hi, up, None if witness else 0.5, None if witness else 0.5,
+                        "abs", "counts"))
+        rows.append(row(name + ": the modulation", f_mod, f_expect, None if witness else 0.02,
+                        None if witness else 0.02, "rel", "Hz", f"{n} changes of period"))
+    return rows
+
+
+def measure_direct(s, lr, fs, start, frame):
+    a, b, m = segment(s, fs, start, frame, 1)
+    a = start + s.snd["segments"][1][0] * frame * fs - 0.02 * fs        # from before the play starts
+    vals = m["play"]
+    x = lr[0]
+    lo, hi = int(a), int(a + 0.25 * fs)
+    got = snd.direct_values(x, fs, lo, hi, vals, 16)
+    if not got:
+        return [row("the values", None, True, True, True, "eq")]
+    r, worst, tau, err, rec = got
+    return [row("the jumps' largest error", err, 0, 0.5, 0.5, "le", "steps",
+                f"AC coupling found: {'none' if tau is None else f'{tau * 1000:.2f} ms'}"),
+            row("the 256 values recovered in order", rec == vals, True, True, True, "eq"),
+            row("the rate", r, m["rate"], 1e-4, None, "rel", "Hz",
+                f"its jumps at most {worst:.3f} of a value from a whole number")]
+
+
+def measure_volume_timing(s, lr, fs, start, frame):
+    f0 = s.snd["segments"][2][0]
+    a = int(start + (f0 - 2) * frame * fs)
+    b = int(start + (f0 + 4) * frame * fs)
+    out = []
+    times = []
+    for c, side in ((0, "left"), (1, "right")):
+        x = lr[c]
+        quiet = x[a:a + int(0.02 * fs)]
+        base_, top = sum(quiet) / len(quiet), max(abs(v) for v in x[b:b + int(0.05 * fs)])
+        t = next((i for i in range(a, b) if abs(x[i] - base_) > 0.05 * top), None)
+        times.append(t)
+        out.append(row(f"{side} heard from", None if t is None else (t - start) / fs * 1000, None, None, None, "rec",
+                       "ms from the onset"))
+    if None not in times:
+        out.append(row("right after left by", (times[1] - times[0]) / fs * 1e6, None, None, None, "rec", "us"))
+    return out
+
+
+def measure_output_form(s, lr, fs, start, frame):
+    """the jump at each change from off to direct, against the first (off to 31, the mark)"""
+    x = lr[0]
+    jumps = {}
+    for f0, f1, m in s.snd["segments"]:
+        if m["form"] == "off":
+            continue
+        t = int(start + f0 * frame * fs)
+        lo, hi = t - int(0.003 * fs), t + int(0.003 * fs)
+        d = [abs(x[i + 1] - x[i]) for i in range(lo, hi)]
+        at = lo + d.index(max(d)) if max(d) > 8 else t
+        before = sum(x[at - 40:at - 10]) / 30
+        after = sum(x[at + 12:at + 20]) / 8
+        jumps[m["form"]] = after - before
+    out = [row(f"off to {v} against off to 31", jumps[v] / jumps["mark"] if jumps["mark"] else None, None, None, None,
+               "rec", "") for v in (0, 31)]
+    return out
+
+
+def measure_high(s, lr, fs, start, frame):
+    a, b, _ = segment(s, fs, start, frame, 0)
+    ref = snd.rms(lr[0], a, b)
+    rows = []
+    for k in range(1, len(s.snd["segments"])):
+        a, b, m = segment(s, fs, start, frame, k)
+        v = snd.rms_plain(lr[0], a, b)
+        rows.append(row(f"period {m['period']} ({snd.PSG_HZ / 32 / m['period']:.0f} Hz)", snd.db(v, ref), None, None,
+                        None, "rec", "dB against period 112"))
+    return rows
+
+
+def judge(r, side):
+    """a row's verdict on one side ('engine', 'oracle'): None held (or recorded), else why not"""
+    tol = r["tol_e"] if side == "engine" else r["tol_b"]
+    v, e = r["value"], r["expect"]
+    if r["how"] == "rec" or tol is None:
+        return None
+    if v is None:
+        return "not measured"
+    if r["how"] == "eq":
+        return None if v == e else f"{v}, not {e}"
+    if r["how"] == "silent":
+        return None if v <= -70 else f"{v:.2f} dB, not silent (70 dB down)"
+    if r["how"] == "le":
+        return None if v <= tol else f"{v:.4f} past {tol}"
+    if r["how"] == "rel":
+        d = v / e - 1
+        return None if abs(d) <= tol else f"{v:.6f} is {d:+.2e} from {e:.6f} (tolerance {tol:.0e})"
+    d = v - e
+    return None if abs(d) <= tol else f"{v:.4f} is {d:+.4f} from {e:.4f} (tolerance {tol:.4f})"
+
+
+def show(r):
+    v = r["value"]
+    if isinstance(v, bool) or v is None:
+        t = str(v)
+    elif isinstance(v, float) and math.isinf(v):
+        t = "silent (no level)"
+    else:
+        t = f"{v:.6g}"
+    e = "" if r["expect"] is None or isinstance(r["expect"], bool) else f" (document {r['expect']:.6g})"
+    return f"{r['label']} {t}{' ' + r['unit'] if r['unit'] else ''}{e}{' [' + r['note'] + ']' if r['note'] else ''}"
+
+
+def onset_of(lr):
+    a = snd.onset(lr[0])
+    b = snd.onset(lr[1])
+    c = [x for x in (a, b) if x is not None]
+    return min(c) if c else None
+
+
+def measure_side(s, path, fs, frame):
+    lr = snd.read(path)
+    start = onset_of(lr)
+    if start is None:
+        return None, "no sound"
+    return s.measure(s, lr, fs, start, frame), start
+
+
+def run_engine_sound(a, s, od, scene, tag="engine", updates=None):
+    """the scene file played headless by the engine for its sequence and a tail; the sound's path"""
+    path = os.path.join(od, f"{tag}.raw")
+    if os.path.exists(path):
+        os.remove(path)
+    n = updates or s.snd["frame"] + SOUND_TAIL
+    run([a.player, "--headless", "--updates", str(n), "--scene", scene, "--sound", path])
+    return path
+
+
+def sound_verdict(s, rows_o, rows_e):
+    """(failures, the text): COMPARE: both sides held; DOCUMENT: the engine held, the oracle recorded against the
+    document; WITNESS: both recorded"""
+    fails, parts = [], []
+    for side, rows in (("oracle", rows_o), ("engine", rows_e)):
+        if rows is None:
+            continue
+        if isinstance(rows, str):
+            fails.append(f"{side}: {rows}")
+            continue
+        texts = []
+        for r in rows:
+            why = None
+            if s.kind == "COMPARE" or (s.kind == "DOCUMENT" and side == "engine"):
+                why = judge(r, side)
+            elif s.kind == "DOCUMENT" and side == "oracle" and r["how"] == "abs" and r["value"] is not None:
+                r = dict(r, note=(r["note"] + "; " if r["note"] else "") +
+                         ("differs from the document" if abs(r["value"] - r["expect"]) > r["tol_b"] else
+                          "as the document: look at it"))
+            if why:
+                fails.append(f"{side} {r['label']}: {why}")
+            texts.append(show(r) + (f" FAIL {why}" if why else ""))
+        parts.append(f"{side}: " + "; ".join(texts))
+    return fails, " | ".join(parts)
 
 
 # ---- running ----
@@ -1409,11 +2007,9 @@ NO_SCENE = {
     "C-6": "pixel shape: not in a capture at the console's size",
     "C-10": "retired: smears from writing colours during the display",
     "C-11": "retired: composite blending",
-    "P-4, P-6..P-10": "the PSG beyond one tone: decision D is open (stage 6)",
     "A-1..A-8": "ADPCM: needs the CD unit, which in Beetle PCE needs a System Card image and a disc image (stage 7)",
     "I-1..I-6": "input: not a picture (stage 8)",
     "B-1..B-3": "backup memory (stage 8)",
-    "T-1": "the timer: the music code's tick (stage 6)",
 }
 
 
@@ -1602,16 +2198,105 @@ def run_order_twins(a, s, od, size, plant=None):
     return "the engine's orders: " + ", ".join(res)
 
 
-def run_oracle(a, rom, od, tag):
+def run_oracle(a, rom, od, tag, frames_for=None):
     d = os.path.join(od, tag)
     os.makedirs(d, exist_ok=True)
     sound = os.path.join(d, "sound.raw")
     sgx = rom.endswith(".sgx")
     frames, shot2 = (FRAMES_SGX, SHOT2_SGX) if sgx else (FRAMES, SHOT2)
+    if frames_for:
+        frames, shot2 = frames_for, frames_for - 1
     ram = os.path.join(d, "ram.bin")
     run([a.oracle, "--core", a.core, "--rom", rom, "--frames", str(frames), "--shot", f"{shot2},{frames}",
          "--out", d, "--sound", sound, "--ram", ram] + (["--sgx"] if sgx else []))
     return os.path.join(d, f"frame_{frames}.ppm"), os.path.join(d, f"frame_{shot2}.ppm"), sound
+
+
+def oracle_frame(path, frames):
+    """the oracle's frame in seconds: its run's samples over its frames"""
+    return os.path.getsize(path) / 4 / ORACLE_RATE / frames
+
+
+ORACLE_RATE, ENGINE_RATE = 44100, 48000      # the oracle's sound (the core's), the engine's headless sound
+
+
+def run_sound_scene(a, s, od, scene, snd1, same, status):
+    """a sound scene: the oracle's sound measured, and with --player the engine's (played twice, which must give the
+    same file); the verdict by its kind. Returns 1 if it fails"""
+    rows_o, start_o = measure_side(s, snd1, ORACLE_RATE, oracle_frame(snd1, s.frames))
+    rows_e, engine = None, "engine not run (no --player)"
+    bad = 1 if same else 0
+    if a.player:
+        e1 = run_engine_sound(a, s, od, scene, "engine1")
+        e2 = run_engine_sound(a, s, od, scene, "engine2")
+        with open(e1, "rb") as f, open(e2, "rb") as g:
+            twice = f.read() == g.read()
+        if not twice:
+            bad = 1
+        rows_e, start_e = measure_side(s, e1, ENGINE_RATE, ENGINE_FRAME)
+        engine = (f"engine twice {'the same file' if twice else 'DIFFERENT FILES'} "
+                  f"({hashlib.sha256(open(e1, 'rb').read()).hexdigest()[:12]}), its onset at sample {start_e}")
+    fails, text = sound_verdict(s, rows_o if rows_o is not None else start_o, rows_e)
+    if fails and s.kind != "WITNESS":
+        bad = 1
+    verdict = ("FAIL: " + "; ".join(fails)) if fails and s.kind != "WITNESS" else \
+        ("held" if s.kind != "WITNESS" else "recorded")
+    print(f"{s.kind:8} {s.name:24} sound; oracle runs {'same' if not same else 'DIFFER'}, its onset at sample {start_o}; "
+          f"{engine}; {verdict}; {text}{'; ' + '; '.join(status) if status else ''}")
+    return bad
+
+
+def prove_sound(a):
+    """the sound's faults: SOUND_PLANT in the ROMs, measured on the oracle; and with --player the same in the scene
+    files, measured on the engine; each must fail where the fault is and hold elsewhere"""
+    names = (SOUND_PLANT[0], SOUND_PLANT[3])
+    planted = {x.name: x for x in sound_scenes(plant=True)}
+    clean = {x.name: x for x in sound_scenes()}
+    ok = True
+    for name, label in ((SOUND_PLANT[0], f"period {SOUND_PLANT[1]}"), (SOUND_PLANT[3], f"level {SOUND_PLANT[4]}")):
+        s = planted[name]
+        od = os.path.join(a.out, "prove-sound", name)
+        # the clean ROM first: what fails on the oracle without the plant is not the plant's (Beetle PCE's own levels
+        # below about -30 dB, README), so the plant must add failures, and only at its own rows
+        rom, _ = clean[name].build(os.path.join(od, "clean-rom"))
+        _, _, sound = run_oracle(a, rom, od, "clean-run", s.frames)
+        rows, _ = measure_side(clean[name], sound, ORACLE_RATE, oracle_frame(sound, s.frames))
+        before = {r["label"] for r in rows if judge(r, "oracle")}
+        rom, scene = s.build(os.path.join(od, "rom"))
+        _, _, sound = run_oracle(a, rom, od, "run", s.frames)
+        rows, start = measure_side(s, sound, ORACLE_RATE, oracle_frame(sound, s.frames))
+        fails = [f"{r['label']}: {judge(r, 'oracle')}" for r in rows if judge(r, "oracle") and r["label"] not in before]
+        hit = len(fails) > 0 and all(label in f for f in fails)
+        if before:
+            fails.append(f"({len(before)} rows failing without the plant too, left out)")
+        what = f"{SOUND_PLANT[1]} written {SOUND_PLANT[2]}" if name == SOUND_PLANT[0] else \
+            f"level {SOUND_PLANT[4]} written {SOUND_PLANT[5]}"
+        print(f"{'FAIL' if fails else 'same'} {name}, {what} in its ROM, on the oracle: "
+              f"{'; '.join(fails) or 'no difference found'}{'' if hit else ' (NOT only where planted)'}")
+        ok = ok and hit
+        if a.player:
+            c = clean[name]
+            _, scene = c.build(os.path.join(od, "engine"))
+            with open(scene) as f:
+                text = f.read().split("\n")
+            if name == SOUND_PLANT[0]:
+                k = next(i for i, l in enumerate(text) if l.endswith(f"psg_period 0 {SOUND_PLANT[1]}"))
+                text[k] = text[k][: -len(str(SOUND_PLANT[1]))] + str(SOUND_PLANT[2])
+            else:
+                k = next(i for i, l in enumerate(text) if f"psg_volume 0 {SOUND_PLANT[4]} 15 15" in l)
+                text[k] = text[k].replace(f"psg_volume 0 {SOUND_PLANT[4]} ", f"psg_volume 0 {SOUND_PLANT[5]} ")
+            sc = os.path.join(od, "engine", name + "-planted.scene")
+            with open(sc, "w") as f:
+                f.write("\n".join(text))
+            path = run_engine_sound(a, c, os.path.join(od, "engine"), sc, "planted")
+            rows, start = measure_side(c, path, ENGINE_RATE, ENGINE_FRAME)
+            fails = [f"{r['label']}: {judge(r, 'engine')}" for r in rows if judge(r, "engine")]
+            hit = len(fails) > 0 and all(label in f for f in fails)
+            print(f"{'FAIL' if fails else 'same'} {name}, '{text[k]}' planted in its scene file, on the engine: "
+                  f"{'; '.join(fails) or 'no difference found'}{'' if hit else ' (NOT only where planted)'}")
+            ok = ok and hit
+    print("(prove-sound: each plant must fail, and only where planted)")
+    return 0 if ok else 1
 
 
 def main():
@@ -1622,6 +2307,7 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--only", default="")
     ap.add_argument("--prove", action="store_true")
+    ap.add_argument("--prove-sound", action="store_true", help="the sound's plants alone (SOUND_PLANT)")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
     all_ = scenes()
@@ -1635,6 +2321,8 @@ def main():
     if not (a.oracle and a.core and a.out):
         ap.error("--oracle, --core and --out are needed")
     only = set(filter(None, a.only.split(",")))
+    if a.prove_sound:
+        return prove_sound(a)
     if a.prove:
         s = next(x for x in all_ if x.name == PLANT)
         od = os.path.join(a.out, "prove")
@@ -1781,8 +2469,8 @@ def main():
             continue
         od = os.path.join(a.out, s.name)
         rom, scene = s.build(od)
-        p1, p1b, snd1 = run_oracle(a, rom, od, "run1")
-        p2, _, snd2 = run_oracle(a, rom, od, "run2")
+        p1, p1b, snd1 = run_oracle(a, rom, od, "run1", s.frames)
+        p2, _, snd2 = run_oracle(a, rom, od, "run2", s.frames)
         same = cmp.compare(p1, p2) or cmp.compare(snd1, snd2)
         steady = cmp.compare(p1, p1b)
         ctx[s.name] = p1
@@ -1797,6 +2485,9 @@ def main():
             if f.read()[0x16] != 0xA5:
                 bad += 1
                 status.append("the ROM had not run all its steps by the last frame")
+        if s.snd:
+            bad += run_sound_scene(a, s, od, scene, snd1, same, status)
+            continue
         reading = ""
         if s.analyse:
             reading = s.analyse(s, ppm, dict(ctx, path=p1, sound=snd1))

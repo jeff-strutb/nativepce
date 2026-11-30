@@ -437,15 +437,17 @@ typedef enum { NPCE_PSG_OFF = 0, NPCE_PSG_WAVE = 1, NPCE_PSG_DIRECT = 2 } npce_p
 void npce_psg_mode(uint32_t v, npce_psg_kind mode);
 /* the voice's 32 steps, 0-31 each, played from the first */
 void npce_psg_wave(uint32_t v, const uint8_t steps[32]);
-/* the console's: a step every 2 x period of the PSG's 3.58 MHz count, so the wave's pitch is 111,861 / period Hz;
+/* the console's: a step every `period` counts of the PSG's 3.58 MHz clock, so the wave's pitch is 111,861 / period Hz;
    0 is 4096 */
 void npce_psg_period(uint32_t v, uint16_t period);
 /* level 0-31, left and right 0-15, as the console's: each balance step and each step of the level's top four bits
-   3 dB, its lowest bit 1.5 dB, summed with the whole PSG's balance; silent when any is 0 or past 45 dB */
+   3 dB, its lowest bit 1.5 dB, summed with the whole PSG's balance; silent when any is 0 or, in 3 dB steps (the level by its top four bits), they
+   sum past 15 */
 void npce_psg_volume(uint32_t v, uint8_t level, uint8_t left, uint8_t right);
 /* direct mode: the step the voice puts out from now, 0-31 */
 void npce_psg_direct(uint32_t v, uint8_t step);
-/* direct mode from a sample of steps (NPCE_SAMPLE_STEPS), one every 1 / rate s, rate in thousandths of a hertz; to its end */
+/* direct mode from a sample (NPCE_SAMPLE_STEPS its steps; NPCE_SAMPLE_PCM16 its 16 bits, the voice's full swing),
+   one value every 1 / rate s, rate in thousandths of a hertz; to its end */
 void npce_psg_play(uint32_t v, npce_sample s, uint32_t rate_mhz);
 /* noise in place of the wave: rate 0-31, the console's (a new value every 64 x (31 - rate) counts, 32 at 31) */
 void npce_psg_noise(uint32_t v, uint8_t on, uint8_t rate);

@@ -1,8 +1,8 @@
 # NativePCE: architecture and plan
 
 **Status: approved by the maintainer, 2026-11-29. Stages 0 to 2 are done; stages 3 to 5 are built and their checks
-are met on Metal and Vulkan (MoltenVK), not on Direct3D 12 (section 9). Decisions 1 to 4 (section 2) and A to C and
-E to I (section 10) are settled. Decision D is open and blocks stage 6.**
+are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
+(section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
 
@@ -293,6 +293,43 @@ are in neither window; the border stays entry 256 whatever the regions hide. Not
 **6. PSG.** Voices, waves, noise, LFO, balance, DDA; the music code's tick. *Done when:* given the same voice
 calls, the output meets decision D's standard against the oracle.
 
+*Where it stands (2026-11-29):* built (`src/engine/sound.c`; `stub.c` is gone, stage 7 needing nothing of it): the
+audio thread and the music code's tick at the game's rate, the one-way queue, and `api.md` 6.2, 6.3 and 6.5, with 6.1's
+`NPCE_SAMPLE_STEPS` and `_PCM16` samples, the limits and `npce_music_send`. Not built (stage 7): ADPCM (its samples are
+reported at load), the sample voices and the music player. How decision D is met: each voice's output is a value held
+between changes, each change's time worked out exactly from the voice's period, rate or sample rate (in one integer unit
+of time, 1 / (fs x 39,375,000) s, in which a PSG count and an output sample are both whole; ticks and direct samples as
+exact quotient and remainder), and each change put into the output at the device's rate through one fixed band-limited
+step (a Kaiser-windowed sinc of 32 taps, cut off centred at fs / 2, a transition of fs / 6, at least 82 dB down: nothing
+below 20 kHz holds an alias above -82 dB at 48 kHz); a voice whose fundamental is past the filter's stopband gives its
+wave's mean, its filtered output. Nothing passes through a fixed intermediate rate; nothing of Beetle PCE's method is
+used. The level is Hudson's 2.3, 10^(-A / 20) for A dB. The device is opened at its own rate on macOS, iOS, Android and
+Windows (written for the last three, not built here); ALSA's default device at 48,000. Headless, `--sound` is 48,000 Hz.
+Scenes (`scenes.py --list`: 84, 56 COMPARE, 4 DOCUMENT, 24 WITNESS; 17 of them sound): the test ROM writes the PSG's
+registers in a sequence of frames (and plays a direct sample from the processor's timer, its new op 09) and the scene
+file makes the same calls from the scene player's music code at 240 ticks a second; each sound is measured, never
+compared sample for sample (`tests/scenes/sound.py`), each measure first shown to read an ideal 32-step wave built from
+its Fourier series (pitch within 1e-7, a level through a settling offset within 0.001 dB, the 32 steps within 0.005).
+On Metal and Vulkan the 48 picture COMPARE scenes match as before. Every sound measure of the engine holds to the
+documents, and the engine's file is the same on two runs; against Beetle PCE pitch, the wave, noise, modulation and the
+direct sample hold within their tolerances, and its levels hold to 31.5 dB; from 33 dB it reads 0.18 to 0.36 dB under
+the document, past a tolerance of 0.02 + 0.004 dB for each dB of attenuation (its own table's 2^(-1/4) unit explains
+0.13 to 0.17 dB of it; the rest grows as its signal falls, in its arithmetic past the voices' counts). The maintainer
+ruled (2026-11-29): the engine stays held to Hudson's figures, and Beetle PCE's level past 32 dB is a WITNESS, P-5's
+curve being OPEN; no tolerance was widened. The whole suite exits 0. The wording of `api.md` 6.3 and 6.5 and its
+section 13 was corrected to the settled rules (no API change). `--prove-sound` fails on a wrong period and a wrong attenuation step planted in a
+ROM and in a scene file, each only where planted. Recorded (WITNESS): P-6, Beetle PCE's right side heard 0.59 ms after
+its left; P-7, its HuC6280 above zero (off to 0 no jump) and its HuC6280A (SuperGrafx) centred, as the engine; P-8 rate
+31, 2.74 dB under rate 30 (the engine 2.44: twice as fast); P-9 rate 0 as 256 (1.0916 Hz; 1.0924 by 256); P-10,
+periods 5 and less silent where the engine's period 5 (22.4 kHz) is 1.05 dB under period 112 and 4 and less silent;
+P-5's edge, level 2 with a balance of 14 (46.5 dB): Beetle PCE silent, the engine heard by P-5's arithmetic (api.md's
+wording now says the same); T-1, the timer's direct sample at 1,747.63 Hz
+(1,747.83 by T-1's figure). Found in Beetle PCE's output, recorded: an AC coupling in two stages (about 9 ms and about
+0.1 s), a short cycle about once a second at periods 4,095 and 4,096, and a cycle 1.2 samples long at each change of
+level (its offset moving). Provisional rules, for the maintainer: README, Sound. Not run: Direct3D 12, any host but
+macOS and headless; the device path was run on macOS (the device's callback took 2.99 s of sound at 48,000 Hz and the
+music code ticked on its thread) but no one listened to it.
+
 **7. Music files and ADPCM.** The music player: a sound file from the game's assets, decoded off the audio
 thread and streamed, so a whole track is never held in memory; play, pause, stop, loop, a place to start from,
 volume. The formats are decision J. ADPCM samples as voices. Turning a disc into a game's assets (its data, its
@@ -346,14 +383,11 @@ Settled by the maintainer, 2026-11-29, each as recommended:
 | F | The reference emulator | Beetle PCE (Mednafen's PC Engine core, the accurate one, not Beetle PCE Fast) through libretro, which fits the copied `tests/oracle`. The maintainer, 2026-11-29: it is the most accurate PC Engine emulator known, but unlike bsnes it is not cycle exact, so it is a reference and not the truth (section 9, stage 2). MAME's `h6280` stays the witness the card's record already cites |
 | G | What a converted game's sound is held to, given its timing will not line up with the original's | Voice events recorded from the game's C and replayed, as Aladdin's recordings were |
 | H | How rondoofblood reaches the card once it has moved | Withdrawn the same day: this project does not touch rondoofblood (section 8) |
+| D | The PSG's standard | Settled 2026-11-29: the PSG is mixed natively at its voices' own counts, with exact phase, and given to the device at the device's rate. It is held first to the documents (pitch, the wave's steps, the attenuation steps, noise rates, modulation), and to Beetle PCE as a check within a stated tolerance on what can be measured (pitch, level, when a change is heard), never sample for sample: past its counts Beetle PCE's sound is its author's own filters and resampler, which are not the console's and are not copied |
 | I | Games Express card | Out until a game needs it |
 | J | Which sound files the music player takes, and what decodes them | WAV, FLAC, Ogg Vorbis and MP3, by small single-file decoders compiled into the engine (dr_wav, dr_flac, stb_vorbis, dr_mp3: public domain or MIT-0, noted in NOTICE), so every platform plays the same files the same way. Not the platforms' own decoders, which differ. Opus is left out until it is needed, as it needs a full library |
 
-Open:
-
-| # | Question | Recommendation | Blocks |
-|---|---|---|---|
-| D | The PSG's standard. Mixed at the device's rate with exact phase arithmetic, and compared with the reference within a stated tolerance; or at a fixed rate by a stated rule, compared sample for sample | None yet: it needs Beetle PCE's own method read first (stage 2), then put to the maintainer. Its sound is a resampled approximation, not cycle exact, so sample-for-sample agreement with it may prove nothing about the hardware | 6 |
+Open: none.
 
 ## 11. What is not known
 

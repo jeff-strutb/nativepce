@@ -3,9 +3,9 @@
  * (the PSG). Run headless with the picture at the console's own size, so that a window pixel is a picture pixel:
  * RR_SIZE=WxH (the oracle's shot's size) and SCENE_ASPECT=-1 (NPCE_ASPECT_FILL), with --shots DIR.
  *
- * Until stage 6 the engine has no sound (src/engine/stub.c): the scene's PSG calls are made only when the player is
- * built with PLAYER_SOUND, which the engine's sound will allow, and until then a scene's psg_ lines are said to be
- * left unplayed. The player makes no picture or sound of its own.
+ * The PSG calls are made by the player's music code, on the audio thread, at the rate the file's `music` line names
+ * (60 a second if none), each at the tick its `@T` prefix names (tick 0 if none). The player makes no picture or
+ * sound of its own.
  *
  * The file, a line a call (numbers in decimal, data in hex, words little-endian):
  *   screen W H PIXEL_WIDTH GREY BLANK BORDER_LEFT BORDER_RIGHT BORDER_TOP BORDER_BOTTOM
@@ -20,7 +20,17 @@
  *                                           NPCE_LINE_REGION's value, hide_first | hide_second << 1 | order << 2
  *   line LINE FIELD VALUE                   npce_line: FIELD as npce_line_field numbers it
  *   line_from LINE COLUMN FIELD VALUE       npce_line_from
- *   psg_balance L R | psg_wave V HEX | psg_period V P | psg_volume V LEVEL L R | psg_mode V MODE
+ *   music HZ                                the music code's rate (docs/api.md 6.2)
+ *   sound_limits PSG_VOICES                 npce_sound_limits_set
+ *   sample ID FORMAT HEX                    npce_sample_load in init: FORMAT as npce_sample_format numbers it
+ *   [@T] psg_balance L R | psg_wave V HEX | psg_period V P | psg_volume V LEVEL L R | psg_mode V MODE |
+ *        psg_direct V STEP | psg_play V SAMPLE RATE_MHZ | psg_noise V ON RATE | psg_lfo DEPTH RATE HOLD | mute ON |
+ *        read V                             a PSG call at tick T; `read` prints npce_psg_read's step and output
+ *
+ * Checks by hand: SCENE_MESSAGES=1 sends the update's number to the music code every update (npce_music_send) and
+ * prints at the end what it received and whether in order; SCENE_AUDIO_CALL=NAME makes the music code's first tick
+ * call a game-thread call that waits, allocates or reads a file (npce_picture_read, npce_sample_load,
+ * npce_asset_open), which the engine must report.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,7 +44,11 @@
 static npce_tiles tiles[MAX_SETS];
 static npce_map maps[MAX_SETS];
 static char *lines_of[MAX_LINES], *sound_of[MAX_LINES];
+static uint32_t sound_tick[MAX_LINES];
 static int nlines, nsound;
+#define MAX_SAMPLES_ 256
+static npce_sample sample_of[MAX_SAMPLES_];
+static uint32_t received, received_bad, sent;
 static const char *scene_path;
 
 static uint8_t *hex(const char *s, size_t *n)
@@ -109,6 +123,20 @@ static void init(void)
             maps[id] = npce_map_create((uint32_t)w, (uint32_t)h);
             npce_map_write_pce(maps[id], 0, 0, (uint32_t)w, (uint32_t)h, d);
             free(d);
+        } else if (!strcmp(c, "sample")) {
+            int id = atoi(strtok(NULL, " ")), fmt = atoi(strtok(NULL, " "));
+            uint8_t *d = hex(strtok(NULL, " \n"), &n);
+            if (id <= 0 || id >= MAX_SAMPLES_)
+                fail("sample id");
+            sample_of[id] = npce_sample_load(d, (uint32_t)n, (npce_sample_format)fmt);
+            free(d);
+        } else if (!strcmp(c, "sound_limits")) {
+            npce_sound_limits l;
+            memset(&l, 0, sizeof l);
+            l.psg_voices = (uint16_t)atoi(strtok(NULL, " \n"));
+            npce_sound_limits_set(&l);
+        } else if (!strcmp(c, "music")) {
+            continue;                   /* read in main */
         } else if (!strcmp(c, "palette")) {
             int first = atoi(strtok(NULL, " "));
             uint16_t *d = words(strtok(NULL, " \n"), &n);
@@ -117,9 +145,19 @@ static void init(void)
         } else {
             char *rest = strtok(NULL, "\n"), *line = (char *)malloc(strlen(c) + 2 + (rest ? strlen(rest) : 0));
             sprintf(line, "%s %s", c, rest ? rest : "");
-            if (!strncmp(c, "psg_", 4)) {
-                if (nsound < MAX_LINES)
+            uint32_t at = 0;
+            if (c[0] == '@') {          /* @T: the call at tick T */
+                char *call;
+                at = (uint32_t)strtoul(c + 1, NULL, 10);
+                call = strchr(line, ' ') + 1;
+                memmove(line, call, strlen(call) + 1);
+                c = line;
+            }
+            if (!strncmp(c, "psg_", 4) || !strncmp(c, "mute", 4) || !strncmp(c, "read", 4)) {
+                if (nsound < MAX_LINES) {
+                    sound_tick[nsound] = at;
                     sound_of[nsound++] = line;
+                }
             } else if (nlines < MAX_LINES)
                 lines_of[nlines++] = line;
         }
@@ -128,7 +166,20 @@ static void init(void)
     free(buf);
 }
 
-static void update(const npce_input *in) { (void)in; }
+static void update(const npce_input *in)
+{
+    (void)in;
+    if (getenv("SCENE_MESSAGES")) {
+        uint32_t k = sent++;
+        npce_music_send(&k, sizeof k);
+    }
+}
+
+static void shutdown(void)
+{
+    if (getenv("SCENE_MESSAGES"))
+        printf("messages: %u sent, %u received by the music code, %u out of order\n", sent, received, received_bad);
+}
 
 /* the whole picture, set in draw as a game sets it */
 static void draw(float between)
@@ -236,44 +287,94 @@ static void draw(float between)
     }
 }
 
-/* the music code: the scene's PSG calls, once, on the audio thread */
+/* the music code: the scene's PSG calls, each at its tick, on the audio thread */
 static void tick(void)
 {
-    static int done;
-    int i;
-    if (done)
-        return;
-    done = 1;
-#ifndef PLAYER_SOUND
-    (void)i;
-    if (nsound)
-        fprintf(stderr, "player: %s: %d PSG calls not played: the engine has no sound until stage 6\n", scene_path, nsound);
-#else
-    for (i = 0; i < nsound; i++) {
-        char *sp = strchr(sound_of[i], ' ');
+    static uint32_t ticks;
+    static int next;
+    uint32_t now = ticks++, msg;
+    const char *odd = getenv("SCENE_AUDIO_CALL");
+    while (npce_music_receive(&msg, sizeof msg) == sizeof msg) {
+        if (msg != received)
+            received_bad++;
+        received++;
+    }
+    if (odd && now == 0) {
+        int w, h;
+        if (!strcmp(odd, "npce_picture_read"))
+            npce_picture_read(&w, &h);
+        else if (!strcmp(odd, "npce_sample_load"))
+            npce_sample_load("\0", 1, NPCE_SAMPLE_STEPS);
+        else if (!strcmp(odd, "npce_asset_open"))
+            npce_asset_open("scene");
+    }
+    /* the lines are in the file's order; each is made at its tick (lines for a tick passed are made now) */
+    while (next < nsound && sound_tick[next] <= now) {
+        char *line = sound_of[next++], *sp = strchr(line, ' ');
         int v[8];
         memset(v, 0, sizeof v);
-        if (!strncmp(sound_of[i], "psg_wave ", 9)) {
+        if (!strncmp(line, "psg_wave ", 9)) {
             size_t n;
             uint8_t *d;
             char *data = strchr(sp + 1, ' ');
             d = hex(data + 1, &n);
-            if (n == 32)
-                npce_psg_wave((uint32_t)atoi(sp + 1), d);
+            if (n != 32)
+                fail("psg_wave: not 32 steps");
+            npce_psg_wave((uint32_t)atoi(sp + 1), d);
             free(d);
             continue;
         }
-        ints(sp + 1, v, 8);
-        if (!strncmp(sound_of[i], "psg_balance ", 12))
+        if (sp)
+            ints(sp + 1, v, 8);
+        if (!strncmp(line, "psg_balance ", 12))
             npce_psg_balance((uint8_t)v[0], (uint8_t)v[1]);
-        else if (!strncmp(sound_of[i], "psg_period ", 11))
+        else if (!strncmp(line, "psg_period ", 11))
             npce_psg_period((uint32_t)v[0], (uint16_t)v[1]);
-        else if (!strncmp(sound_of[i], "psg_volume ", 11))
+        else if (!strncmp(line, "psg_volume ", 11))
             npce_psg_volume((uint32_t)v[0], (uint8_t)v[1], (uint8_t)v[2], (uint8_t)v[3]);
-        else if (!strncmp(sound_of[i], "psg_mode ", 9))
+        else if (!strncmp(line, "psg_mode ", 9))
             npce_psg_mode((uint32_t)v[0], (npce_psg_kind)v[1]);
+        else if (!strncmp(line, "psg_direct ", 11))
+            npce_psg_direct((uint32_t)v[0], (uint8_t)v[1]);
+        else if (!strncmp(line, "psg_play ", 9)) {
+            if (v[1] <= 0 || v[1] >= MAX_SAMPLES_)
+                fail("psg_play: sample id");
+            npce_psg_play((uint32_t)v[0], sample_of[v[1]], (uint32_t)strtoul(strrchr(line, ' ') + 1, NULL, 10));
+        } else if (!strncmp(line, "psg_noise ", 10))
+            npce_psg_noise((uint32_t)v[0], (uint8_t)v[1], (uint8_t)v[2]);
+        else if (!strncmp(line, "psg_lfo ", 8))
+            npce_psg_lfo((uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2]);
+        else if (!strncmp(line, "mute ", 5))
+            npce_sound_mute(v[0]);
+        else if (!strncmp(line, "read ", 5)) {
+            npce_psg_state st = npce_psg_read((uint32_t)v[0]);
+            printf("read tick %u voice %d step %u output %u\n", now, v[0], st.step, st.output);
+            fflush(stdout);
+        } else
+            fail(line);
     }
-#endif
+}
+
+/* the music code's rate: the file's `music` line, before the run */
+static uint32_t music_hz(void)
+{
+    FILE *f = fopen(scene_path, "r");
+    char head[64];
+    uint32_t hz = 60;
+    int c, n = 0;
+    if (!f)
+        fail("cannot read");
+    /* each line's first 63 bytes are enough for its command */
+    while (fgets(head, sizeof head, f)) {
+        if (!strncmp(head, "music ", 6))
+            hz = (uint32_t)strtoul(head + 6, NULL, 10);
+        n = (int)strlen(head);
+        if (n && head[n - 1] != '\n')
+            while ((c = fgetc(f)) != EOF && c != '\n')
+                ;
+    }
+    fclose(f);
+    return hz;
 }
 
 int main(int argc, char **argv)
@@ -293,7 +394,9 @@ int main(int argc, char **argv)
     game.init = init;
     game.update = update;
     game.draw = draw;
-    game.music.hz = 60;
+    game.shutdown = shutdown;
+    game.music.hz = music_hz();
     game.music.tick = tick;
+    game.music.queue_bytes = 4096;
     return npce_run(&game, argc, argv);
 }

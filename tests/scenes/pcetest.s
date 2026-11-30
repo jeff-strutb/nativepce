@@ -25,7 +25,14 @@
 ;   08 c                        the video controller ops 01 to 03 talk to from here on: c $00 the first, $10 the
 ;                               SuperGrafx's second (its ports at $0010-$0013, [MAC-SGX] memory map; on a PC Engine
 ;                               $0010 is the first's again, mirrored every 4 bytes). Reset selects the first
+;   09 n clo chi v0 .. v(c-1)   direct mode from the timer: the c values that follow (in the steps) written one at
+;                               each timer interrupt to the PSG's wave data register ($0806) of the voice selected,
+;                               the timer's value n (its interrupt about 6,991 / (n + 1) times a second, T-1,
+;                               UNSOURCED); after the last the timer stops. Only the timer's interrupt is taken from
+;                               here (IRQ1 and IRQ2 masked): a scene using it has no changes by line
 ;
+; The PSG (P-1 to P-9) is written by op 04 at its registers, $0800 the voice select to $0809 the modulation's control
+; ([HU-PSG] 2.1).
 ; The SuperGrafx's priority controller (S-2 to S-5) is set by op 04 at its ports: $0008 the regions "window 2 only"
 ; (bits 7-4) and "both" (3-0), $0009 "neither" (7-4) and "window 1 only" (3-0), each bit 0 the first controller
 ; shown, bit 1 the second, bits 2-3 the order; $000A-$000B window 1's width, $000C-$000D window 2's, 10 bits, low
@@ -54,8 +61,11 @@ VceAddrLo    = $0402
 VceAddrHi    = $0403
 VceDataLo    = $0404
 VceDataHi    = $0405
+TimerReload  = $0C00
 TimerControl = $0C01
 IrqDisable   = $1402
+IrqStatus    = $1403            ; write: the timer's interrupt acknowledged
+PsgData      = $0806            ; the selected voice's wave data, its direct value in direct mode
 
 stp  = $00                      ; the step pointer (zero page is $2000 with RAM at $2000)
 dp   = $02                      ; the data pointer, $4000-$5FFF (bank in MPR2)
@@ -70,6 +80,8 @@ st   = $12                      ; the VDC's status as the handler read it
 pa   = $13                      ; a poke's address (the handler's own)
 vdc  = $15                      ; the video controller ops 01 to 03 talk to: $00 the first, $10 the second
 done = $16                      ; $A5 once every step has run (scenes.py reads it back with the oracle's --ram)
+tp   = $17                      ; op 09's next value (the timer handler's own)
+tcnt = $19                      ; and how many are left
 
 .segment "CODE"
 reset:
@@ -94,6 +106,8 @@ reset:
     stz a:TimerControl
     stz z:vdc
     stz z:done
+    stz z:tcnt
+    stz z:tcnt+1
     lda #<steps
     sta z:stp
     lda #>steps
@@ -105,7 +119,7 @@ next:
     jmp (ops,x)
 
 ops:
-    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy, op_lines, op_chip
+    .word op_end, op_vdcreg, op_stream, op_fill, op_poke, op_wait, op_copy, op_lines, op_chip, op_timer
 
 getb:
     lda (stp)
@@ -281,6 +295,55 @@ op_lines:
     cli
     jmp next
 
+op_timer:
+    jsr getb
+    sta a:TimerReload
+    jsr getb
+    sta z:tcnt
+    jsr getb
+    sta z:tcnt+1
+    lda z:stp                   ; the values are the steps that follow
+    sta z:tp
+    lda z:stp+1
+    sta z:tp+1
+    clc                         ; the steps go on after them
+    lda z:stp
+    adc z:tcnt
+    sta z:stp
+    lda z:stp+1
+    adc z:tcnt+1
+    sta z:stp+1
+    sta a:IrqStatus             ; a timer interrupt pending from before, acknowledged
+    lda #$01
+    sta a:TimerControl          ; the timer counting from its value
+    lda #$03
+    sta a:IrqDisable            ; the timer's interrupt taken; IRQ1 and IRQ2 masked
+    cli
+    jmp next
+
+; ---- direct mode from the timer ----
+irq_timer:
+    pha
+    sta a:IrqStatus             ; acknowledged
+    lda z:tcnt
+    ora z:tcnt+1
+    beq @stop
+    lda (tp)
+    sta a:PsgData
+    inc z:tp
+    bne :+
+    inc z:tp+1
+:   lda z:tcnt
+    bne :+
+    dec z:tcnt+1
+:   dec z:tcnt
+    pla
+    rti
+@stop:
+    stz a:TimerControl
+    pla
+    rti
+
 ; ---- changes by line: the VDC's interrupt ----
 irq_vdc:
     pha
@@ -380,7 +443,7 @@ lines:
 .segment "VECTORS"
     .word irq_stub              ; $FFF6 IRQ2 and BRK
     .word irq_vdc               ; $FFF8 IRQ1 (the VDC)
-    .word irq_stub              ; $FFFA the timer
+    .word irq_timer             ; $FFFA the timer
     .word irq_stub              ; $FFFC NMI
     .word reset                 ; $FFFE reset
 

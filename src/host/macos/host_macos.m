@@ -598,10 +598,21 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     AURenderCallbackStruct cb = { render, NULL };
     AudioComponent comp;
     if (s_unit)
-        return 1;
+        return 0;
     comp = AudioComponentFindNext(NULL, &desc);
     if (!comp || AudioComponentInstanceNew(comp, &s_unit) != noErr)
         return 0;
+    if (rate <= 0) {
+        /* the device's own rate: the unit's output side is the device's format */
+        AudioStreamBasicDescription dev;
+        UInt32 size = sizeof dev;
+        memset(&dev, 0, sizeof dev);
+        if (AudioUnitGetProperty(s_unit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Output, 0, &dev, &size) == noErr &&
+            dev.mSampleRate >= 8000 && dev.mSampleRate <= 768000)
+            rate = (int)(dev.mSampleRate + 0.5);
+        else
+            rate = 48000;
+    }
     memset(&fmt, 0, sizeof fmt);
     fmt.mSampleRate = rate;
     fmt.mFormatID = kAudioFormatLinearPCM;
@@ -622,7 +633,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
         s_unit = NULL;
         return 0;
     }
-    return 1;
+    return rate;
 }
 
 void host_audio_close(void)

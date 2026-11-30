@@ -622,6 +622,8 @@ static void *audio_main(void *arg)
 int host_audio_open(int rate, host_audio_fn fn, void *user)
 {
     void *h = dlopen("libasound.so.2", RTLD_NOW);
+    if (rate <= 0)
+        rate = 48000;           /* ALSA's default device is not asked its own rate */
     if (!h)
         return 0;
     p_open = dlsym(h, "snd_pcm_open");
@@ -638,7 +640,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
         return 0;
     afn = fn;
     auser = user;
-    return pthread_create(&athread, NULL, audio_main, NULL) == 0;
+    return pthread_create(&athread, NULL, audio_main, NULL) == 0 ? rate : 0;
 }
 
 void host_audio_close(void)

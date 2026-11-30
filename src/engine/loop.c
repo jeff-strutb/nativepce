@@ -505,7 +505,7 @@ static void game_thread(void *arg)
             host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
         host_mutex_unlock(hs_lock);
     }
-    eng_sound_start(headless, sound_path);
+    eng_sound_start(&game.music, headless, sound_path);
     if (headless)
         run_headless();
     else

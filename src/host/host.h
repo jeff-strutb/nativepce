@@ -161,7 +161,8 @@ void host_message_box(const char *text, const char *caption);
 /* the callback fills frames of interleaved stereo float, from the host's
    own audio thread */
 typedef void (*host_audio_fn)(float *lr, int frames, void *user);
-/* opened at rate frames a second; 0 when there is no audio device */
+/* opened at rate frames a second, or with rate 0 at the device's own rate where the host can tell it (else 48,000);
+   returns the rate opened, 0 when there is no audio device. The callback may run before this returns */
 int  host_audio_open(int rate, host_audio_fn fn, void *user);
 void host_audio_close(void);
 

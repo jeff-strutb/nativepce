@@ -514,7 +514,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     WAVEFORMATEXTENSIBLE wf;
     WAVEFORMATEX *mix = NULL;
     if (s_ac)
-        return 1;
+        return 0;
     if (FAILED(CoCreateInstance(&CLSID_MMDeviceEnumerator, NULL, CLSCTX_ALL, &IID_IMMDeviceEnumerator, (void **)&en)))
         return 0;
     if (FAILED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(en, eRender, eConsole, &dev))) {
@@ -528,6 +528,8 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     }
     IMMDevice_Release(dev);
     IAudioClient_GetMixFormat(s_ac, &mix);
+    if (rate <= 0)
+        rate = mix && mix->nSamplesPerSec ? (int)mix->nSamplesPerSec : 48000;   /* the mixer's own */
     /* float at the mixer's rate; the shared-mode engine converts */
     memset(&wf, 0, sizeof wf);
     wf.Format.wFormatTag = WAVE_FORMAT_EXTENSIBLE;
@@ -561,7 +563,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     s_astop = 0;
     IAudioClient_Start(s_ac);
     s_athread = CreateThread(NULL, 0, audio_main, NULL, 0, NULL);
-    return 1;
+    return rate;
 }
 
 void host_audio_close(void)

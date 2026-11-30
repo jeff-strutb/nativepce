@@ -15,8 +15,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 ## Where it stands (2026-11-29)
 
 **The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
-changes by line (stage 4) and the SuperGrafx's second set, windows and orders (stage 5) are built; sound and the music
-player are not. What is here is stages 0 to 5 of the plan:
+changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5) and the PSG with the music code
+(stage 6) are built; ADPCM, the sample voices and the music player are not (stage 7). What is here is stages 0 to 6 of
+the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -52,8 +53,13 @@ player are not. What is here is stages 0 to 5 of the plan:
   before; the other two orders, which no depth a draw holds can give, are drawn by the stencil: each set first into
   depth and stencil to record what wins in it, then each set's colour where it wins under the region's order (`api.md`
   section 3's table). One pass. The renderer's new stencil mode is written for Direct3D 12 but not built or run there.
-- **A temporary stand-in for the sound** (`src/engine/stub.c`): no sound until stage 6. The calls of sections 4 and 6
-  onward are declared and not yet defined.
+- **The PSG and the music code (stage 6):** `src/engine/sound.c`. The game's music code runs on the audio thread at
+  the rate the game names, takes the game's messages from a one-way queue, and plays the PSG's voices: the 32-step
+  wave, the period, the level and the two balances, direct mode and `npce_psg_play`, noise, modulation,
+  `npce_psg_read`, mute and the voice limit. Each voice is worked out at its own counts with exact phase and band-limited
+  straight to the device's own rate (decision D; Sound, below). ADPCM, the sample voices of `api.md` 6.4 and the music
+  player of 6.6 are stage 7: an ADPCM sample is reported at load, and the rest is declared and not defined. Section 4's
+  calls are declared and not defined.
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
   calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
@@ -125,13 +131,52 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
 ## Layout
 
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
-    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound's stand-in; the resampler
+    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound; the resampler
     include/npce             the API's header, 1.0
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
     references/              your card images (not tracked)
+
+## Sound
+
+The PSG (decision D, the plan's section 10) is worked out at its voices' own counts with exact phase and given to the
+device at the device's rate:
+
+- **Time.** One integer unit, 1 / (fs x 39,375,000) s for an output rate fs, in which the PSG's count (315/88 MHz, the
+  clock its periods are counted in: only a unit, nothing ticks) and an output sample are both whole. A step lasts
+  `period` counts; a noise value 64 x (31 - rate) counts (32 at rate 31); a tick 1 / hz s and a direct sample's value
+  1 / rate s, kept as exact quotient and remainder. Nothing is rounded twice or accumulated: a change's time is exact
+  to 5 x 10^-13 s at 48 kHz.
+- **To the device's rate.** Each voice's output is a value held between changes, times a gain each side. Each change is
+  put into the output through one band-limited step: a Kaiser-windowed sinc (32 taps, cut off centred at fs / 2, a
+  transition of fs / 6, beta 8.1, at least 82 dB down), its step response a table of 257 phases a sample interpolated
+  linearly. So sample n is the voices' exact output filtered and taken at n / fs; below 20 kHz nothing holds an alias
+  above -82 dB at 48 kHz. A voice whose fundamental is past the stopband (7 fs / 12: period 3 or less at 48 kHz) gives
+  its wave's mean, which is what that filter makes of it; its steps still count. No intermediate rate, and nothing of
+  Beetle PCE's method (its two-phase steps into a 1.79 MHz buffer, its filters, its resampler).
+- **Level.** Hudson's manual 2.3 (P-5): 10^(-A / 20), A = 1.5 (31 - level) + 3 (15 - balance) + 3 (15 - the PSG's
+  balance) dB, silent when any is 0 or (15 - level / 2) + (15 - balance) + (15 - the PSG's balance) > 15. A voice at
+  full swings 1/6 of full scale, so six at full do not clip; more are clipped at the output.
+- **The device.** Opened at the device's own rate where the host can tell it (macOS: read from the output unit, run;
+  iOS, Android, Windows: written, not built here); ALSA's default device at 48,000 Hz. Headless, `--sound` writes
+  16-bit stereo at 48,000 Hz. Cost, a release build on this Mac: 0.3% of a core for six voices around 1 kHz, 8.3% for
+  the worst case (four voices at period 4, a change every step, and two noise voices at rate 31).
+- **The audio thread.** The music code may call `api.md` 6.3 to 6.5 only; any other call from it (one that would wait,
+  allocate or read a file, such as `npce_picture_read`, `npce_sample_load`, `npce_asset_open`) is reported, naming it.
+
+**Provisional readings,** where the documents are silent, for the maintainer: a period changed while a step plays
+takes effect from the next step (no primary source covers reload, `hardware-rules.md` P-2); a voice turned on, or given
+its wave, starts its current step afresh at its period then, and one turned off keeps its step; leaving direct mode
+starts the wave at its first step (P-3); the output is centred, a step s being (s - 15.5) / 15.5 (P-7 OPEN); noise is a
+17-bit shift register, x^17 + x^14 + 1, seeded 1 (P-8's register UNSOURCED), a rate changed while on from its next
+value, and only in `NPCE_PSG_WAVE` mode; a direct value or a play replaces a play, and a play's last value holds;
+`npce_psg_read`'s output is 0 for a voice that is off; a `NPCE_SAMPLE_PCM16` sample given to `npce_psg_play` is played
+at its 16 bits, -32,768 to 32,767 as the voice's full swing (`api.md` 6.3 says "a sample of steps"); a decibel in P-5 is
+10^(-1/20) (Hudson's "about 1.5 dB": Beetle PCE takes 2^(-1/4), 0.15 dB apart at 45 dB); with no limit set the engine
+holds 256 voices, and a voice past them is reported; modulation needs voice 1 in `NPCE_PSG_WAVE` mode (Hudson: both on),
+and held, bends voice 0 by voice 1's first step (Hudson: "using channel 2's sample 0").
 
 ## Checks
 
@@ -219,6 +264,26 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   window's edge in picture columns is OPEN (S-4): COMPARE scenes hold no column within 24 of one, and the margins of
   a SuperGrafx capture are recorded, not held (S-2's border, OPEN). `--prove` with `--player` also moves a window's
   edge 32 columns and plays the orders wrong, which must fail.
+- **Sound** (stage 6). A sound scene is a sequence: the ROM writes the PSG's registers ([HU-PSG] 2.1) and waits a
+  number of frames, and plays a direct sample from the processor's timer (its op 09); the scene file makes the same
+  calls from the scene player's music code at 240 ticks a second, four a frame (`@T` before a call: at tick T). Each
+  output is measured from its own onset, each segment only in its middle (8 frames left out at each end), and never
+  compared sample for sample (decision D): `tests/scenes/sound.py` reads a pitch from the crossings of the wave's mean
+  over whole cycles each way (a cycle more than 1% from the median left out and counted), a level over whole cycles
+  about a line through each cycle's mean (which follows a settling offset and takes nothing of a periodic wave), silence
+  as the tone's fundamental, the wave's 32 steps from its 16 harmonics at the document's pitch, a noise or a direct
+  sample's rate from its jumps, which fall a whole number of values apart, a direct sample's values from its jumps
+  through an AC coupling found from the output, and modulation from the carrier's cycles. Each measure was first shown
+  to read an ideal 32-step wave built from its Fourier series: a pitch within 1 x 10^-7, a level through a settling
+  offset within 0.001 dB, the 32 steps within 0.005 of a step. Tolerances, each from what the measure resolves: a pitch
+  within 1 x 10^-4 (it resolves 1 x 10^-6; Beetle PCE's own resampler's stated error is 9 x 10^-7; and 1 x 10^-4 still
+  tells period p from p + 1, 2.4 x 10^-4 apart at 4,095); a level within 0.02 dB on the engine and, on Beetle PCE,
+  0.02 + 0.004 dB for each dB of attenuation (its 2^(-1/4) unit, 0.0034 dB a dB, which Hudson's "about 1.5 dB" admits);
+  silence more than 70 dB down; Beetle PCE's level past 32 dB recorded, not judged (P-5's curve OPEN, the maintainer); the wave's steps and a direct sample's jumps within 0.5 of a step, the values in
+  order; a noise rate within 1 x 10^-3; modulation's periods within 0.5 of a count and its rate within 2% (a change of
+  period is placed to a carrier cycle, about 10 ms in 0.23 s). Each scene's engine file is played twice and must be the
+  same. `--prove-sound` plants a wrong period (256 written 257) in `psg-pitch` and a wrong attenuation step (level 20
+  written 21) in `psg-level`, in the ROMs and in the scene files, and each must fail only where planted.
 - **The look** (`tests/scenes/look.py`): a picture with several changes by line, drawn at window sizes that are not
   the console's, with colours chosen so that a texel from a row a strip does not show (blue), or a gap in a sprite
   across a strip's edge at a fraction of a line (red), cannot hide; `--plant blue` and `--plant red` show each check
@@ -328,7 +393,56 @@ Stage 5, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
 - `npce_sprites_events` for set 1 on a hand-worked list (`SCENE_EVENTS=1` on the player): set 0 overflow 100, hit 30,
   set 1 overflow 200 (18 cells), hit -1 (its first sprite's texels beside the next's), as worked out.
 
+Stage 6, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
+
+- Built with no warnings: headless with no renderer (and as a release build), with Metal, with Vulkan (MoltenVK 1.4.2,
+  seen loaded) and the macOS window host on Metal. `tests/link --headless --updates 5` passes, and fails asked for 0.
+  The release and unoptimised builds give the same sound files byte for byte.
+- `scenes.py --list`: 84 scenes, 56 COMPARE, 4 DOCUMENT, 24 WITNESS. With `--player` on Metal: the 48 picture COMPARE
+  scenes match, and the DOCUMENT and WITNESS pictures read as at stage 5. 64 of stage 5's 67 oracle pictures are the
+  same byte for byte; three differ only in a WITNESS row where a colour is written within a line (`line-palette`,
+  `line-palette-column`, `line-grey`), the write's column moving with the ROM's code again. On Vulkan the 48 match too.
+  `--prove` on Metal as at stage 5.
+- The sound scenes, on the oracle and on the engine (every engine file the same on two runs):
+  - **Held on both sides:** `psg-pitch` (the engine and Beetle PCE within 1 x 10^-5 at periods 256, 112, 1,024, 4,095,
+    0 as 4,096 and 16), `psg-wave` (the 32 steps in order: the engine within 0.002 of a step, Beetle PCE 0.29),
+    `psg-noise` (rates 0, 15, 25: the engine within 2.3 x 10^-5, Beetle PCE 1.1 x 10^-5), `psg-lfo` (depths 1 to 3 and
+    held: the periods within 0.1 of a count on both, the modulation within 0.3%), `psg-direct` (256 values in order:
+    the engine's jumps within 0.005 of a step and its rate within 2 x 10^-5, Beetle PCE's jumps within 0.11 through an
+    AC coupling the measure found of 7.3 ms), and the DOCUMENT `psg-balance-8` (the engine 21.00 dB, Beetle PCE 22.59).
+  - **Held, Beetle PCE's quietest levels recorded:** `psg-level`, `psg-balance` and `psg-silence`. The engine is within
+    0.01 dB of every step to 45 dB (0.0099 at most) and silent where Hudson's 2.3 says. Beetle PCE holds to 31.5 dB
+    (0.13 dB under, its tolerance 0.146) and from 33 dB does not (0.18 under, its tolerance 0.152): 0.27 at 42 dB,
+    0.36 at 45. Its own table (2^(-1/4) a unit, its values truncated to whole numbers, read from `pce_psg.cpp` and
+    worked out, not copied) predicts 0.13 at 33 and 0.17 at 45; the rest, up to 0.19 dB, grows as its signal falls and
+    is the same for a level, a balance or the PSG's balance at the same attenuation: its arithmetic past the voices'
+    counts. The maintainer's ruling (2026-11-29): the engine stays held to Hudson's figures, and Beetle PCE's level past
+    32 dB is a WITNESS (P-5's curve OPEN, `hardware-rules.md`), with no tolerance widened. So the split is at 32 dB,
+    between the deepest attenuation it held and the first it did not.
+  - **Recorded (WITNESS):** Beetle PCE's right side heard 0.59 ms after its left (P-6; the engine the same tick); its
+    output above zero as the HuC6280 (off to 0, no jump) and centred as the HuC6280A in the SuperGrafx's mode (P-7; the
+    engine centred); noise at rate 31 2.74 dB under rate 30 (the engine 2.44, its rate 31 twice rate 30's; P-8);
+    modulation at rate 0 as 256 (1.0916 Hz, 256 giving 1.0924; P-9); periods 5 and less silent (P-10; the engine's
+    period 5, 22.4 kHz, 1.05 dB under period 112, and period 4 and less silent); level 2 with a balance of 14 (46.5 dB),
+    silent on Beetle PCE, heard on the engine by `hardware-rules.md` P-5's arithmetic (as `api.md` 6.3 now says too); the timer's direct sample at 1,747.63 Hz (T-1's figure gives 1,747.83); stage 2's tone
+    at 436.955 Hz, its sides apart for 17 ms after it starts.
+  - **Found in Beetle PCE's output:** an AC coupling in two stages (about 9 ms, and about 0.1 s that still settles
+    after a direct sample ends); about once a second at periods 4,095 and 4,096 one cycle 41 samples short, its wave
+    held near its middle for 9 samples (left out of the pitch, and counted); at each change of level one cycle 1.2
+    samples long (its offset moving with its gain).
+- `--prove-sound`: period 256 written 257 fails on the oracle (-3.89 x 10^-3) and on the engine (the same), and level
+  20 written 21 fails on each (+1.44 dB on the oracle, +1.50 on the engine), each only where planted. The whole suite
+  exits 0.
+- By hand, headless: a tone's step read by `npce_psg_read` at ticks 0, 1, 2, 3, 10 and 240 is the one worked out (0,
+  26, 20, 14, 6, 30); 600 messages sent from `update` are all received by the music code, in order; `npce_picture_read`,
+  `npce_sample_load` and `npce_asset_open` called from the music code are each reported, named; with the voice limit
+  at 6, voice 6 is reported.
+- The device path, with the macOS window host: the scene player's tone ran 180 updates, the engine opened the device at
+  its own rate (48,000 Hz), the device's callback took 143,360 samples (2.99 s), and the music code ran 717 ticks at 240
+  a second on the device's thread. No one listened to it: whether it sounded right has not been heard.
+
 Not run: Direct3D 12 (its shaders are compiled, and its new stencil mode written; it cannot be built or run here);
-Vulkan on anything but MoltenVK; a window (the window host builds; pictures were read headless); the engine's sound
-(stage 6); the oracle on Linux or Windows; any sound standard
-(decision D); ADPCM, which in Beetle PCE needs the CD unit, so a System Card image and a disc image (stage 7). Every host but macOS and headless.
+Vulkan on anything but MoltenVK; a window's pictures (the window host builds and played sound; pictures were read
+headless); listening to the sound; the hosts' new device rate on iOS, Android, Windows and Linux (written, not built);
+the oracle on Linux or Windows; ADPCM, the sample voices and the music player (stage 7; ADPCM in Beetle PCE needs the CD
+unit, so a System Card image and a disc image). Every host but macOS and headless.

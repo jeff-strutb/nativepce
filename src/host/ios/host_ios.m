@@ -775,14 +775,17 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     AURenderCallbackStruct cb = { render, NULL };
     AudioComponent comp;
     if (s_unit)
-        return 1;
+        return 0;
     @autoreleasepool {
         AVAudioSession *as = [AVAudioSession sharedInstance];
         /* the game's sound mixes with what else plays, and the silent
            switch silences it */
         [as setCategory:AVAudioSessionCategoryAmbient error:NULL];
-        [as setPreferredSampleRate:rate error:NULL];
+        if (rate > 0)
+            [as setPreferredSampleRate:rate error:NULL];
         [as setActive:YES error:NULL];
+        if (rate <= 0)
+            rate = as.sampleRate >= 8000 ? (int)(as.sampleRate + 0.5) : 48000;   /* the hardware's own */
     }
     comp = AudioComponentFindNext(NULL, &desc);
     if (!comp || AudioComponentInstanceNew(comp, &s_unit) != noErr)
@@ -807,7 +810,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
         s_unit = NULL;
         return 0;
     }
-    return 1;
+    return rate;
 }
 
 /* (main thread) back in the foreground: an interruption (a call, Siri)

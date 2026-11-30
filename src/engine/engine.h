@@ -37,8 +37,8 @@ float eng_picture_aspect(void);
 void eng_files_start(void);
 void eng_files_stop(void);
 
-/* the sound: stage 0's stand-in (stub.c) makes none; stage 6 replaces it */
-void eng_sound_start(int headless, const char *sound_path);
+/* the sound (sound.c): the PSG's voices and the music code, on the audio thread */
+void eng_sound_start(const npce_music *music, int headless, const char *sound_path);
 void eng_sound_stop(void);
 void eng_sound_advance(uint64_t updates, uint32_t update_hz);
 double eng_sound_cost_ms(void);
