@@ -28,7 +28,7 @@ the plan:
   (`include/npce/npce.h`) holding only what those layers use, and a picture and sound that do nothing
   (`src/engine/stub.c`). It is not the API, and it goes when stage 1 writes the API and stages 3 and 6 the picture
   and the sound. `tools/npce-shaders` is copied but cannot run until the engine has a drawing program of its own.
-- **The System Card 3.0 decompilation,** moved here from
+- **The System Card 3.0 decompilation,** brought here from
   [rondoofblood](https://github.com/jeff-strutb/rondoofblood) with its history: [cards/super-3.0-j](cards/super-3.0-j).
 
 ## What it will provide
@@ -109,9 +109,8 @@ On macOS (Apple clang 21), 2026-11-29:
 
 - The card's image gate: 713 routines, 262,144 B, 0 differing bytes; with one instruction planted it fails
   (27 differing bytes).
-- The card's code map check (`cardmap.py --check`), the same output as from the card's old home, and every C file of
+- The card's code map check (`cardmap.py --check`), the same output as before it was brought here, and every C file of
   the card compiled on its own (41 files, 0 failed).
-- rondoofblood's own gates against the card in its new home, with the same results as before the move.
 - The engine, built headless with no renderer and headless with Metal (`-DNPCE_TESTS=ON`), with no warnings. On
   each, `tests/link --headless --updates 5` saw 5 updates and 5 draws in order and passed; asked for 0 updates it
   fails. The macOS window host on Metal builds and links.

@@ -1,7 +1,7 @@
 # System Card 3.0
 
 The Japanese Super CD-ROM² System 3.0 HuCard's BIOS, decompiled as its own project. It was
-written inside the Rondo of Blood decompilation (rondoofblood) and moved here, to NativePCE's
+written inside the Rondo of Blood decompilation (rondoofblood) and brought here, to NativePCE's
 `cards/`, with its history. It is held to that decompilation's standard (rondoofblood's
 `docs/rondo/PLAN.md`): assembly that reassembles to the card's image byte for byte, and C that
 does exactly what the assembly does. No ownership of it is claimed ([../NOTICE](../NOTICE)).
@@ -84,7 +84,7 @@ them as MathRegs.
 - Every routine the card's code map finds is filed: 713 in assembly across banks 00, 01, 02, 03, 04 and 17, and
   711 in C. The other two, bank 17's $591C and $5922, are bank 04's player_bcd_increment and decrement byte for
   byte: they are filed as assembly for their labels, and the C calls bank 04's. The card's image rebuilds with
-  all of them in place, 0 differing bytes, and every C file compiles and links (rondoofblood's `tools/rondo/ccheck.py`, with the game's C).
+  all of them in place, 0 differing bytes, and every C file compiles (`cards/tools/cardmap.py --progress` compiles each on its own).
 - Bank 00: the 81-entry jump table, the reset (`reset.c`), cd_exec, the interrupt handlers and the BIOS calls
   under them. Bank 01: what the reset maps at $C000.
 - Bank 02, Hudson's PSG BIOS player: its 21 entries at $FE2D (psg_on to psg_dcnt, in Hudson's order,
@@ -106,7 +106,7 @@ them as MathRegs.
   it, so it is `vec_return_only`.
 - Open: the jumps through the RAM user vectors in bank 00 still count as the program's; the map roots the values
   the card stores there separately. Whether those count as card code is a question for a ruling.
-- The writers' handover notes, with how each bank was filed, are in the history (removed after rondoofblood's commit a4d7d2fc; here, after 74fcd88).
+- The writers' handover notes, with how each bank was filed, are in the history (removed after commit 74fcd88).
 
 ## Progress
 

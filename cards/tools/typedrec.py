@@ -1,7 +1,7 @@
 """typedrec.py -- the records file and the C structs written from it.
 
-Used by cards/tools/ramnames.py. The game has its own copy (tools/rondo/typedrec.py): the card keeps nothing
-of the game's, and the two change together. A records
+Used by cards/tools/ramnames.py. It began as a copy of the Rondo of Blood decompilation's own, where the card
+was written; the card keeps nothing of the game's. A records
 file describes how some of a list of symbols are laid out as records; this module checks the
 description against the symbols and writes one C header of structs, with a compile-time check for
 every member that it sits at the address its symbol has.
