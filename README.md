@@ -14,7 +14,7 @@ license: see [cards/NOTICE](cards/NOTICE).
 
 ## Where it stands (2026-11-29)
 
-**The engine does not exist yet.** There is no API, no picture, no sound and no disc. What is here is stage 0 of
+**The engine does not exist yet.** There is no API, no picture and no sound. What is here is stage 0 of
 the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
@@ -42,7 +42,8 @@ In scope for the first complete engine: HuCard, CD-ROM² and Super CD-ROM², Arc
   SuperGrafx's second background and sprite set with its windows. Nothing renders a console-sized picture.
 - **Sound.** The six wavetable channels, noise, modulation, balance and sample playback, with the game's music
   code on the audio thread.
-- **The disc.** Data reads, CD audio, ADPCM voice and the fader, from the user's own disc.
+- **Music from sound files.** A game brings its music as files, such as its CD audio ripped to FLAC, and the
+  engine plays them. No disc is read: a game's data is its packaged assets. ADPCM voice samples play as voices.
 - **Input, saves, game data, a drawing pipeline with game shaders, profiling and inspection,** as nativeshvc has
   them.
 
@@ -101,7 +102,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
-    references/              your card images and discs (not tracked)
+    references/              your card images (not tracked)
 
 ## What has been run
 
