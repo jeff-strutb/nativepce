@@ -1,7 +1,7 @@
 # NativePCE: architecture and plan
 
 **Status: approved by the maintainer, 2026-11-29. Nothing is built. Decisions 1 to 4 (section 2) and A to C and
-E to I (section 10) are settled. Decisions D and J are open and block stages 6 and 7.**
+E to I (section 10) are settled. Decision D is open and blocks stage 6.**
 
 ## 1. What NativePCE is
 
@@ -26,8 +26,19 @@ What the cards did for a game the engine does natively, through its own calls; n
    modules with plain interfaces (section 8).
 3. **Hardware in scope for the first complete engine:** HuCard, CD-ROM² and Super CD-ROM², Arcade Card,
    SuperGrafx, and the 6-button pad, multitap, mouse and Memory Base 128.
-4. **Licence:** the engine, tools, documents and examples are AGPL-3.0. The card records carry rondoofblood's
-   no-ownership notice. No card image or disc ships; every build starts from the user's own.
+4. **Licence:** the engine, its tools, documents and examples are AGPL-3.0. Under `cards/`, no ownership of the
+   reconstructed cards is claimed, and everything there that is the maintainer's own (the names, comments and
+   notes in the records, and the card tools) is CC0 1.0, as in rondoofblood (`cards/NOTICE`, `cards/LICENSE`).
+   No card image ships; every build starts from the user's own.
+5. **The basis is the hardware, not a game.** The engine is written from the PC Engine's published
+   documentation and reverse engineering, with Beetle PCE as the reference. No game's use is the metric for what
+   the engine has or how it is checked. Rondo of Blood is simply the first game that will be converted to it.
+6. **The Arcade Card needs nothing in the engine.** It was a System Card 3.0 with 2 MB more RAM, reached through
+   four ports that each walked an address (base, offset, automatic step), and a small shift register. Natively
+   that memory is ordinary memory and the ports are ordinary indexing, so a game written for it converts like any
+   other. It is supported by there being no machine to add it to.
+7. **Running is free.** Builds, checks and tools are run without asking. Commits and pushes are asked for.
+8. **Music files:** WAV, FLAC, Ogg Vorbis and MP3 (decision J).
 
 ## 3. What nativeshvc taught (read from its tree at `c024932`, API 6.15)
 
@@ -36,7 +47,7 @@ What the cards did for a game the engine does natively, through its own calls; n
 | The first console was a hardware model (bus, register numbers, DMA engines, a master clock) and all of it was deleted | `native-engine-plan.md` appendix A, stage 2 | The API is written first, with no register, port or address in it. No bus is ever built |
 | The first renderer ran the console's rules per pixel in a shader. It was emulation, and 45 to 60 ms a picture on a phone. 6.0 replaced it | plan stage 3 | The picture is native geometry and GPU state at the window's resolution from the first commit: instanced tile and sprite quads, priority as depth, per-line changes as strips of rows |
 | `rr.h` and `host.h` know nothing of any console | `nativeshvc.md` | They are what is copied. The PC Engine is written only in `src/engine` |
-| The API grew 6.0 to 6.15, each minor from a real game's need (Aladdin: offset-per-tile on the wrong lines, `blank_hides_sprites`, `nshvc_voice_sample`) | plan, "what has been run" | Stage 1 measures what the card's C and Rondo's C use before the API is written, as appendix A did. Minors are still expected |
+| The API grew 6.0 to 6.15, each minor from a real game's need (Aladdin: offset-per-tile on the wrong lines, `blank_hides_sprites`, `nshvc_voice_sample`) | plan, "what has been run" | Minors are expected here too, when a converted game finds a gap. But the API is written from the hardware's rules, never fitted to one game (section 2, decision 5) |
 | "The engine is never changed for one game" | `conversion-guide.md` section 8 | Kept as a rule |
 | Checks live outside the engine; each is shown able to fail first; a scene that differs by design is listed KNOWN, never passing | plan stage 10 | Kept. The scene suite and oracle are built before the picture (stage 2), not after |
 | The console's rules are held to an emulator at the console's size, byte for byte. A game's pictures at the window's size are looked at, not compared | README, Checks | Kept |
@@ -149,20 +160,20 @@ not the shape of anything native.
 | `ma_*` (math) | Ordinary C in the game |
 | `psg_*` (Hudson's PSG player, bank 02) | An optional module, converted from the record: a game whose songs are in Hudson's format links it as its music code |
 | The kanji font and text drawing | An optional module; the font is data a build extracts from the user's own card image |
-| `gr_*` (drawing into tiles) | An optional module only if stage 1 finds a game in scope calling it |
+| `gr_*` (drawing into tiles) | An optional module |
 | Reset, boot, the jump table, RAM vectors, the stubs built in RAM | Gone: the engine owns the loop |
 | The CD player (bank 04) and CD+G player (bank 17) | Record only. They exist to read a disc; nothing native is made of them |
 
 A module is named for what it does, not for the card, and has no card version.
 
 **The other cards** follow as records: CD-ROM² System 1.0, 2.0 and 2.1,
-the USA Super System Card 3.0 (already the witness), and the Arcade Card. What differs between them in shared
+the USA Super System Card 3.0 (already the witness), and the Arcade Card's if its image differs from 3.0's. What differs between them in shared
 code a module carries is settled per module, from the records. Each record is held to the same
 standard and gate as 3.0.
 
 ## 9. The stages
 
-One branch until the maintainer approves a merge. Each stage states what it expects before it is built, and is
+Work is on `main`. Each stage states what it expects before it is built, and is
 done only when its check has been shown able to fail and then passes.
 
 **0. Set up.** Licence, NOTICE and the no-claim notice for `cards/`. Copy `src/render`, `src/host`, `src/dsp`,
@@ -172,12 +183,14 @@ tools from nativeshvc at a named commit, renamed `npce`. Move the card (section 
 differing bytes and fails on a planted instruction, `cardmap.py --check` and the C compile pass, all from their
 new home.
 
-**1. Evidence, then the API.** Read, do not run: every hardware touch in the card's C and in Rondo's C, counted
-by kind (which VDC registers, raster interrupts a picture, width changes, PSG and DDA use, ADPCM and CD calls,
-what a caller reads back). That is this plan's appendix A, and it counts which card entries Rondo calls, so
-that every one maps to an engine call or a module. Then `docs/api.md`, `npce.h` and the stability contract.
-*Done when:* every hardware feature in scope maps to a call or is listed as retired with its reason, every
-counted use maps to a call, and the maintainer has reviewed it.
+**1. The hardware's rules, then the API.** Read, do not run. Appendix A of this plan is written first: every
+feature of the hardware in scope (the video controller and colour encoder, the SuperGrafx's second set and
+priority controller, the sound generator, ADPCM, the pads and other devices, backup memory), each rule stated
+with where it comes from: the published documentation and reverse-engineering notes, Beetle PCE's source, and
+the card records for how the BIOS itself drove the hardware. Where sources disagree the rule is listed OPEN with
+each reading. No game is read for this. Then `docs/api.md`, `npce.h` and the stability contract.
+*Done when:* every rule in appendix A maps to a call or is listed as retired with its reason, every rule names
+its source, and the maintainer has reviewed it.
 
 **2. Oracle and scenes.** `tests/oracle` on a PC Engine core (decision F). `scenes.py` makes each scene twice
 from one description: a HuCard test ROM, assembled with the ca65 the card's record already pins, and a scene the
@@ -219,8 +232,7 @@ thread never waits on the decoder, and an ADPCM sample matches the reference's d
 **9. Hosts and build.** Copied, so this stage is verification. *Done when:* one test game builds for every
 platform with one command and has been seen on each, or is listed as not seen.
 
-**10. The modules.** The PSG player and the font, converted from the record (section 8), and the drawing routines
-if stage 1 found a caller. *Done when:* the PSG player's output for a test song meets decision D's standard
+**10. The modules.** The PSG player and the font, converted from the record (section 8), and the drawing routines. *Done when:* the PSG player's output for a test song meets decision D's standard
 against the card playing it in the reference; the font module draws each character of the card's font as the
 card's own routine does, compared texel for texel; and neither module names a card, an entry address or a
 register.
@@ -262,21 +274,18 @@ Settled by the maintainer, 2026-11-29, each as recommended:
 | G | What a converted game's sound is held to, given its timing will not line up with the original's | Voice events recorded from the game's C and replayed, as Aladdin's recordings were |
 | H | How rondoofblood reaches the card once it has moved | Withdrawn the same day: this project does not touch rondoofblood (section 8) |
 | I | Games Express card | Out until a game needs it |
+| J | Which sound files the music player takes, and what decodes them | WAV, FLAC, Ogg Vorbis and MP3, by small single-file decoders compiled into the engine (dr_wav, dr_flac, stb_vorbis, dr_mp3: public domain or MIT-0, noted in NOTICE), so every platform plays the same files the same way. Not the platforms' own decoders, which differ. Opus is left out until it is needed, as it needs a full library |
 
 Open:
 
 | # | Question | Recommendation | Blocks |
 |---|---|---|---|
-| J | Which sound files the music player takes, and what decodes them | WAV, FLAC, Ogg Vorbis and MP3, by small single-file decoders compiled into the engine (dr_wav, dr_flac, stb_vorbis, dr_mp3: public domain or MIT-0, noted in NOTICE), so every platform plays the same files the same way. Not the platforms' own decoders, which differ. Opus left out until a game needs it, as it needs a full library | 7 |
 | D | The PSG's standard. Mixed at the device's rate with exact phase arithmetic, and compared with the reference within a stated tolerance; or at a fixed rate by a stated rule, compared sample for sample | None yet: it needs Beetle PCE's own method read first (stage 2), then put to the maintainer. Its sound is a resampled approximation, not cycle exact, so sample-for-sample agreement with it may prove nothing about the hardware | 6 |
 
 ## 11. What is not known
 
-- Whether the API covers Rondo before Rondo runs on it.
-- Which card entries Rondo calls, and whether it uses Hudson's PSG player at all. Stage 1 counts them.
-- Whether any game in scope calls the card's drawing routines, which decides whether that module exists.
-- Whether any game in scope uses the drive's timing, a track's position or subcode as game state (a cutscene
-  timed to its music, say). Stage 1 answers it for Rondo only; such a game reads the music player's position.
-- SuperGrafx and the Arcade Card have no decompiled game here to measure. Their API comes from the hardware's
-  rules alone until one exists.
+- Whether the API covers a real game before one runs on it.
+- Where the published documentation and Beetle PCE disagree, and how many rules that leaves OPEN.
+- Whether a game uses a music track's position as game state (a cutscene timed to its music). The music player
+  gives its position; whether that is enough is not known until a game needs it.
 - The size of the work. No duration is claimed.

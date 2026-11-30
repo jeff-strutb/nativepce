@@ -5,7 +5,8 @@ System Cards, their code and their data belong to their rights holders. The asse
 here (each card's records: cards/<card>/asm, src, include, config and its notes) are a
 reconstruction of their work, recovered so that they rebuild the original bytes. It is not
 mine to own, license or give away, and nothing here says otherwise. The GNU Affero General
-Public License that covers the rest of this repository does not apply to them.
+Public License that covers the rest of this repository does not apply to anything in this
+folder.
 
 No card image ships in this repository: every build starts from your own copy of the card,
 placed in references/, which is not tracked.
@@ -13,5 +14,7 @@ placed in references/, which is not tracked.
 This exists for preservation, so that the System Cards can still be read, studied, built and
 run long after the cards and the hardware they shipped on are gone.
 
-The tools that read and check the records (cards/tools) are my own work, and are covered by
-the repository's licence (NOTICE, LICENSE).
+The work in this folder that is my own (the names, comments and notes in the records, and the
+tools in cards/tools that read and check them) is dedicated to the public domain under CC0 1.0
+Universal (cards/LICENSE). Anyone may use it for any purpose, with no permission or credit
+needed. CC0 asserts nothing over the reconstructed cards.

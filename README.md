@@ -9,8 +9,8 @@ the Super Nintendo: a game writes against one API and builds for every platform 
 
 **Maintainer:** Jeffrey Wilbur, Strut B, LLC\
 **Contact:** [retro@strutb.com](mailto:retro@strutb.com)\
-**Licence:** AGPL-3.0 for the engine, tools, documents and examples. The System Card records are not mine to
-license: see [cards/NOTICE](cards/NOTICE).
+**Licence:** AGPL-3.0 for the engine, its tools, documents and examples. Under `cards/` I claim no ownership of
+the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NOTICE](cards/NOTICE).
 
 ## Where it stands (2026-11-29)
 
