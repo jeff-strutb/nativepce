@@ -1,0 +1,129 @@
+# NativePCE: a native engine for decompiled PC Engine games.
+#
+#   cmake -B build -DNPCE_HOST=macos
+#   cmake --build build
+#
+# Builds the static library npce that a game links with its C. Options:
+#   NPCE_HOST      null (headless; the default) | macos | ios | android | windows | linux | none
+#                   (none: the app supplies host.h's functions itself)
+#   NPCE_RENDER    none (no picture; the default with the null host) | metal | vulkan | d3d12
+#   NPCE_TESTS     build the checks (tests/)
+cmake_minimum_required(VERSION 3.16)
+project(nativepce VERSION 1.0.0 LANGUAGES C)
+
+if(APPLE)
+  enable_language(OBJC)
+endif()
+
+set(NPCE_HOST "null" CACHE STRING "the host: null, macos, ios, windows, linux, none")
+if(APPLE AND NOT NPCE_HOST STREQUAL "null")
+  set(_render_default metal)
+elseif(WIN32)
+  set(_render_default d3d12)
+else()
+  set(_render_default none)
+endif()
+if(NPCE_HOST STREQUAL "linux" OR NPCE_HOST STREQUAL "android")
+  set(_render_default vulkan)
+endif()
+set(NPCE_RENDER "${_render_default}" CACHE STRING "the renderer: none, metal, vulkan, d3d12")
+option(NPCE_TESTS "build the checks (tests/)" OFF)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_EXTENSIONS ON)
+
+add_library(npce STATIC
+  src/engine/loop.c
+  src/engine/jobs.c
+  src/engine/report.c
+  src/engine/stub.c
+  src/engine/input.c
+  src/engine/files.c
+  src/engine/inspect.c
+  src/dsp/resample.c)
+
+target_include_directories(npce
+  PUBLIC include
+  PRIVATE src/engine src/host src/render src/dsp)
+if(NOT MSVC)
+  target_compile_options(npce PRIVATE -Wall -fno-strict-aliasing -ffp-contract=off)
+endif()
+
+# time, files and threads
+if(WIN32)
+  target_sources(npce PRIVATE src/host/win32/host_win32.c)
+  target_link_libraries(npce PUBLIC winmm)
+elseif(NOT NPCE_HOST STREQUAL "none")
+  target_sources(npce PRIVATE src/host/posix/host_posix.c)
+  find_package(Threads REQUIRED)
+  target_link_libraries(npce PUBLIC Threads::Threads)
+endif()
+
+# the host
+if(NPCE_HOST STREQUAL "null")
+  target_sources(npce PRIVATE src/host/null/host_null.c)
+elseif(NPCE_HOST STREQUAL "macos")
+  target_sources(npce PRIVATE src/host/macos/host_macos.m)
+  set_source_files_properties(src/host/macos/host_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(npce PUBLIC "-framework Cocoa" "-framework QuartzCore" "-framework AudioToolbox"
+    "-framework CoreAudio" "-framework GameController")
+elseif(NPCE_HOST STREQUAL "ios")
+  target_sources(npce PRIVATE src/host/ios/host_ios.m)
+  set_source_files_properties(src/host/ios/host_ios.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  # the host keeps the process's main (UIKit's); the game's main runs on a thread of its own
+  target_compile_definitions(npce INTERFACE main=npce_game_main)
+  target_link_libraries(npce PUBLIC "-framework UIKit" "-framework CoreGraphics" "-framework QuartzCore"
+    "-framework AudioToolbox" "-framework AVFoundation" "-framework GameController")
+elseif(NPCE_HOST STREQUAL "android")
+  add_library(npce_glue STATIC ${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c)
+  target_include_directories(npce_glue PUBLIC ${ANDROID_NDK}/sources/android/native_app_glue)
+  target_sources(npce PRIVATE src/host/android/host_android.c src/host/common/pad_map.c)
+  target_include_directories(npce PRIVATE src/host/common)
+  # the activity keeps its own thread; the game's main runs on a thread of its own
+  target_compile_definitions(npce INTERFACE main=npce_game_main)
+  target_link_libraries(npce PUBLIC npce_glue android log aaudio dl "-u ANativeActivity_onCreate")
+elseif(NPCE_HOST STREQUAL "linux")
+  target_sources(npce PRIVATE src/host/linux/host_linux.c src/host/linux/pad_evdev.c src/host/common/pad_map.c)
+  target_include_directories(npce PRIVATE src/host/common)
+  target_link_libraries(npce PUBLIC dl)
+elseif(NPCE_HOST STREQUAL "windows")
+  target_sources(npce PRIVATE src/host/windows/host_windows.c src/host/windows/pad_wgi.c src/host/common/pad_map.c)
+  target_include_directories(npce PRIVATE src/host/common)
+  target_link_libraries(npce PUBLIC ole32 uuid xinput9_1_0 shell32 gdi32 user32)
+  # the game's exe carries the compiler's runtime: nothing beside it to install
+  if(MINGW)
+    target_link_options(npce PUBLIC -static)
+  endif()
+elseif(NOT NPCE_HOST STREQUAL "none")
+  message(FATAL_ERROR "nativepce: no host ${NPCE_HOST}")
+endif()
+
+# the renderer
+if(NPCE_RENDER STREQUAL "none")
+  target_sources(npce PRIVATE src/render/none/rr_none.c)
+elseif(NPCE_RENDER STREQUAL "vulkan")
+  target_sources(npce PRIVATE src/render/vulkan/rr_vulkan.c)
+  set(NPCE_VULKAN_INCLUDE "" CACHE PATH "the folder holding vulkan/vulkan.h")
+  if(NPCE_VULKAN_INCLUDE)
+    target_compile_options(npce PRIVATE -idirafter "${NPCE_VULKAN_INCLUDE}")
+  endif()
+  target_include_directories(npce PRIVATE src/render/vulkan)
+elseif(NPCE_RENDER STREQUAL "d3d12")
+  target_sources(npce PRIVATE src/render/d3d12/rr_d3d12.c)
+  target_include_directories(npce PRIVATE src/render/d3d12)
+  target_link_libraries(npce PUBLIC d3d12 dxgi dxguid)
+elseif(NPCE_RENDER STREQUAL "metal")
+  target_sources(npce PRIVATE src/render/metal/rr_metal.m)
+  set_source_files_properties(src/render/metal/rr_metal.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(npce PUBLIC "-framework Metal" "-framework QuartzCore" "-framework Foundation")
+else()
+  message(FATAL_ERROR "nativepce: no renderer ${NPCE_RENDER}")
+endif()
+
+if(NOT WIN32)
+  target_link_libraries(npce PUBLIC m)
+endif()
+
+if(NPCE_TESTS)
+  add_subdirectory(tests)
+endif()

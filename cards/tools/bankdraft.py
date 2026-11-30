@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bankdraft.py -- the assembly of routines of the card's programs, drafted from the image with names.
 
-    python3 syscard/tools/bankdraft.py OUT.s FILE.c name:bank:start:end ...   (hex; end exclusive)
+    python3 cards/tools/bankdraft.py OUT.s FILE.c name:bank:start:end ...   (hex; end exclusive)
 
 Run from the repo's root. Each routine's header is copied from its @card comment in FILE.c; operands are
 named from config/symbols.csv (Name+n inside an array of config/records.csv), calls from the @card tags
@@ -12,12 +12,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import huc
 rom=open('references/[BIOS] Super CD-ROM System (Japan) (En) (v3.0).pce','rb').read()
 zp={}; ab={}
-for row in csv.DictReader(l for l in open('syscard/config/symbols.csv') if not l.startswith('#')):
+for row in csv.DictReader(l for l in open('cards/super-3.0-j/config/symbols.csv') if not l.startswith('#')):
     a=int(row['addr'],16)
     (zp if row['kind']=='zp' else ab).setdefault(a,row['name'])
 # extents of the arrays and wide fields, for Name+n
 span={}
-for l in open('syscard/config/records.csv'):
+for l in open('cards/super-3.0-j/config/records.csv'):
     f=l.rstrip('\n').split(',')
     if f[0]!='member': continue
     m=re.match(r'u8\[(\d+)\]',f[3]); n=int(m[1]) if m else {'u16le':2,'u16be':2,'u24le':3,'u24be':3}.get(f[3],1)
@@ -31,7 +31,7 @@ def named(table,a):
     return None
 # routine names: every @card tag already filed, and the ones asked for
 funcs={}
-for f in glob.glob('syscard/src/*.c'):
+for f in glob.glob('cards/super-3.0-j/src/*.c'):
     for m in re.finditer(r'@card ([0-9A-F]{2}):([0-9A-F]{4}) (\w+)',open(f).read()):
         funcs[(int(m[1],16),int(m[2],16))]=m[3]
 out=sys.argv[1]; cfile=sys.argv[2]
@@ -61,7 +61,7 @@ for n,b,s,e in blocks:
             labels[key]=f'{n}_at{k}'; k+=1
 # labels already in filed assembly
 asmlab={}
-for f in glob.glob('syscard/asm/*.s'):
+for f in glob.glob('cards/super-3.0-j/asm/*.s'):
     if f.endswith(out.split('/')[-1]): continue
 def target(b,a):
     if a<0x4000 and a in ab: return ab[a]

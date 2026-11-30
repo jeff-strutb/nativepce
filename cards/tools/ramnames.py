@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """ramnames.py -- the card's one list of names, into its assembly include and C header.
 
-    python3 syscard/tools/ramnames.py
+    python3 cards/tools/ramnames.py
 
-Reads syscard/config/symbols.csv; writes syscard/asm/include/ram.inc and
-syscard/include/card_ram.h. A zero-page name is its page offset in assembly and its logical
+Reads cards/super-3.0-j/config/symbols.csv; writes cards/super-3.0-j/asm/include/ram.inc and
+cards/super-3.0-j/include/card_ram.h. A zero-page name is its page offset in assembly and its logical
 address, in the page at $2000, in C. Neither output is edited by hand.
-syscard/config/records.csv says which names are fields of a record; from it the same run writes
-syscard/include/card_ramtypes.h, one struct per record, checked at compile time against the symbols.
+cards/super-3.0-j/config/records.csv says which names are fields of a record; from it the same run writes
+cards/super-3.0-j/include/card_ramtypes.h, one struct per record, checked at compile time against the symbols.
 """
 import csv
 import os
@@ -16,13 +16,13 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import typedrec  # noqa: E402
 
-TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "super-3.0-j")   # the card
 
 
 def main():
     rows = list(csv.DictReader(open(os.path.join(TOP, "config", "symbols.csv"), newline="")))
-    inc = ["; Generated from syscard/config/symbols.csv by syscard/tools/ramnames.py."]
-    head = ["/* Generated from syscard/config/symbols.csv by syscard/tools/ramnames.py. */",
+    inc = ["; Generated from cards/super-3.0-j/config/symbols.csv by cards/tools/ramnames.py."]
+    head = ["/* Generated from cards/super-3.0-j/config/symbols.csv by cards/tools/ramnames.py. */",
             "#ifndef CARD_RAM_H", "#define CARD_RAM_H", ""]
     for row in rows:
         addr = int(row["addr"], 16)
@@ -40,7 +40,7 @@ def main():
     try:
         lines, report, claimed = typedrec.generate(os.path.join(TOP, "config", "records.csv"), symbols,
                                                    {n for _, n in symbols}, "CARD_RAMTYPES_H", "card_ram.h",
-                                                   "syscard/tools/ramnames.py from syscard/config/records.csv and symbols.csv")
+                                                   "cards/tools/ramnames.py from cards/super-3.0-j/config/records.csv and symbols.csv")
     except typedrec.SpecError as e:
         sys.exit(f"ramnames.py: {e}")
     with open(os.path.join(TOP, "include", "card_ramtypes.h"), "w", encoding="ascii", newline="\n") as f:

@@ -11,7 +11,7 @@ operands as <$nn.
 Every opcode not in the table decodes as `.db` (the chip runs them as NOPs;
 code is not expected to use them, so a decode that meets one is reading data).
 
-    python3 syscard/tools/huc.py FILE --org ADDR [--offset N] [--len N]
+    python3 cards/tools/huc.py FILE --org ADDR [--offset N] [--len N]
 """
 import argparse
 

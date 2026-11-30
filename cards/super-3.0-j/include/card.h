@@ -1,6 +1,6 @@
 /*
  * The machine as the card's C sees it. Names of RAM and ports are in card_ram.h, generated
- * from syscard/config/symbols.csv.
+ * from cards/super-3.0-j/config/symbols.csv.
  *
  * rd8 and wr8 take a logical address, as the CPU does. cpu is touched only by abi_
  * wrappers and *_shim functions, the place that meets the assembly's calling convention.

@@ -1,4 +1,4 @@
-"""draft.py SPEC -- assembly blocks of the card's routines, drafted from the image with names. Run from syscard/.
+"""draft.py SPEC -- assembly blocks of the card's routines, drafted from the image with names. Run from cards/super-3.0-j/.
 
 SPEC is Python: BANK; ASM (the file the blocks are appended to); C (a C file, or None) whose lines `//@@name` become
 the routine's header comment; ROUTINES = [(start, end, name, [header lines of at most 130 characters])]. Optional:
@@ -7,8 +7,8 @@ Operand names come from config/symbols.csv; branch targets become name_atN. An o
 The C is written by hand: the headers are all this puts there.
 """
 import sys,re,glob,csv
-sys.path.insert(0,'tools'); import huc
-buf=open("../references/[BIOS] Super CD-ROM System (Japan) (En) (v3.0).pce",'rb').read()
+sys.path.insert(0,'../tools'); import huc
+buf=open("../../references/[BIOS] Super CD-ROM System (Japan) (En) (v3.0).pce",'rb').read()
 spec={}; exec(open(sys.argv[1]).read(),spec)
 BANK=spec['BANK']; R=spec['ROUTINES']
 for h in [l for s,e,n,hd in R for l in hd]: assert len(h)<=130,h

@@ -1,4 +1,4 @@
-# Records over the names in symbols.csv: format in syscard/tools/typedrec.py. A field the assembly names is a field of a record:
+# Records over the names in symbols.csv: format in cards/tools/typedrec.py. A field the assembly names is a field of a record:
 # a row here and its row in symbols.csv are added together.
 
 record,CardCdgZeroPage,aos,2000,1,100,CGZP

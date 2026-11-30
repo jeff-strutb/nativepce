@@ -2,7 +2,7 @@
  * The typed access layer: how a routine names a byte of RAM.
  *
  * A routine never writes an address. It names a field of a record (card_ramtypes.h, written from
- * syscard/config/records.csv): RD8(CRAM->frame_tick), WR8(CZP->vdc_reg, reg). Each macro makes
+ * cards/super-3.0-j/config/records.csv): RD8(CRAM->frame_tick), WR8(CZP->vdc_reg, reg). Each macro makes
  * exactly the rd8 or wr8 calls the original makes, in the order the macro says, so the checker
  * sees the same accesses as it does for the untyped form. The
  * records are placed at their original addresses and never dereferenced: a field's address is

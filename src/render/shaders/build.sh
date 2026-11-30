@@ -1,0 +1,64 @@
+#!/bin/sh
+# Compiles the programs every backend runs (rr.h) from one GLSL source each,
+# and writes them into ../vulkan/rr_spv.h (SPIR-V), ../metal/rr_msl.h (MSL) and
+# ../d3d12/rr_dxil.h (DXIL), which are checked in: building a game needs no
+# shader compiler. Run after editing these or ../../engine/shaders.
+# Needs glslangValidator, spirv-cross and dxc (DXC names it; else the one in
+# build/tools/dxc, git-ignored). Without dxc, rr_dxil.h is left as it was (so
+# stale: the D3D12 renderer needs it rebuilt) and the script says so.
+set -e
+cd "$(dirname "$0")"
+here=$(pwd)
+engine=$here/../../engine/shaders
+if [ -z "$DXC" ] && ! command -v dxc >/dev/null && [ -x "$here/../../../build/tools/dxc/bin/dxc" ]; then
+  DXC=$here/../../../build/tools/dxc/bin/dxc
+fi
+DXC=${DXC:-dxc}
+have_dxc=1
+command -v "$DXC" >/dev/null || have_dxc=
+[ -n "$have_dxc" ] || echo "shaders/build.sh: warning: dxc is not installed: $here/../d3d12/rr_dxil.h is left as it was, out of date" >&2
+# in rr.h's order: the renderer's own (stage 0 has no engine programs)
+programs="$here/show $here/mips $here/mips_layer"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+spv=$here/../vulkan/rr_spv.h
+msl=$here/../metal/rr_msl.h
+dxil=$here/../d3d12/rr_dxil.h
+echo "/* rr_spv.h: the SPIR-V of the renderer's programs, written by shaders/build.sh: do not edit. */" > "$spv"
+echo "/* rr_msl.h: the MSL of the renderer's programs, written by shaders/build.sh: do not edit. */" > "$msl"
+[ -z "$have_dxc" ] || echo "/* rr_dxil.h: the DXIL of the renderer's programs, written by shaders/build.sh: do not edit. */" > "$dxil"
+n=0
+for p in $programs; do
+  name=$(basename "$p")
+  for st in vert frag; do
+    src=$p.$st
+    # a program with no vertex stage of its own (tiles_solid, sprites_solid) shares its parent's, named before the first underscore
+    [ -f "$src" ] || src=${p%%_*}.$st
+    s=vs; t=vs_6_0; d=
+    [ $st = frag ] && { s=fs; t=ps_6_0; d=-DFRAG; }
+    v=k_${n}_$s
+    glslangValidator -V $d -I"$engine" --vn "$v" -o "$tmp/$v.h" "$src" > /dev/null
+    glslangValidator -V $d -I"$engine" -o "$tmp/$v.spv" "$src" > /dev/null
+    sed -n '/^const uint32_t/,$p' "$tmp/$v.h" | sed 's/^const/static const/' >> "$spv"
+    spirv-cross "$tmp/$v.spv" --msl --msl-version 20100 --msl-decoration-binding > "$tmp/$v.metal"
+    (cd "$tmp" && printf '\0' >> "$v.metal" && cp "$v.metal" "$v" && xxd -i "$v") | sed 's/^unsigned char/static const char/; s/^unsigned int.*$//' >> "$msl"
+    [ -n "$have_dxc" ] || continue
+    spirv-cross "$tmp/$v.spv" --hlsl --shader-model 60 > "$tmp/$v.hlsl"
+    "$DXC" -T $t -E main -Fo "$tmp/${v}_dxil" "$tmp/$v.hlsl" > /dev/null
+    (cd "$tmp" && mv "${v}_dxil" "$v" && xxd -i "$v") | sed 's/^unsigned char/static const unsigned char/; s/^unsigned int.*$//' >> "$dxil"
+  done
+  echo "/* $n: $name */" >> "$spv"
+  n=$((n + 1))
+done
+for f in "$spv" "$msl" "$dxil"; do
+  [ "$f" != "$dxil" ] || [ -n "$have_dxc" ] || continue
+  {
+    echo "#define RR_PROGRAM_TABLE \\"
+    i=0
+    while [ $i -lt $n ]; do
+      echo "    { k_${i}_vs, sizeof k_${i}_vs, k_${i}_fs, sizeof k_${i}_fs }, \\"
+      i=$((i + 1))
+    done
+    echo
+  } >> "$f"
+done

@@ -1,0 +1,274 @@
+# NativePCE: architecture and plan
+
+**Status: approved by the maintainer, 2026-11-29. Nothing is built. Decisions 1 to 4 (section 2) and A to C and
+E to I (section 10) are settled. Decision D is open and blocks stage 6.**
+
+## 1. What NativePCE is
+
+> NativePCE is a native engine for decompiled PC Engine games. It provides what the PC Engine provided, natively,
+> with zero emulation. A game uses it once its C is converted to native code calling NativePCE's API. Games that
+> are not converted can still be played from their original card or disc in any emulator.
+
+It is nativeshvc's counterpart for the PC Engine family: HuCard, CD-ROM², Super CD-ROM², Arcade Card and
+SuperGrafx. It carries one thing nativeshvc has no counterpart for: the System Cards, as decompiled records.
+What the cards did for a game the engine does natively, through its own calls; no card's interface is kept.
+
+## 2. Settled (the maintainer, 2026-11-29)
+
+1. **Shared code is copied.** NativePCE starts from a copy of nativeshvc's console-agnostic layers and owns them.
+   nativeshvc and its two games are not touched.
+2. **The System Card is a record, and no card's interface is kept** (revised the same day; it first read "a
+   record and a native library"). `syscard/` moves in from rondoofblood as the record (bit-exact assembly,
+   behaviour-exact C, the image gate). There is no native System Card library and no call by Hudson's names: that
+   would be a BIOS re-implemented behind its old entry points, which is an emulator's technique, and its calls name
+   sectors, tracks and banks. A converted game calls the engine's own capabilities. Only the card's real shared
+   code (its PSG player, its font and text drawing, perhaps its drawing routines) is converted, as optional
+   modules with plain interfaces (section 8).
+3. **Hardware in scope for the first complete engine:** HuCard, CD-ROM² and Super CD-ROM², Arcade Card,
+   SuperGrafx, and the 6-button pad, multitap, mouse and Memory Base 128.
+4. **Licence:** the engine, tools, documents and examples are AGPL-3.0. The card records carry rondoofblood's
+   no-ownership notice. No card image or disc ships; every build starts from the user's own.
+
+## 3. What nativeshvc taught (read from its tree at `c024932`, API 6.15)
+
+| Learning | Where it is recorded | What NativePCE does with it |
+|---|---|---|
+| The first console was a hardware model (bus, register numbers, DMA engines, a master clock) and all of it was deleted | `native-engine-plan.md` appendix A, stage 2 | The API is written first, with no register, port or address in it. No bus is ever built |
+| The first renderer ran the console's rules per pixel in a shader. It was emulation, and 45 to 60 ms a picture on a phone. 6.0 replaced it | plan stage 3 | The picture is native geometry and GPU state at the window's resolution from the first commit: instanced tile and sprite quads, priority as depth, per-line changes as strips of rows |
+| `rr.h` and `host.h` know nothing of any console | `nativeshvc.md` | They are what is copied. The PC Engine is written only in `src/engine` |
+| The API grew 6.0 to 6.15, each minor from a real game's need (Aladdin: offset-per-tile on the wrong lines, `blank_hides_sprites`, `nshvc_voice_sample`) | plan, "what has been run" | Stage 1 measures what the card's C and Rondo's C use before the API is written, as appendix A did. Minors are still expected |
+| "The engine is never changed for one game" | `conversion-guide.md` section 8 | Kept as a rule |
+| Checks live outside the engine; each is shown able to fail first; a scene that differs by design is listed KNOWN, never passing | plan stage 10 | Kept. The scene suite and oracle are built before the picture (stage 2), not after |
+| The console's rules are held to an emulator at the console's size, byte for byte. A game's pictures at the window's size are looked at, not compared | README, Checks | Kept |
+| A converted game's timing differs from its ROM's (no slow frames), so its sound was compared in loudness only | plan, Sound | The sound check is designed around this from the start (decision G) |
+| Limits are settings a game chooses; by default there are none | README | Sprites a line, the PSG's 6 channels, ADPCM's 64 KB |
+| Music code runs on the audio thread and never waits, locks or allocates | `conversion-guide.md` section 3 | Kept. Here it matters more: the card's PSG player is such code |
+| Blended drawing was designed and shelved; coverage is a whole number of a pixel's samples | plan, Open | Inherited as it is |
+| Not run on nativeshvc: a window on Windows or Linux, a real phone | README | Inherited as not run. Stage 13 lists them again and does not claim them |
+| Every document says what has been run and what has not | all | The standard for these documents |
+
+## 4. What is different on the PC Engine
+
+- **The picture is smaller.** One background and one sprite set, with no windows, colour maths, mosaic or
+  Mode 7. `compose.c` (2,621 lines on the SNES) is mostly not needed. SuperGrafx adds a second background and
+  sprite set, two windows and a priority table.
+- **The picture's width is the game's.** The dot clock gives about 256, 352 or 512 pixels a line, and a game can
+  change it between pictures and by line. Pixel shape changes with it.
+- **Raster interrupts are everywhere.** They become the per-line table, as HDMA did.
+- **One processor ran everything,** sound included. There is no sound CPU to convert: a game's sound driver is
+  already its own C, and becomes its music code.
+- **The disc.** Data reads, CD-DA, ADPCM and the fader have no counterpart in nativeshvc and are new engine work.
+- **The System Card.** A layer between game and machine that the SNES never had. Natively the layer goes: its
+  device calls are to a CD game what register writes were to a SNES game, and are converted the same way.
+- **Sound has no native rate.** The SNES's DSP made 32,040 samples a second by rule. The PSG is a divider on a
+  3.58 MHz clock (decision D).
+
+## 5. Principles
+
+nativeshvc's eleven, unchanged in meaning:
+
+1. The engine does what the console did. The game does what the card or disc did.
+2. The game says what it means. It never names a register, address or port.
+3. The engine owns the loop.
+4. No platform code in a game.
+5. Zero emulation: no bus, mapper, emulated processor, chip model, interrupt or console clock.
+6. No console speed.
+7. No modes; limits are settings.
+8. Threads by design.
+9. The GPU makes every pixel.
+10. A new platform is one host and one renderer interface.
+11. Low specs first.
+
+And one more:
+
+12. **No BIOS.** The engine has no System Card entry, name or version in it, and neither does a converted game.
+    A module converted from a card's shared code uses only the engine's public API, as a game does.
+
+## 6. What the engine provides, and what replaces what
+
+| On the PC Engine | On the engine |
+|---|---|
+| Reset, main loop, waiting for vertical blank | `npce_game`, `npce_run`, return from `update` |
+| MPR registers, `TAM`/`TMA`, RAM banks, Super System Card RAM, Arcade Card RAM and its four ports | Ordinary C memory. The engine provides nothing; the conversion guide says how |
+| VDC tiles and BAT (32 to 128 by 32 or 64), scroll, background and sprite enable | Tile sets, maps, a layer |
+| Sprite table (64 sprites, 16 to 32 wide, 16 to 64 tall, in front of or behind the background) | A sprite list; 16 a line and the overflow and sprite-0 flags as settings and reads |
+| VCE palette (512 entries, 9-bit), dot clock, the colour-burst bit | Palette writes; the screen's width and shape |
+| Raster interrupt, mid-picture register writes | A table of values by line |
+| SuperGrafx: second VDC, the priority controller's windows and order | A second layer and sprite set, two windows, the order as a setting |
+| PSG: 6 wavetable channels, noise on 5 and 6, LFO, per-channel and master balance, DDA | Voices with a 32-step wave, noise, modulation and balance; DDA as a sample voice |
+| Timer interrupt driving a sound driver | The music code's tick rate |
+| CD data reads | Asset reads off the game's thread (decision B) |
+| CD-DA play, pause, search, subcode | A stream player over the disc's audio tracks |
+| ADPCM: 64 KB, rates to 16 kHz, play, repeat, stop at length | Sample voices decoded by the chip's rule |
+| The fader | Stream and ADPCM volume |
+| Pad, 6-button pad, multitap, mouse | Devices as they are; the game maps them |
+| Backup RAM, Memory Base 128 | Native save files (decision C) |
+| Loop, threads, jobs, drawing pipeline, shaders, display, profiling, hosts, build | As nativeshvc has them, copied |
+
+## 7. Repository layout
+
+    include/npce/npce.h      the engine's API
+    include/npce/            one header per optional module (the PSG player, the font)
+    src/engine               loop, jobs, picture, compose, sound, disc, input, files, inspect, shaders
+    src/render, src/host     copied from nativeshvc
+    src/dsp                  the resampler
+    src/modules              the optional modules converted from the cards' shared code
+    cards/                   the records, one directory per card image
+      super-3.0-j/           today's rondoofblood/syscard: asm, src, include, config, docs
+      tools/                 cardmap, draft, huc, image, ramnames, typedrec, shared by every card
+    docs/                    api, contract, nativepce, conversion-guide, cards, pce-decomp-learnings,
+                             native-engine-plan, architecture.svg
+    examples/                section 9, stage 15
+    tests/                   scenes, oracle, feature checks
+    tools/                   npce-build, npce-find-hardware, npce-shaders, npce-icons, npce-check, npce-disc
+    references/              the user's card images and discs (not tracked)
+
+## 8. The System Card
+
+**What exists** (rondoofblood `a4d7d2fc`): 713 routines, 31,965 B of distinct code in banks 00 to 04 and 17,
+M1 and M2 100%, the image rebuilding with 0 differing bytes. Its C reaches RAM through a typed access layer in
+which "for the native port only the bodies of RD8 and WR8 change" (`card_access.h`), and its one public header,
+`syscard.h`, is typed functions that still return registers and flags (`CardExit`).
+
+**The move.** `syscard/` comes across with its history (136 commits touch it) and is deleted from rondoofblood in
+the same step. What rondoofblood then takes from NativePCE: `syscard.h` (16 of its files include it),
+the include path and sources `tools/rondo/ccheck.py` compiles, the card images `disc.py` checks, and the README
+progress block `cardmap.py --progress` writes. How rondoofblood reaches NativePCE is decision H.
+
+**What becomes of each part of the card natively.** The record is the evidence for what each entry meant; it is
+not the shape of anything native.
+
+| The card's area | Native form |
+|---|---|
+| `cd_*` (read, seek, play, search, pause, status, subcode) | No library. The engine's data reads and stream player; the conversion guide maps each entry to its call |
+| `ad_*` (ADPCM read, write, play, stop, status) | No library. The engine's sample voices, mapped the same way |
+| `bm_*` (backup memory files) | No library. The engine's saves |
+| Pad reads, video set-up | No library. The engine's input and picture |
+| `ma_*` (math) | Ordinary C in the game |
+| `psg_*` (Hudson's PSG player, bank 02) | An optional module, converted from the record: a game whose songs are in Hudson's format links it as its music code |
+| The kanji font and text drawing | An optional module; the font is data a build extracts from the user's own card image |
+| `gr_*` (drawing into tiles) | An optional module only if stage 1 finds a game in scope calling it |
+| Reset, boot, the jump table, RAM vectors, the stubs built in RAM | Gone: the engine owns the loop |
+| The CD player (bank 04) and CD+G player (bank 17) | A converted program: the full-scale example (stage 15) |
+
+A module is named for what it does, not for the card, and has no card version.
+
+**The other cards** follow as records: CD-ROM² System 1.0, 2.0 and 2.1,
+the USA Super System Card 3.0 (already the witness), and the Arcade Card. What differs between them in shared
+code a module carries is settled per module, from the records. Each record is held to the same
+standard and gate as 3.0.
+
+## 9. The stages
+
+One branch until the maintainer approves a merge. Each stage states what it expects before it is built, and is
+done only when its check has been shown able to fail and then passes.
+
+**0. Set up.** Licence, NOTICE and the no-claim notice for `cards/`. Copy `src/render`, `src/host`, `src/dsp`,
+`loop.c`, `jobs.c`, `files.c`, `input.c`, `inspect.c`, `report.c`, the build macro and the build, shader and icon
+tools from nativeshvc at a named commit, renamed `npce`. Move the card (section 8).
+*Done when:* the headless build links with no renderer and with each renderer; the card's image gate gives 0
+differing bytes and fails on a planted instruction, `cardmap.py --check` and the C compile pass, all from their
+new home; rondoofblood's own gates pass against it.
+
+**1. Evidence, then the API.** Read, do not run: every hardware touch in the card's C and in Rondo's C, counted
+by kind (which VDC registers, raster interrupts a picture, width changes, PSG and DDA use, ADPCM and CD calls,
+what a caller reads back). That is this plan's appendix A, and it counts which card entries Rondo calls, so
+that every one maps to an engine call or a module. Then `docs/api.md`, `npce.h` and the stability contract.
+*Done when:* every hardware feature in scope maps to a call or is listed as retired with its reason, every
+counted use maps to a call, and the maintainer has reviewed it.
+
+**2. Oracle and scenes.** `tests/oracle` on a PC Engine core (decision F). `scenes.py` makes each scene twice
+from one description: a HuCard test ROM, assembled with the ca65 the card's record already pins, and a scene the
+engine plays.
+*Done when:* the oracle plays a scene ROM and gives its picture and sound; a scene with a planted difference fails.
+
+**What the reference may decide.** Beetle PCE is not cycle exact, so it is held to less than bsnes was:
+
+- A scene is compared byte for byte only where its result does not depend on when within a line or a picture
+  something happens: what a tile, a map, a sprite, a priority, a palette entry or a whole-line change produces.
+- A scene whose result does depend on that (a write part-way along a line, the line a raster interrupt takes
+  effect on, sprite overflow and collision at the limit, a width change mid-picture) is settled from the
+  hardware's documented rules and the disassembled code that relies on them, with Beetle PCE one witness among
+  them. Where they disagree the scene is listed OPEN with both readings and put to the maintainer; the engine is
+  never made to match Beetle PCE for its own sake.
+- Nothing of the reference enters `src`. The engine implements the PC Engine's rules natively; it models no
+  clock, cycle, bus or chip to agree with an emulator.
+
+**3. The picture.** Tiles, maps, the layer, sprites with their priority and line limit, the palette, the three
+widths, overscan. *Done when:* every base scene matches the oracle byte for byte at the console's size on Metal,
+Vulkan and Direct3D 12, and nothing in `src` makes a pixel on the CPU.
+
+**4. Changes by line.** Scroll, enables, palette, width and the border by line. *Done when:* its scenes match.
+
+**5. SuperGrafx.** The second layer and sprite set, the two windows, the order. *Done when:* its scenes match.
+
+**6. PSG.** Voices, waves, noise, LFO, balance, DDA; the music code's tick. *Done when:* given the same voice
+calls, the output meets decision D's standard against the oracle.
+
+**7. The disc.** `tools/npce-disc` checks a user's disc and packs its data and audio tracks. Data reads, the
+stream player, ADPCM, the fader. *Done when:* a test disc's data reads back byte for byte, a CD-DA track plays
+sample for sample, and an ADPCM sample matches the oracle's decode.
+
+**8. Input and saves.** Every device in scope; saves. *Done when:* the feature check passes on every host.
+
+**9. Hosts and build.** Copied, so this stage is verification. *Done when:* one test game builds for every
+platform with one command and has been seen on each, or is listed as not seen.
+
+**10. The modules.** The PSG player and the font, converted from the record (section 8), and the drawing routines
+if stage 1 found a caller. *Done when:* the PSG player's output for a test song meets decision D's standard
+against the card playing it in the reference; the font module draws each character of the card's font as the
+card's own routine does, compared texel for texel; and neither module names a card, an entry address or a
+register.
+
+**11. The other cards.** Records to M1 and M2 100% with 0 differing bytes. Where a card's shared code differs
+from 3.0's, the difference is read from the records and settled in the module.
+
+**12. Integration kit.** `docs/conversion-guide.md`; `npce-find-hardware` for HuC6280 C (`rd8`/`wr8` on the I/O
+page, `st0` to `st2`, `tam`/`tma`, and every card entry, each listed with the engine call or module that
+replaces it); `npce-check`.
+
+**13. Checks on every backend,** on approved runs, with what was not run listed.
+
+**14. Documents,** to nativeshvc's standard: `README.md` (what it provides, using it, tools, running, limits,
+checks, what has and has not been run), `docs/api.md`, `contract.md`, `nativepce.md`, `architecture.svg`,
+`conversion-guide.md`, `cards.md` (the card standard, moved from `syscard/README.md` and the three hand-overs),
+and `pce-decomp-learnings.md` (from rondoofblood's PLAN, PROCEDURE and HANDBOOK).
+
+**15. Examples.** A small original HuCard-style game using every part of the picture, PSG, input and saves, as
+`comet` does. A small original CD example: data reads, CD-DA, ADPCM, saves and the two modules. The System Card's own CD
+player and CD+G player, converted: the full-scale worked example, built from the user's own card image.
+
+**16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles.
+
+**After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan.
+
+## 10. Decisions
+
+Settled by the maintainer, 2026-11-29, each as recommended:
+
+| # | Question | Settled |
+|---|---|---|
+| A | The API's prefix and version | `npce_`, starting at 1.0 |
+| B | Drive time. rondoofblood's PLAN (section 7.3) says "a native build needs a drive model of its own"; nativeshvc's direction says "no faked timing" and no console speed | No drive model. A read is asked for and its result arrives; a game that waited on the drive waits on the result. rondoofblood's PLAN is corrected when the card moves |
+| C | Backup memory. The card's `bm_*` keep a file system inside 2 KB | Native files by name, as nativeshvc settled ("no `.srm` compatibility"); the 2 KB limit a setting |
+| E | Does a game link anything of a card it did not use? | No. There is no card library (section 2, decision 2); a module is linked only by a game that used that code |
+| F | The reference emulator | Beetle PCE (Mednafen's PC Engine core, the accurate one, not Beetle PCE Fast) through libretro, which fits the copied `tests/oracle`. The maintainer, 2026-11-29: it is the most accurate PC Engine emulator known, but unlike bsnes it is not cycle exact, so it is a reference and not the truth (section 9, stage 2). MAME's `h6280` stays the witness the card's record already cites |
+| G | What a converted game's sound is held to, given its timing will not line up with the original's | Voice events recorded from the game's C and replayed, as Aladdin's recordings were |
+| H | How rondoofblood reaches the card once it has moved | A git submodule of NativePCE at a pinned commit |
+| I | Games Express card | Out until a game needs it |
+
+Open:
+
+| # | Question | Recommendation | Blocks |
+|---|---|---|---|
+| D | The PSG's standard. Mixed at the device's rate with exact phase arithmetic, and compared with the reference within a stated tolerance; or at a fixed rate by a stated rule, compared sample for sample | None yet: it needs Beetle PCE's own method read first (stage 2), then put to the maintainer. Its sound is a resampled approximation, not cycle exact, so sample-for-sample agreement with it may prove nothing about the hardware | 6 |
+
+## 11. What is not known
+
+- Whether the API covers Rondo before Rondo runs on it.
+- Which card entries Rondo calls, and whether it uses Hudson's PSG player at all. Stage 1 counts them.
+- Whether any game in scope calls the card's drawing routines, which decides whether that module exists.
+- Whether any game in scope reads the drive's timing as game state. Stage 1 answers it for Rondo only.
+- SuperGrafx and the Arcade Card have no decompiled game here to measure. Their API comes from the hardware's
+  rules alone until one exists.
+- The size of the work. No duration is claimed.

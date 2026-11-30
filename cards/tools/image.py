@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """image.py -- the card's image gate: the filed assembly, in place, against the card's image.
 
-Every routine block under syscard/asm/ is assembled at its ROM offset and run address; every
+Every routine block under cards/super-3.0-j/asm/ is assembled at its ROM offset and run address; every
 other byte is included from the image. The result must equal the image, byte for byte.
 
-    python3 syscard/tools/image.py --image CARD.pce --cc65 DIR --out DIR
-    python3 syscard/tools/image.py ... --plant    one instruction changed: must fail
+    python3 cards/tools/image.py --image CARD.pce --cc65 DIR --out DIR
+    python3 cards/tools/image.py ... --plant    one instruction changed: must fail
 """
 import argparse
 import glob
@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOP = os.path.dirname(HERE)
+TOP = os.path.join(os.path.dirname(HERE), "super-3.0-j")   # the card: cards/super-3.0-j/
 TAG = re.compile(r"^; @card ([0-9A-Fa-f]{2}):([0-9A-Fa-f]{4}) (\w+)\s*$")
 BANK = 0x2000
 LINKER = """MEMORY { ROM: file = %O, start = 0, size = $1000000, fill = no; }

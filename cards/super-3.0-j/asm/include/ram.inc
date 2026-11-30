@@ -1,4 +1,4 @@
-; Generated from syscard/config/symbols.csv by syscard/tools/ramnames.py.
+; Generated from cards/super-3.0-j/config/symbols.csv by cards/tools/ramnames.py.
 CardVdcReg = $F7
 CardAl = $F8
 CardBl = $FA
