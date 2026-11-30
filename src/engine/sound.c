@@ -30,6 +30,17 @@
  * turned off keeps its step, and turned on (or given its wave) starts that step afresh at the period it has then;
  * leaving direct mode starts the wave at its first step (P-3); a direct value or a play replaces a play.
  *
+ * Sample voices (api.md 6.4, stage 7) are values held between changes as the PSG's direct samples are: each value
+ * (an ADPCM code decoded, a step, a 16-bit value) starts at its exact time, a value every 1 / rate s from the play's
+ * call, and enters the output through the same band-limited step. ADPCM is decoded by the chip's rule (A-2): Dialogic's
+ * decoder (its note 00-1366-001, p. 5 to 7) in whole numbers, d = ss B2 + ss/2 B1 + ss/4 B0 + ss/8 with each quotient
+ * truncated (ss and X are whole numbers there), negated by B3, added to the 12-bit value, which wraps (the MSM5205 has
+ * no overflow protection: OKI's 1987 data book, p. 24); the step's index moved by -1, -1, -1, -1, 2, 4, 6, 8 and kept
+ * to 0-48; each play from 2,048 and index 0. The output is the 10 bits the chip's converter takes (X >> 2), centred on
+ * half scale: (X / 4 - 512) / 512 of a voice's swing (provisional). A sample voice's swing is a PSG voice's, 1/6 of full
+ * scale, times its volume / 255 each side (provisional: A-7's curve is OPEN). The music player's output (music.c) is
+ * added to the same samples.
+ *
  * Nothing on this thread waits on the game: samples are published once made, and messages cross in a one-way
  * queue. Headless, the same is run in order on the game thread, so a run repeats exactly. */
 #include <math.h>
@@ -51,13 +62,35 @@
 #define CHUNK 2048                  /* samples made at a time, well inside the ring */
 #define Q 39375000LL                /* tu a sample */
 #define BURST_NUM 39375000LL        /* the PSG's count: 11 / 39,375,000 s (315/88 MHz) */
+#define MAX_SVOICES 256
+/* ADPCM's base rate in thousandths of a hertz: n plays at it / (16 - n). OPEN (A-3): 32,000 Hz ([MAC-PCE]), about
+   32,088 ([AP-5205]: 1.5402 MHz measured on the hardware, / 48) or about 31,980 (the schematic's 9.21 MHz / 6 / 48).
+   Provisional: the hardware measurement, 1,540,200 / 48 = 32,087.5 Hz */
+#define ADPCM_BASE_MHZ 32087500ULL
 
 typedef struct {
     const uint8_t *data;
     uint32_t size;                  /* bytes */
-    uint32_t count;                 /* values */
+    uint32_t count;                 /* values (ADPCM: codes, two a byte) */
     uint8_t format;
 } Sample;
+
+/* a sample voice (api.md 6.4) */
+typedef struct {
+    const Sample *s;
+    uint8_t used, playing, ended, end;
+    uint32_t start, stop_at, pos;   /* the codes (values) start to stop_at, the one heard now */
+    int ax, ai;                     /* ADPCM: the 12-bit value and the step's index */
+    int64_t t_next, q;              /* the next value's time; a value's whole tu */
+    uint64_t r, rem, den;
+    double w, gl, gr;               /* the value held now, the gains */
+    double vol_l, vol_r;            /* 0-255 */
+    /* a fade: a step at each output sample's time */
+    double from_l, from_r;
+    uint8_t to;
+    uint64_t fade_k, fade_n;
+    int64_t fade_t;
+} SVoice;
 
 typedef struct {
     uint8_t mode, wave[32];
@@ -85,7 +118,9 @@ typedef struct {
 
 static const Sample *_Atomic samples[MAX_SAMPLES];
 static uint32_t nsamples = 1, used_bytes;
-static _Atomic uint32_t limit_voices, limit_bytes;
+static _Atomic uint32_t limit_voices, limit_bytes, limit_svoices;
+static SVoice svoice[MAX_SVOICES];
+static int nsvoices;
 
 static Voice voice[MAX_VOICES];
 static int nvoices;                 /* voices touched: 0 to nvoices - 1 */
@@ -116,6 +151,7 @@ static atomic_uint queue_head, queue_tail;
 static _Atomic uint64_t cost_ns, cost_frames;
 static _Atomic int ready;
 static FILE *sound_file;
+static int sound_f32;
 
 /* ---- the filter ---- */
 
@@ -359,12 +395,126 @@ static void run_voice(int v, int64_t t)
     }
 }
 
+/* ---- sample voices (api.md 6.4) ---- */
+
+/* Dialogic's step sizes (its Table 2) and index moves (Table 1), A-2 */
+static const uint16_t adpcm_step[49] = {
+    16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209,
+    230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552 };
+static const int8_t adpcm_move[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+
+/* one code, from the value x and index i: the new value */
+static int adpcm_code(int *x, int *i, unsigned code)
+{
+    int ss = adpcm_step[*i], d = ss >> 3;
+    if (code & 4)
+        d += ss;
+    if (code & 2)
+        d += ss >> 1;
+    if (code & 1)
+        d += ss >> 2;
+    if (code & 8)
+        d = -d;
+    *x = (*x + d) & 0xFFF;          /* the 12 bits wrap */
+    *i += adpcm_move[code & 7];
+    *i = *i < 0 ? 0 : *i > 48 ? 48 : *i;
+    return *x;
+}
+
+/* the value of code (value) sv->pos, centred, as the voice puts it out; ADPCM decodes it, in order */
+static double sv_value(SVoice *x)
+{
+    const Sample *s = x->s;
+    uint32_t i = x->pos;
+    if (s->format == NPCE_SAMPLE_ADPCM) {
+        unsigned b = s->data[i >> 1], code = (i & 1) ? (b & 15) : (b >> 4);     /* the high four bits first */
+        adpcm_code(&x->ax, &x->ai, code);
+        return ((double)(x->ax >> 2) - 512.0) / 512.0;                       /* the converter's 10 bits */
+    }
+    if (s->format == NPCE_SAMPLE_PCM16)
+        return (int16_t)(s->data[2 * i] | s->data[2 * i + 1] << 8) / 32768.0;
+    return centred(s->data[i]);
+}
+
+static void sv_set(SVoice *x, int64_t t, double w)
+{
+    if (w != x->w)
+        change(t, x->gl * (w - x->w), x->gr * (w - x->w));
+    x->w = w;
+}
+
+static void sv_gains(SVoice *x, int64_t t)
+{
+    double gl = x->vol_l / 255.0 / 6.0, gr = x->vol_r / 255.0 / 6.0;
+    if (gl != x->gl || gr != x->gr)
+        change(t, (gl - x->gl) * x->w, (gr - x->gr) * x->w);
+    x->gl = gl;
+    x->gr = gr;
+}
+
+/* from the play's start again: the chip's state as a play starts it (A-2) */
+static void sv_restart(SVoice *x)
+{
+    x->pos = x->start;
+    x->ax = 2048;
+    x->ai = 0;
+}
+
+static void run_svoice(SVoice *x, int64_t t)
+{
+    for (;;) {
+        int code = x->playing && x->t_next < t, fade = x->fade_n && x->fade_t < t;
+        if (code && (!fade || x->t_next <= x->fade_t)) {
+            int64_t ev = x->t_next;
+            x->t_next += x->q;
+            x->rem += x->r;
+            if (x->rem >= x->den) {
+                x->rem -= x->den;
+                x->t_next++;
+            }
+            x->pos++;
+            if (x->pos == x->stop_at && x->end != NPCE_END_ON) {
+                if (x->end == NPCE_END_LOOP)
+                    sv_restart(x);      /* again from the start, with no gap */
+                else {
+                    x->playing = 0;     /* its length: stopped */
+                    x->ended = 1;
+                    sv_set(x, ev, 0);
+                    continue;
+                }
+            } else if (x->pos == x->stop_at)
+                x->ended = 1;           /* its length, played on past */
+            if (x->pos >= x->s->count) {
+                x->playing = 0;         /* the sample's end */
+                sv_set(x, ev, 0);
+                continue;
+            }
+            sv_set(x, ev, sv_value(x));
+        } else if (fade) {
+            int64_t ev = x->fade_t;
+            x->fade_k++;
+            x->vol_l = x->from_l + ((double)x->to - x->from_l) * (double)x->fade_k / (double)x->fade_n;
+            x->vol_r = x->from_r + ((double)x->to - x->from_r) * (double)x->fade_k / (double)x->fade_n;
+            if (x->fade_k == x->fade_n) {
+                x->vol_l = x->vol_r = x->to;
+                x->fade_n = 0;
+            }
+            x->fade_t += Q;
+            sv_gains(x, ev);
+        } else
+            return;
+    }
+}
+
 static void run_to(int64_t t)
 {
     int v;
     for (v = 0; v < nvoices; v++)              /* voice 0 first: it reads voice 1's step before voice 1 runs on */
         if (voice[v].used)
             run_voice(v, t);
+    for (v = 0; v < nsvoices; v++)
+        if (svoice[v].used)
+            run_svoice(&svoice[v], t);
     now = t;
 }
 
@@ -380,13 +530,19 @@ static void rebase(void)
         voice[v].t_noise -= shift;
         voice[v].t_play -= shift;
     }
+    for (v = 0; v < nsvoices; v++) {
+        svoice[v].t_next -= shift;
+        svoice[v].fade_t -= shift;
+    }
     tick_t -= shift;
     now -= shift;
     epoch += (uint64_t)(secs * fs);
 }
 
 /* the music code when it is due, and the voices, to n more output samples; then those samples */
-static void make(float *lr, int16_t *pcm, int n)
+static double trk[CHUNK * 2];
+
+static void make(float *lr, int16_t *pcm, float *f32, int n)
 {
     uint64_t want = out_at + (uint64_t)n + HALF + 1;        /* the samples needed final: changes before this */
     int64_t until = (int64_t)(want - epoch) * Q;
@@ -409,13 +565,15 @@ static void make(float *lr, int16_t *pcm, int n)
         rebase();
         until = (int64_t)(want - epoch) * Q;
     }
+    memset(trk, 0, sizeof trk[0] * 2 * (size_t)n);
+    eng_music_mix(trk, n);                                  /* the music player's track */
     for (k = 0; k < n; k++) {
         unsigned j = (unsigned)(out_at & (RING - 1));
         double l, r;
         levl += diffl[j];
         levr += diffr[j];
-        l = levl + ringl[j];
-        r = levr + ringr[j];
+        l = levl + ringl[j] + trk[2 * k];
+        r = levr + ringr[j] + trk[2 * k + 1];
         ringl[j] = ringr[j] = diffl[j] = diffr[j] = 0;
         out_at++;
         if (muted)
@@ -429,6 +587,10 @@ static void make(float *lr, int16_t *pcm, int n)
         if (pcm) {
             pcm[2 * k] = (int16_t)lrint(l * 32767);
             pcm[2 * k + 1] = (int16_t)lrint(r * 32767);
+        }
+        if (f32) {
+            f32[2 * k] = (float)l;
+            f32[2 * k + 1] = (float)r;
         }
     }
 }
@@ -444,7 +606,10 @@ static void sound_init(int rate)
         gain_units[k] = pow(10.0, -1.5 * k / 20.0) / 6.0;
     for (k = 0; k < MAX_VOICES; k++)
         voice[k].lfsr = 1;
+    for (k = 0; k < MAX_SVOICES; k++)
+        svoice[k].vol_l = svoice[k].vol_r = 255;
     table_make();
+    eng_music_start((uint32_t)rate);
     atomic_store(&ready, 1);
 }
 
@@ -462,7 +627,7 @@ static void audio_cb(float *lr, int frames, void *user)
     }
     while (done < frames) {
         int n = frames - done > CHUNK ? CHUNK : frames - done;
-        make(lr + 2 * done, NULL, n);
+        make(lr + 2 * done, NULL, NULL, n);
         done += n;
     }
     atomic_fetch_add(&cost_ns, host_ticks_ns() - t0);
@@ -490,7 +655,7 @@ static void silent_thread(void *arg)
         uint64_t due = (host_ticks_ns() - start) * (uint64_t)fs / 1000000000u;
         while (out_at < due) {
             int n = due - out_at > CHUNK ? CHUNK : (int)(due - out_at);
-            make(NULL, NULL, n);
+            make(NULL, NULL, NULL, n);
         }
         host_sleep_ms(4);
     }
@@ -513,7 +678,12 @@ void eng_sound_start(const npce_music *m, int headless, const char *sound_path)
     if (sound_path && !(sound_file = fopen(sound_path, "wb")))
         fprintf(stderr, "nativepce: cannot write %s\n", sound_path);
     if (headless) {
-        sound_init(HEADLESS_RATE);
+        /* for the checks: NPCE_DEV_SOUND_RATE the headless rate (48,000 Hz otherwise, api.md 10); NPCE_DEV_SOUND_F32=1
+           the --sound file as 32-bit floats, as the mix made them, before the 16 bits */
+        const char *dr = getenv("NPCE_DEV_SOUND_RATE");
+        int r = dr ? atoi(dr) : HEADLESS_RATE;
+        sound_f32 = getenv("NPCE_DEV_SOUND_F32") && atoi(getenv("NPCE_DEV_SOUND_F32"));
+        sound_init(r >= 8000 && r <= 384000 ? r : HEADLESS_RATE);
         return;
     }
     rate = host_audio_open(0, audio_cb, NULL);      /* the device's own rate */
@@ -527,6 +697,7 @@ void eng_sound_start(const npce_music *m, int headless, const char *sound_path)
 
 void eng_sound_stop(void)
 {
+    eng_music_stop();                   /* (its thread runs from before the game's init) */
     if (have_device)
         host_audio_close();
     if (silent) {
@@ -545,13 +716,15 @@ void eng_sound_advance(uint64_t updates, uint32_t update_hz)
 {
     int role = eng_role;
     uint64_t due = updates * (uint64_t)fs / update_hz;
-    int16_t pcm[CHUNK * 2];
+    static int16_t pcm[CHUNK * 2];
+    static float f32[CHUNK * 2];
     eng_role = ENG_AUDIO;
     while (out_at < due) {
         int n = due - out_at > CHUNK ? CHUNK : (int)(due - out_at);
-        make(NULL, pcm, n);
+        eng_music_headless_fill();                          /* the decoder ahead of this piece (the game thread waits) */
+        make(NULL, sound_f32 ? NULL : pcm, sound_f32 ? f32 : NULL, n);
         if (sound_file)
-            fwrite(pcm, 4, (size_t)n, sound_file);
+            fwrite(sound_f32 ? (const void *)f32 : (const void *)pcm, sound_f32 ? 8 : 4, (size_t)n, sound_file);
     }
     eng_role = role;
 }
@@ -567,11 +740,7 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     uint32_t i, lim = atomic_load(&limit_bytes);
     if (!eng_on(call, ENG_GAME))
         return r;
-    if (f == NPCE_SAMPLE_ADPCM) {
-        eng_report(call, "NPCE_SAMPLE_ADPCM: ADPCM is not built until stage 7");
-        return r;
-    }
-    if (f != NPCE_SAMPLE_STEPS && f != NPCE_SAMPLE_PCM16) {
+    if (f != NPCE_SAMPLE_ADPCM && f != NPCE_SAMPLE_STEPS && f != NPCE_SAMPLE_PCM16) {
         eng_report(call, "format %d", (int)f);
         return r;
     }
@@ -593,7 +762,7 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     memcpy(copy, data, size);
     s->data = copy;
     s->size = size;
-    s->count = f == NPCE_SAMPLE_PCM16 ? size / 2 : size;
+    s->count = f == NPCE_SAMPLE_PCM16 ? size / 2 : f == NPCE_SAMPLE_ADPCM ? 2 * size : size;
     s->format = (uint8_t)f;
     used_bytes += size;
     atomic_store(&samples[nsamples], s);
@@ -605,6 +774,7 @@ void npce_sound_limits_set(const npce_sound_limits *l)
 {
     if (eng_on("npce_sound_limits_set", ENG_GAME) && l) {
         atomic_store(&limit_voices, l->psg_voices);
+        atomic_store(&limit_svoices, l->sample_voices);
         atomic_store(&limit_bytes, l->sample_bytes);
     }
 }
@@ -779,8 +949,9 @@ void npce_psg_play(uint32_t v, npce_sample s, uint32_t rate_mhz)
     Voice *x;
     if (!voice_ok(call, v))
         return;
-    if (!smp || !rate_mhz) {
-        eng_report(call, "sample %u at %u mHz", s.id, rate_mhz);
+    if (!smp || !rate_mhz || smp->format == NPCE_SAMPLE_ADPCM) {
+        eng_report(call, "sample %u at %u mHz%s", s.id, rate_mhz,
+                   smp && smp->format == NPCE_SAMPLE_ADPCM ? ": an ADPCM sample is a sample voice's (npce_voice_play)" : "");
         return;
     }
     x = &voice[v];
@@ -878,4 +1049,126 @@ void npce_sound_mute(int on)
 {
     if (eng_on("npce_sound_mute", ENG_AUDIO))
         muted = on != 0;
+}
+
+/* ---- sample voices: audio thread (api.md 6.4) ---- */
+
+static SVoice *svoice_of(const char *call, uint32_t v)
+{
+    uint32_t lim = atomic_load(&limit_svoices);
+    if (!eng_on(call, ENG_AUDIO))
+        return NULL;
+    if (v >= MAX_SVOICES || (lim && v >= lim)) {
+        eng_report(call, "sample voice %u (the limit %u; the engine holds %d)", v, lim, MAX_SVOICES);
+        return NULL;
+    }
+    if (!svoice[v].used) {
+        svoice[v].used = 1;
+        if ((int)v >= nsvoices)
+            nsvoices = (int)v + 1;
+    }
+    return &svoice[v];
+}
+
+void npce_voice_play(uint32_t v, const npce_voice *p)
+{
+    static const char call[] = "npce_voice_play";
+    SVoice *x = svoice_of(call, v);
+    const Sample *smp;
+    uint64_t whole, num, den;
+    uint32_t stop_at;
+    if (!x)
+        return;
+    smp = p && p->sample.id && p->sample.id < MAX_SAMPLES ? atomic_load(&samples[p->sample.id]) : NULL;
+    if (!smp) {
+        eng_report(call, "sample %u is not loaded", p ? p->sample.id : 0);
+        return;
+    }
+    stop_at = p->length ? p->start + p->length : smp->count;
+    if (p->start >= smp->count || stop_at > smp->count || stop_at < p->start) {
+        eng_report(call, "start %u, length %u: the sample has %u", p->start, p->length, smp->count);
+        return;
+    }
+    if (p->end > NPCE_END_LOOP || (!p->rate_mhz && (smp->format != NPCE_SAMPLE_ADPCM || p->adpcm_rate > 15))) {
+        eng_report(call, "end %u, rate_mhz %u, adpcm_rate %u", p->end, p->rate_mhz, p->adpcm_rate);
+        return;
+    }
+    whole = 1000u * (uint64_t)fs * (uint64_t)Q;             /* tu a value, times its rate in mHz */
+    if (p->rate_mhz) {
+        num = whole;
+        den = p->rate_mhz;
+    } else {                                                /* the console's n: the base / (16 - n) (A-3) */
+        num = whole * (uint64_t)(16 - p->adpcm_rate);
+        den = ADPCM_BASE_MHZ;
+    }
+    x->s = smp;
+    x->start = p->start;
+    x->stop_at = stop_at;
+    x->end = p->end;
+    x->q = (int64_t)(num / den);
+    x->r = num % den;
+    x->den = den;
+    x->rem = 0;
+    x->t_next = now + x->q;
+    x->playing = 1;
+    x->ended = 0;
+    sv_restart(x);
+    sv_gains(x, now);
+    sv_set(x, now, sv_value(x));                            /* the first value from the call */
+}
+
+void npce_voice_stop(uint32_t v)
+{
+    SVoice *x = svoice_of("npce_voice_stop", v);
+    if (!x)
+        return;
+    x->playing = 0;
+    sv_set(x, now, 0);
+}
+
+void npce_voice_volume(uint32_t v, uint8_t left, uint8_t right)
+{
+    SVoice *x = svoice_of("npce_voice_volume", v);
+    if (!x)
+        return;
+    x->fade_n = 0;
+    x->vol_l = left;
+    x->vol_r = right;
+    sv_gains(x, now);
+}
+
+void npce_voice_fade(uint32_t v, uint8_t to, uint32_t ms)
+{
+    SVoice *x = svoice_of("npce_voice_fade", v);
+    uint64_t n;
+    if (!x)
+        return;
+    n = (uint64_t)ms * (uint64_t)fs / 1000;                 /* a step at each output sample over ms */
+    if (!n) {
+        npce_voice_volume(v, to, to);
+        return;
+    }
+    x->from_l = x->vol_l;
+    x->from_r = x->vol_r;
+    x->to = to;
+    x->fade_k = 0;
+    x->fade_n = n;
+    x->fade_t = (now / Q + 1) * Q;                          /* the next output sample's time */
+}
+
+npce_voice_state npce_voice_read(uint32_t v)
+{
+    npce_voice_state st = { 0, 0, 0, 0 };
+    SVoice *x = svoice_of("npce_voice_read", v);
+    uint32_t len;
+    if (!x)
+        return st;
+    st.playing = x->playing;
+    st.ended = x->ended;
+    if (x->playing) {
+        len = x->stop_at - x->start;
+        st.left = x->pos < x->stop_at ? x->stop_at - x->pos : 0;
+        st.half = (uint8_t)(2u * (uint64_t)st.left < (uint64_t)len);
+    }
+    return st;
 }

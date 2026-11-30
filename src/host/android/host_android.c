@@ -687,3 +687,4 @@ void *host_vulkan_loader(void)
 void *host_asset_open(const char *path) { return AAssetManager_open(app->activity->assetManager, path, AASSET_MODE_STREAMING); }
 uint32_t host_asset_read(void *a, void *data, uint32_t size) { int n = AAsset_read((AAsset *)a, data, size); return n < 0 ? 0u : (uint32_t)n; }
 void host_asset_close(void *a) { AAsset_close((AAsset *)a); }
+int64_t host_asset_seek(void *a, int64_t offset, int whence) { return (int64_t)AAsset_seek64((AAsset *)a, (off64_t)offset, whence); }

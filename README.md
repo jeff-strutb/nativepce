@@ -15,9 +15,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 ## Where it stands (2026-11-29)
 
 **The engine is partly built.** Its API is written, and the picture of one layer and one sprite set (stage 3), its
-changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5) and the PSG with the music code
-(stage 6) are built; ADPCM, the sample voices and the music player are not (stage 7). What is here is stages 0 to 6 of
-the plan:
+changes by line (stage 4), the SuperGrafx's second set, windows and orders (stage 5), the PSG with the music code
+(stage 6), and ADPCM, the sample voices and the music player (stage 7) are built; input devices and saves are stage 8.
+What is here is stages 0 to 7 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -57,9 +57,12 @@ the plan:
   the rate the game names, takes the game's messages from a one-way queue, and plays the PSG's voices: the 32-step
   wave, the period, the level and the two balances, direct mode and `npce_psg_play`, noise, modulation,
   `npce_psg_read`, mute and the voice limit. Each voice is worked out at its own counts with exact phase and band-limited
-  straight to the device's own rate (decision D; Sound, below). ADPCM, the sample voices of `api.md` 6.4 and the music
-  player of 6.6 are stage 7: an ADPCM sample is reported at load, and the rest is declared and not defined. Section 4's
-  calls are declared and not defined.
+  straight to the device's own rate (decision D; Sound, below). Section 4's calls are declared and not defined.
+- **ADPCM, the sample voices and the music player (stage 7):** `src/engine/sound.c` (`api.md` 6.4: ADPCM decoded by the
+  chip's rule, 16-bit and step samples, the sixteen rates and any rate, the three ends, stop, volume, fade, the reads and
+  the limits) and `src/engine/music.c` with `decoders.c` (6.6: WAV, FLAC, Ogg Vorbis and MP3 from the game's package,
+  decoded on a thread of their own and streamed through a bounded buffer to the mix, which never waits on it). The four
+  decoders are in `third_party/` (Sound, below; NOTICE).
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
   calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
@@ -131,9 +134,12 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
 ## Layout
 
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
-    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound; the resampler
+    src/engine, src/dsp      the loop, jobs, files, input, the picture and its programs, the sound, the music player
+                             and its decoders; the resampler
+    third_party/             the four sound-file decoders, unmodified, each commit and hash in its README
     include/npce             the API's header, 1.0
-    tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look
+    tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
+                             music (the sample voices, ADPCM and the music player)
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
@@ -177,6 +183,71 @@ at its 16 bits, -32,768 to 32,767 as the voice's full swing (`api.md` 6.3 says "
 10^(-1/20) (Hudson's "about 1.5 dB": Beetle PCE takes 2^(-1/4), 0.15 dB apart at 45 dB); with no limit set the engine
 holds 256 voices, and a voice past them is reported; modulation needs voice 1 in `NPCE_PSG_WAVE` mode (Hudson: both on),
 and held, bends voice 0 by voice 1's first step (Hudson: "using channel 2's sample 0").
+
+### Sample voices and ADPCM (stage 7)
+
+- **ADPCM** is decoded by the chip's rule (`hardware-rules.md` A-2): Dialogic's decoder (its application note
+  00-1366-001, p. 5 to 7) in whole numbers, d = ss B2 + ss/2 B1 + ss/4 B0 + ss/8, each quotient truncated, negated by B3
+  and added to the 12-bit value, which wraps (the MSM5205 has no overflow protection, OKI's 1987 data book p. 24); the
+  step's index moved by -1, -1, -1, -1, +2, +4, +6, +8 and kept to 0-48; each play from 2,048 and index 0; the high four
+  bits of a byte first. The output is the 10 bits the chip's converter takes, X >> 2.
+- **A sample voice** is a value held between changes, as the PSG's direct samples are: each value starts at its exact
+  time, one every 1 / rate s from the play's call (the code's time in the same integer unit, as a quotient and
+  remainder), and enters the output through stage 6's band-limited step. So it is brought to the device's rate exactly
+  as the PSG is, and mixed with it.
+- **The rate:** `adpcm_rate` n plays at 32,087.5 / (16 - n) Hz (provisional, below); `rate_mhz` any rate in its place.
+
+### The music player (stage 7)
+
+- **Threads.** The game thread opens a track (the decoder reads its header, rate, channels and length: for an MP3 every
+  frame's header, so its length is exact) and asks for play, stop, pause, volume and fade. A thread of the engine's own
+  ("npce music") owns the decoders while a track plays: it seeks, decodes and writes frames into a ring of 65,536 frames
+  (1.37 s at 48 kHz) at the file's rate, two floats a frame, so a whole track is never in memory. The mix (the audio
+  thread) only reads the ring and atomics: one writer moves the ring's head, one reader its tail, and neither waits for
+  the other. A new play or a stop is handed over by generation number: the decoder stops writing the old stream and says
+  so, the mix drops what is left of it and says so, and only then does the decoder write the new stream.
+- **What is heard when the decoder falls behind:** silence for each output sample whose frames are not there yet, and
+  the music held where it was: it goes on from the same frame when frames come, losing and repeating nothing, later by
+  the silence. Silence while a play waits for the decoder to start it is counted apart. The decoder thread reports the
+  shortfall on stderr when it next has frames, and the run's totals at its end whenever either is not 0. Headless, the
+  game thread lets the decoder fill the ring before each piece of the mix, so a run repeats exactly; that wait is the
+  game thread's, never the mix's.
+- **A loop** is in the decoded stream itself: at the file's end the decoder goes on from a second decoder of the same
+  file, moved to `loop_from` while the ring was full, so the frame after the file's last is `loop_from`.
+- **The position** (`npce_track_read`): the mix counts the output samples it gave the play, n; the stream is at
+  n x file rate / output rate frames, kept exactly as whole frames and a remainder; the frame reported is the file's
+  frame of the last sample given (`from` on to the file's end, then `loop_from` on). Pause and a shortfall do not move it.
+- **To the device's rate:** a file at the output's rate is given frame for frame. Any other is band-limited: a
+  Kaiser-windowed sinc, its cut-off centred at half the lower of the two rates with a transition of a sixth of it, beta
+  8.1 (at least 82 dB down: stage 6's filter), 32 taps at the lower rate (64 for a 96 kHz file to 48 kHz), from a table
+  of 512 phases interpolated linearly, made on the game thread once a rate.
+- **The decoders:** dr_wav, dr_flac, dr_mp3 and stb_vorbis (decision J; `third_party/README.md` gives each commit and
+  SHA-256). Each decodes to floats; one channel is played on both sides; files of more than two channels are refused.
+  dr_mp3 drops the encoder's delay and padding where the file's LAME tag gives them, so an MP3's frame 0 is the music's
+  first, and it seeks by decoding from the start (no seek table), so what follows a seek is what a straight decode gives
+  there. A track is a file of the game's package (`files.c` opens it through stdio; on Android through `funopen` over the
+  asset, written and not built).
+
+**Provisional readings of stage 7,** where the documents are silent or OPEN, for the maintainer:
+- A-2's arithmetic: Dialogic's quotients taken whole (truncated): its pseudocode divides whole numbers into a whole
+  12-bit value; A-2's "step times (b2 + b1/2 + b0/4 + 1/8)" read so. Taken exactly and then rounded, codes would differ
+  (17 x 1.875 is 31.875, against 17 + 8 + 4 + 2 = 31).
+- A-3's base rate (OPEN): 32,087.5 Hz, the hardware's measured 1.5402 MHz / 48 ([AP-5205]).
+- The output centred on half scale: (X / 4 - 512) / 512 of a voice's swing; a sample voice's full swing a PSG voice's,
+  1/6 of full scale; its volume v / 255 of that each side (A-7's curve OPEN); a fade even in those units, a step each
+  output sample; the music player's volume and fade the same, its full scale the output's.
+- A play's first value is heard from the call; after its end or a stop the voice is silent (the last value is not held).
+  A loop starts each pass from 2,048 and index 0, as the card's repeat restarted the play (A-5). A call at a tick sees
+  the values begun strictly before that instant.
+- The reads (A-4, UNSOURCED at register level): `left` counts the code being heard to the length's end; `half` is
+  playing with under half the length left, as [MAC-PCE] and [HU-BIOS] word it (not Beetle PCE's 32,768 bytes); past the
+  length with `NPCE_END_ON`, ended 1, left 0, half 1 while it plays on; a loop never ends; a stop does not set ended.
+- `sample_bytes` counts every sample loaded (ADPCM, steps and 16-bit), as at stage 6; `npce.h` calls it "the
+  console's ADPCM memory".
+- The engine holds 256 sample voices, 64 tracks open and 32 track rates; past them a call is reported.
+- A track's play clears a pause; a call in update u is heard from output sample (u - 1) x rate / update_hz (headless);
+  pause, stop and a new play take effect at once, with no ramp; a closed track is freed once not in use.
+- `npce_track_read` gives the frame of the last sample mixed, not counting the device's own latency after the mix.
 
 ## Checks
 
@@ -292,6 +363,49 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   the backdrop shows nowhere but the blank lines, which a seam at a window's edge or between strips would break, and
   `--plant seam` (a region one column wide hiding both sets) shows the check failing. The sprite check (red) is the
   plain picture's: with `--sgx` the second layer covers the backdrop behind the sprite.
+
+- **Sample voices, ADPCM and the music player** (stage 7): `tests/music/music.py` with `tests/music/music_check` (a
+  script of the calls, track calls by update and voice calls by the music code's tick, its reads logged), all headless,
+  with the sound as 32-bit floats as the mix made them (`NPCE_DEV_SOUND_F32=1`) and, to hold a file at its own rate,
+  the mix at that rate (`NPCE_DEV_SOUND_RATE`; 48,000 otherwise, `api.md` 10). All material is this project's own: tones,
+  sweeps and ADPCM codes, encoded here with `flac`, `lame` and ffmpeg's own Vorbis encoder, and decoded for reference by
+  `mpg123` (MP3) and ffmpeg's own Vorbis decoder.
+
+  ```bash
+  python3 tests/music/music.py --player build/stage7-none/tests/music_check --out build/music --prove
+  ```
+
+  - ADPCM: 20 plays worked by hand from the rule (every code from the start state; the index to its top and held there;
+    the index kept at 0; the 12 bits wrapping above and below; a byte's high four bits first) in `tests/music/adpcm.py`,
+    each first checked against the rule as written there, then played at 480 codes a second (100 output samples a code)
+    and each value read where it has settled: within 0.01 of the hand-worked 10 bits, and silent after its length. A
+    round trip: a signal encoded by Dialogic's encoder, every code heard as the rule decodes it. The sixteen rates: a
+    64-code triangle looped at each n, its period read from the span of its upward crossings (each read to +-0.3 of a
+    sample, so 2 s resolve 6.3 x 10^-6): within 1 x 10^-5 of 32,087.5 / (16 - n) Hz; a gap of a code at each loop would
+    read 1.6% low. The three ends and the loop, value by value; `npce_voice_read` at 31 ticks against the rule; 16-bit and
+    step values, volume, a fade (each sample within 1 x 10^-6 of the line the band-limited steps give); the two limits
+    reported.
+  - The music player, each of WAV (48 kHz stereo, 44.1 kHz mono), FLAC (the same), MP3 (the same) and Ogg Vorbis
+    (48 kHz and 44.1 kHz stereo) at its own rate: the whole file, from a frame, a loop with three joins and more, and a
+    pause and resume. WAV and FLAC equal the PCM they were made from exactly, float for float. MP3 is held to
+    ISO/IEC 11172-4's full accuracy against mpg123's float decode: the difference's RMS under 2^-15 / sqrt(12) and its
+    largest at most 2^-14 of full scale, each channel (the standard's test for a decoder, quoted from its section 2.6 by
+    the libmad project's compliance page, the standard itself not read here). Vorbis states no such figure: it is held to
+    the same, provisionally, against ffmpeg's decoder. Every from-a-frame, loop and pause run is also held to the engine's
+    own straight decode of the same file, exactly, for all four formats. `npce_track_read` is held every update to the
+    frame of the last sample given and the state, by the rule that a call in update u is heard from output sample
+    (u - 1) x rate / 60. The same 24 runs twice give the same files byte for byte.
+  - Files at 22.05, 32, 44.1 and 96 kHz brought to 48 kHz: a tone's level within 0.01 dB, the rest of the output more than
+    80 dB under it, its frequency (from the phase it turns between two halves of the window) within 1 x 10^-7, the output
+    as long as the rates say within a sample, and the position floor(n x file rate / 48,000) every update.
+  - The audio thread: the engine built with its decoder made slow (40 ms before each piece of 4,096 frames) and the
+    headless wait taken out: the mix must finish far sooner than the decoder could have fed it, and report its silence;
+    the decoder stalled 30 ms once in a 60 s loop: one gap, then the file's frames on from where they stopped, the
+    silence reported equal to the silence heard; the slow build with the headless wait kept: every frame, and the run as
+    slow as the decoder.
+  - `--prove` builds the engine from a copy of its source with one fault planted: ADPCM's step 24 as 158 for 157; the loop
+    seeking `loop_from + 1`; a decoder losing the last frame of each read. Each must fail; and a decoder giving short reads
+    and losing nothing must pass.
 
 ## What has been run
 
@@ -441,8 +555,51 @@ Stage 6, on macOS (Apple clang 21, Apple GPU), 2026-11-29:
   its own rate (48,000 Hz), the device's callback took 143,360 samples (2.99 s), and the music code ran 717 ticks at 240
   a second on the device's thread. No one listened to it: whether it sounded right has not been heard.
 
+Stage 7, on macOS (Apple clang 21, Apple M4 Pro), 2026-11-29:
+
+- Built with no warnings: headless with no renderer, with Metal, with Vulkan (MoltenVK) and the macOS window host;
+  the four decoders compile with the engine's flags (`decoders.c` quiets their unused-function warnings only).
+- `tests/music/music.py --prove` (headless, no renderer): every check met but the Vorbis rows below, which are STOP, put
+  to the maintainer; the script exits 2 for that (0 when all are met, 1 when any fails).
+  - ADPCM: the 20 hand-worked plays (46 codes) agree with the rule as written apart; 53 values heard through the engine
+    each within 0.01 of the hand-worked 10 bits, silent after each length; a round trip of 1,200 codes heard as the rule
+    decodes them (35.8 dB from the signal); the sixteen rates within 3.6 x 10^-6 of 32,087.5 / (16 - n) Hz (held to
+    1 x 10^-5); stop, play on and loop value by value; `npce_voice_read` at 31 ticks as worked out; 16-bit and step
+    values, volume 128 and 64, a fade within 3.7 x 10^-9 of its line; both limits reported.
+  - The player at each file's own rate: WAV and FLAC (48 kHz stereo, 44.1 kHz mono) equal their PCM exactly, whole, from
+    a frame, looped (4 joins, each frame N - 2, N - 1, then `loop_from`, `loop_from` + 1) and paused (frames 0 to the
+    end once each, 24,000 or 22,050 samples of silence between); MP3 (the same) within ISO/IEC 11172-4's full accuracy
+    of mpg123: RMS 2.5 x 10^-8 at most (the bound 8.8 x 10^-6), largest 2.6 x 10^-7 (the bound 6.1 x 10^-5), its frame
+    count mpg123's; every from-a-frame, loop and pause run, Vorbis's too, equal to the engine's own straight decode
+    exactly; `npce_track_read` as the timeline gives it in every update of every run; volume 128 within 1.9 x 10^-9;
+    stop, close, a fade of 500 ms within 3.7 x 10^-9; the 24 runs twice, the same files byte for byte.
+  - Other rates to 48 kHz (22.05, 32, 44.1 and 96 kHz, mono and stereo): a tone's level within 0.0003 dB, the rest of the
+    output 89.9 to 93.8 dB under it, its frequency within 1.1 x 10^-11, its length as the rates say, the position
+    floor(n x rate / 48,000) every update.
+  - The audio thread: with the decoder made slow (40 ms a piece) and the headless wait out, the mix ran 3.5 s of sound in
+    0.19 s where the decoder needed at least 1.40 s, every sample the next frame or silence, and the silence reported
+    sample for sample; the decoder stalled 30 ms once in a 60 s loop: one gap, then 2.1 million frames on from where
+    they stopped, the silence reported exactly; with the headless wait kept, every frame, in 1.9 s.
+  - `--prove`: ADPCM's step 24 as 158 fails the hand-worked values and the round trip; a loop one frame late fails every
+    loop run of all four formats; a decoder losing a frame each read fails every run (76 checks); a decoder reading short
+    and losing nothing passes all.
+  - **STOP, put to the maintainer: Ogg Vorbis against ffmpeg's decoder.** The left channel agrees within 1 x 10^-8. The
+    right does not (RMS 0.06 to 0.10), and neither decoder gives the source's right channel (RMS about 0.07 from it but
+    at the sweep's low end): the files are ffmpeg's experimental Vorbis encoder's, the only one here, and its coupled
+    channel is decoded differently by stb_vorbis and by ffmpeg. Which is right needs libvorbis, the reference decoder,
+    which is not on this machine (installing it is a download, not done). Mono Vorbis was not made: that encoder takes
+    two channels only.
+- The scene suite with `--player` on Metal: 84 scenes, 56 COMPARE held, 4 DOCUMENT and 24 WITNESS as at stage 6, exit 0;
+  the PSG's 17 engine sound files the same as stage 6's byte for byte; `--prove` and `--prove-sound` exit 0 as at stage 6.
+- The macOS device, with the window host: the 3 s WAV played to its end at 48,000 Hz (`npce_track_read` frame 143,999,
+  ended), the music code ticking 239 times, 512 samples (one callback) of silence waiting for the decoder to start the
+  play; with a decoder made slower than real time (150 ms a piece of 4,096 frames), the device still took 197,120
+  samples in 4.1 s and the music code ticked 247 times, while the player reported 86,016 samples of silence in 25 gaps
+  and the music advanced only as the decoder gave it. No one listened.
+
 Not run: Direct3D 12 (its shaders are compiled, and its new stencil mode written; it cannot be built or run here);
 Vulkan on anything but MoltenVK; a window's pictures (the window host builds and played sound; pictures were read
 headless); listening to the sound; the hosts' new device rate on iOS, Android, Windows and Linux (written, not built);
-the oracle on Linux or Windows; ADPCM, the sample voices and the music player (stage 7; ADPCM in Beetle PCE needs the CD
-unit, so a System Card image and a disc image). Every host but macOS and headless.
+the music player's Android file access (`funopen` over the asset: written, not built); the oracle on Linux or Windows;
+ADPCM in Beetle PCE (it needs the CD unit, so a System Card image and a disc image; no disc image of this project's own
+was made); Vorbis against libvorbis, and mono Vorbis. Every host but macOS and headless.

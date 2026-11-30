@@ -39,6 +39,8 @@ add_library(npce STATIC
   src/engine/picture.c
   src/engine/compose.c
   src/engine/sound.c
+  src/engine/music.c
+  src/engine/decoders.c
   src/engine/input.c
   src/engine/files.c
   src/engine/inspect.c
@@ -46,7 +48,7 @@ add_library(npce STATIC
 
 target_include_directories(npce
   PUBLIC include
-  PRIVATE src/engine src/host src/render src/dsp)
+  PRIVATE src/engine src/host src/render src/dsp third_party)
 if(NOT MSVC)
   target_compile_options(npce PRIVATE -Wall -fno-strict-aliasing -ffp-contract=off)
 endif()

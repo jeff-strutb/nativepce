@@ -216,6 +216,31 @@ uint32_t npce_asset_read(npce_asset a, void *data, uint32_t size)
     return ASSET_READ(assets[a.id], data, size);
 }
 
+/* a file of the game's package as stdio, for the music player's decoders (decoders.c), which read and seek it; called
+   off the audio thread */
+#ifdef __ANDROID__
+int64_t host_asset_seek(void *a, int64_t offset, int whence);
+static int asset_fread(void *a, char *buf, int n) { return (int)host_asset_read(a, buf, (uint32_t)n); }
+static fpos_t asset_fseek(void *a, fpos_t off, int whence) { return (fpos_t)host_asset_seek(a, (int64_t)off, whence); }
+static int asset_fclose(void *a) { host_asset_close(a); return 0; }
+#endif
+FILE *eng_asset_file(const char *path)
+{
+    char full[1400];
+    if (!path || strstr(path, ".."))
+        return NULL;
+#ifdef __ANDROID__
+    {
+        void *a = host_asset_open(path);
+        (void)full;
+        return a ? funopen(a, asset_fread, NULL, asset_fseek, asset_fclose) : NULL;
+    }
+#else
+    snprintf(full, sizeof full, "%s/%s", host_resource_dir(), path);
+    return fopen(full, "rb");
+#endif
+}
+
 void npce_asset_close(npce_asset a)
 {
     if (eng_on("npce_asset_close", ENG_GAME | ENG_JOB) && a.id && a.id <= MAX_ASSETS && assets[a.id]) {

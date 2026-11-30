@@ -43,4 +43,16 @@ void eng_sound_stop(void);
 void eng_sound_advance(uint64_t updates, uint32_t update_hz);
 double eng_sound_cost_ms(void);
 
+/* the music player (music.c): its decoder thread, and its track mixed into the sound */
+void eng_music_init(void);              /* before the game's init */
+void eng_music_start(uint32_t rate);    /* with the sound, at its rate, before any mix */
+void eng_music_stop(void);
+void eng_music_service(void);
+void eng_music_mix(double *lr, int n);
+void eng_music_headless_fill(void);
+
+/* a file of the game's package as stdio, for the decoders (files.c); NULL if none */
+#include <stdio.h>
+FILE *eng_asset_file(const char *path);
+
 #endif

@@ -20,3 +20,11 @@ if(NOT MSVC)
   target_compile_options(scene_player PRIVATE -Wall -Wextra)
 endif()
 set_target_properties(scene_player PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+
+# the music player's and sample voices' checks (stage 7): a script of their calls played through the engine
+add_executable(music_check music/music_check.c)
+target_link_libraries(music_check PRIVATE npce)
+if(NOT MSVC)
+  target_compile_options(music_check PRIVATE -Wall -Wextra)
+endif()
+set_target_properties(music_check PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)

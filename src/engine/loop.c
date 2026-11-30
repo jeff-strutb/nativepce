@@ -495,6 +495,7 @@ static void game_thread(void *arg)
     eng_role = ENG_GAME;
     host_thread_interactive();
     started_ns = host_ticks_ns();
+    eng_music_init();                   /* the music player's thread, for a track opened in init */
     if (game.init)
         game.init();
     /* the window is shown once init has said how (full screen, say): nothing is drawn before */
