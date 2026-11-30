@@ -2,6 +2,8 @@
 #ifndef ENGINE_H
 #define ENGINE_H
 
+#include <stdio.h>
+
 #include "npce/npce.h"
 
 /* which of the engine's threads this is, as a bit for eng_on */
@@ -30,7 +32,7 @@ void eng_input_text_on(int on);   /* npce_text_input's, on the game thread: type
 struct rr_frame;
 void eng_picture_init(void);
 void eng_picture_begin(void);           /* draw is about to run */
-struct rr_frame *eng_picture_end(void); /* draw has returned: the frame to draw */
+struct rr_frame *eng_picture_end(uint64_t update);   /* draw has returned, after update `update`: the frame to draw */
 void eng_picture_size(int *w, int *h);  /* the screen last drawn */
 float eng_picture_aspect(void);
 int eng_picture_at(double fx, double fy, int32_t *picture_x, int32_t *picture_y);   /* window_to_picture's (picture.c) */
@@ -57,8 +59,17 @@ void eng_music_service(void);
 void eng_music_mix(double *lr, int n);
 void eng_music_headless_fill(void);
 
+/* an inspection (inspect.c): the sound's part, taken from the audio thread without waiting (sound.c); the music
+   player's (music.c); the drawing pipeline's objects a picture uses (draw.c); the saves' limit (files.c) */
+void eng_sound_inspect_ask(void);
+int eng_sound_inspect_ready(void);
+void eng_sound_inspect_write(FILE *f);
+void eng_music_inspect_take(void);      /* the mix's thread, into the copy eng_music_inspect_write writes */
+void eng_music_inspect_write(FILE *f);
+void eng_draw_inspect(FILE *f, const uint32_t *lists, uint32_t nlists, const uint32_t *images, uint32_t nimages);
+uint32_t eng_files_limit(void);
+
 /* a file of the game's package as stdio, for the decoders (files.c); NULL if none */
-#include <stdio.h>
 FILE *eng_asset_file(const char *path);
 
 #endif

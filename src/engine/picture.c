@@ -251,8 +251,24 @@ npce_map npce_map_create(uint32_t w, uint32_t h)
     o->tex = eng_texture_id();
     o->w = w;
     o->h = h;
+    free(o->entries);
+    o->entries = NULL;
+    if (eng_inspecting() && !(o->entries = (uint32_t *)calloc((size_t)w * h, 4))) {
+        eng_report(call, "no memory for an inspection's copy of a %u x %u map", w, h);
+        exit(70);
+    }
     eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U, 0);
     return r;
+}
+
+/* the words written, into the inspection's copy when the run keeps one */
+static void map_keep(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint32_t *words)
+{
+    const eng_map *o = &eng_maps_of[m.id];
+    uint32_t r;
+    if (o->entries)
+        for (r = 0; r < h; r++)
+            memcpy(o->entries + (size_t)(y + r) * o->w + x, words + (size_t)r * w, (size_t)w * 4);
 }
 
 static uint32_t *map_args(const char *call, npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void *data)
@@ -274,6 +290,7 @@ void npce_map_write(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, 
         return;
     for (k = 0; k < w * h; k++)
         out[k] = (uint32_t)e[k].tile | (uint32_t)(e[k].palette & 15) << 16;
+    map_keep(m, x, y, w, h, out);
 }
 
 /* the console's words (V-2): the tile in bits 0-11, the palette in 12-15 */
@@ -284,6 +301,7 @@ void npce_map_write_pce(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t
         return;
     for (k = 0; k < w * h; k++)
         out[k] = (uint32_t)(words[k] & 0xFFF) | (uint32_t)(words[k] >> 12) << 16;
+    map_keep(m, x, y, w, h, out);
 }
 
 /* ---- the palette ---- */
@@ -735,40 +753,6 @@ void eng_picture_begin(void)
     nchanges = 0;
 }
 
-static void inspect(FILE *f)
-{
-    uint32_t k, n;
-    fprintf(f, "picture\n  screen %d x %d pixel width %u grey %u blank %u border %d %d %d %d aspect %g\n", screen.width,
-            screen.height, screen.pixel_width, screen.grey, screen.blank, screen.border_left, screen.border_right,
-            screen.border_top, screen.border_bottom, (double)screen.aspect);
-    fprintf(f, "  limits cells %u clip %u\n", limits.sprite_cells_per_line, limits.sprites_clip);
-    for (k = 0; k < 2; k++)
-        fprintf(f, "  layer %u enabled %u tiles %u map %u image %u list %u scroll %d,%d sub %d,%d outside %u planes %u\n", k,
-                layers[k].enabled, layers[k].tiles.id, layers[k].map.id, layers[k].image.id, layers[k].draw_list.id,
-                layers[k].scroll_x, layers[k].scroll_y, layers[k].scroll_x_sub, layers[k].scroll_y_sub, layers[k].outside,
-                layers[k].planes);
-    fprintf(f, "  windows right %d %d regions %u %u %u %u\n", windows.right[0], windows.right[1], region_pack(&windows.region[0]),
-            region_pack(&windows.region[1]), region_pack(&windows.region[2]), region_pack(&windows.region[3]));
-    fprintf(f, "  palette");
-    for (k = 0; k < 512; k++)
-        fprintf(f, "%s%03x", k % 16 ? " " : "\n    ", palette[k]);
-    fprintf(f, "\n  sprites %u %u shown %d %d\n", nsprites[0], nsprites[1], sprites_on[0], sprites_on[1]);
-    fprintf(f, "  line changes %zu\n", nchanges);
-    for (k = 0; k < nchanges; k++)
-        if (changes[k].column == WHOLE_LINE)
-            fprintf(f, "    line %u field %d value %d\n", changes[k].line, changes[k].field, (int)changes[k].value);
-        else
-            fprintf(f, "    line %u from %d field %d value %d\n", changes[k].line, (int)changes[k].column, changes[k].field,
-                    (int)changes[k].value);
-    for (n = 0; n < 2; n++)
-        for (k = 0; k < nsprites[n]; k++) {
-            const npce_sprite *q = &sprites[n][k];
-            fprintf(f, "    set %u %u at %d,%d size %ux%u tiles %u cell %u palette %u front %u flips %u%u planes %u\n", n, k, q->x,
-                    q->y, q->width, q->height, q->tiles.id, q->cell, q->palette, q->in_front, q->hflip, q->vflip, q->planes);
-        }
-    fflush(f);
-}
-
 /* ---- the rows: the values in force on each part of each of the screen's rows ---- */
 static eng_row *rows;
 static size_t cap_rows;
@@ -998,18 +982,210 @@ int eng_picture_place(int32_t picture_x, int32_t picture_y, double *fx, double *
     return 0;
 }
 
-rr_frame *eng_picture_end(void)
+/* ---- an inspection (inspect.c): what this picture was set to, as the engine holds it ---- */
+
+/* a change's field by name (npce.h's npce_line_field) */
+static void field_name(char *o, size_t n, int f)
+{
+    static const char *const by_layer[] = { "scroll_x", "scroll_y", "layer_on", "sprites_on", "scroll_x_sub",
+                                            "scroll_y_sub", "planes" };
+    if (f >= NPCE_LINE_PALETTE)
+        snprintf(o, n, "palette.%d", f - NPCE_LINE_PALETTE);
+    else if (f < NPCE_LINE_WIDTH && f / 2 < (int)(sizeof by_layer / sizeof *by_layer))
+        snprintf(o, n, "%s.%d", by_layer[f / 2], f & 1);
+    else if (f == NPCE_LINE_WIDTH)
+        snprintf(o, n, "width");
+    else if (f == NPCE_LINE_PIXEL_WIDTH)
+        snprintf(o, n, "pixel_width");
+    else if (f == NPCE_LINE_BORDER_LEFT)
+        snprintf(o, n, "border_left");
+    else if (f == NPCE_LINE_BLANK)
+        snprintf(o, n, "blank");
+    else if (f >= NPCE_LINE_WINDOW_RIGHT && f < NPCE_LINE_WINDOW_RIGHT + 2)
+        snprintf(o, n, "window_right.%d", f - NPCE_LINE_WINDOW_RIGHT);
+    else if (f >= NPCE_LINE_REGION && f < NPCE_LINE_REGION + 4)
+        snprintf(o, n, "region.%d", f - NPCE_LINE_REGION);
+    else
+        snprintf(o, n, "field.%d", f);
+}
+
+/* an entry as the game gave it: a 9-bit colour in three hex digits, or #RRGGBB past 9 bits */
+static void entry_put(FILE *f, uint32_t e)
+{
+    if (e & ENG_RGB)
+        fprintf(f, " #%06x", e & 0xFFFFFFu);
+    else
+        fprintf(f, " %03x", e);
+}
+
+static void tiles_put(FILE *f, uint32_t id)
+{
+    const eng_tiles *t = &eng_tiles_of[id];
+    uint32_t s = t->size * t->tpp, k;
+    char key[64];
+    fprintf(f, "tiles.%u size %u count %u texels_per_pixel %u\n", id, t->size, t->count, t->tpp);
+    for (k = 0; k < t->count; k++) {
+        snprintf(key, sizeof key, "tiles.%u.%u", id, k);
+        eng_inspect_nibbles(f, key, t->texels + (size_t)k * s * s, (size_t)s * s);
+    }
+}
+
+static void map_put(FILE *f, uint32_t id)
+{
+    const eng_map *m = &eng_maps_of[id];
+    uint32_t x, y;
+    fprintf(f, "map.%u width %u height %u\n", id, m->w, m->h);
+    fprintf(f, "map.%u.columns tile.palette (hex), a row a line\n", id);
+    for (y = 0; y < m->h; y++) {
+        fprintf(f, "map.%u.%u", id, y);
+        for (x = 0; x < m->w; x++) {
+            uint32_t e = m->entries[(size_t)y * m->w + x];
+            fprintf(f, " %x.%x", e & 0xFFFFu, e >> 16);
+        }
+        fputc('\n', f);
+    }
+}
+
+static void state_put(FILE *f, uint32_t k, const eng_state *st)
+{
+    fprintf(f, "states.%u %d %d %d %d %d %d %d %d %u %u %u %u %u %u %u %u %d %d %d %d %u %u %u %u %d\n", k,
+            (int)st->scroll_x[0], (int)st->scroll_x[1], (int)st->row0[0], (int)st->row0[1], st->scroll_x_sub[0],
+            st->scroll_x_sub[1], st->scroll_y_sub[0], st->scroll_y_sub[1], st->layer_on[0], st->layer_on[1], st->planes[0],
+            st->planes[1], st->sprites_on[0], st->sprites_on[1], st->blank, st->pixel_width, (int)st->width,
+            (int)st->border_left, (int)st->win[0], (int)st->win[1], st->region[0], st->region[1], st->region[2],
+            st->region[3], (int)st->pal);
+}
+
+static void inspect(FILE *f, int sh, uint32_t npal)
+{
+    static const char *const layer_kind[] = { "tiles", "image", "draw_list" };
+    uint32_t used_tiles[2 + 2 * 1024], nused = 0, maps[2], nmaps = 0, lists[2], nl = 0, images[2 + NPCE_OVERLAYS], ni = 0;
+    uint32_t k, n, e;
+    size_t c, nstates = 0;
+    int r;
+    /* the screen as set, and as drawn: in its pixels and lines, its border included, and its width in the frame's units */
+    fprintf(f, "screen.width %d\nscreen.height %d\nscreen.pixel_width %u\nscreen.grey %u\nscreen.blank %u\n", screen.width,
+            screen.height, screen.pixel_width, screen.grey, screen.blank);
+    fprintf(f, "screen.border %d %d %d %d\nscreen.aspect %.9g\n", screen.border_left, screen.border_right,
+            screen.border_top, screen.border_bottom, (double)screen.aspect);
+    fprintf(f, "screen.drawn %d %d units %d shape %.9g\n", pic_w() + screen.border_left + screen.border_right, sh,
+            (pic_w() + screen.border_left + screen.border_right) * ENG_UNITS(screen.pixel_width),
+            (double)eng_picture_aspect());
+    fprintf(f, "limits.sprite_cells_per_line %u\nlimits.sprites_clip %u\nlimits.save_bytes %u\n",
+            limits.sprite_cells_per_line, limits.sprites_clip, eng_files_limit());
+    for (k = 0; k < 2; k++) {
+        const npce_layer *l = &layers[k];
+        int kind = l->draw_list.id ? 2 : l->image.id ? 1 : 0;
+        fprintf(f, "layer.%u.enabled %u\nlayer.%u.kind %s\nlayer.%u.tiles %u\nlayer.%u.map %u\nlayer.%u.image %u\n", k,
+                l->enabled, k, layer_kind[kind], k, l->tiles.id, k, l->map.id, k, l->image.id);
+        fprintf(f, "layer.%u.draw_list %u\nlayer.%u.scroll %d %d\nlayer.%u.scroll_sub %d %d\nlayer.%u.outside %u\n"
+                   "layer.%u.planes %u\n", k, l->draw_list.id, k, (int)l->scroll_x, (int)l->scroll_y, k, l->scroll_x_sub,
+                l->scroll_y_sub, k, l->outside, k, l->planes);
+        if (kind == 0 && l->tiles.id && l->tiles.id < eng_ntiles)
+            used_tiles[nused++] = l->tiles.id;
+        if (kind == 0 && l->map.id && l->map.id < eng_nmaps)
+            maps[nmaps++] = l->map.id;
+        if (kind == 1)
+            images[ni++] = l->image.id;
+        if (kind == 2)
+            lists[nl++] = l->draw_list.id;
+    }
+    for (n = 0; n < 2; n++) {
+        fprintf(f, "sprites.%u.shown %d\nsprites.%u.count %u\n", n, sprites_on[n], n, nsprites[n]);
+        fprintf(f, "sprites.%u.columns x y width height tiles cell palette in_front hflip vflip planes x_sub y_sub\n", n);
+        for (k = 0; k < nsprites[n]; k++) {
+            const npce_sprite *q = &sprites[n][k];
+            fprintf(f, "sprites.%u.%u %d %d %u %u %u %u %u %u %u %u %u %d %d\n", n, k, (int)q->x, (int)q->y, q->width,
+                    q->height, q->tiles.id, q->cell, q->palette, q->in_front, q->hflip, q->vflip, q->planes, q->x_sub,
+                    q->y_sub);
+            for (e = 0; e < nused && used_tiles[e] != q->tiles.id; e++)
+                ;
+            if (e == nused && nused < sizeof used_tiles / sizeof *used_tiles)
+                used_tiles[nused++] = q->tiles.id;
+        }
+    }
+    fprintf(f, "windows.right %d %d\n", (int)windows.right[0], (int)windows.right[1]);
+    fprintf(f, "windows.columns hide_first hide_second order (by region: outside, in 1, in 2, in both)\n");
+    for (k = 0; k < 4; k++)
+        fprintf(f, "windows.region.%u %u %u %u\n", k, windows.region[k].hide_first != 0, windows.region[k].hide_second != 0,
+                windows.region[k].order);
+    /* the palette as the game set it (its first version: the picture begins with it) */
+    for (k = 0; k < 512; k += 16) {
+        fprintf(f, "palette.%u", k);
+        for (e = k; e < k + 16; e++)
+            entry_put(f, palette[e]);
+        fputc('\n', f);
+    }
+    /* the changes by line in the order they take effect, then what they made: each state (the values in force on a
+       part of a row), each of the screen's rows as its parts, and each version of the palette past the first by the
+       entries it changed */
+    fprintf(f, "lines.count %zu\nlines.columns line column field value (column - : the whole line)\n", nchanges);
+    for (c = 0; c < nchanges; c++) {
+        char name[32];
+        field_name(name, sizeof name, changes[c].field);
+        if (changes[c].column == WHOLE_LINE)
+            fprintf(f, "lines.%zu %u - %s %d\n", c, changes[c].line, name, (int)changes[c].value);
+        else
+            fprintf(f, "lines.%zu %u %d %s %d\n", c, changes[c].line, (int)changes[c].column, name, (int)changes[c].value);
+    }
+    for (r = 0; r < sh; r++)
+        for (k = 0; k < rows[r].count; k++)
+            if (parts[rows[r].first + k].state + 1 > nstates)
+                nstates = parts[rows[r].first + k].state + 1;
+    fprintf(f, "states.count %zu\n", nstates);
+    fprintf(f, "states.columns scroll_x.0 scroll_x.1 row0.0 row0.1 scroll_x_sub.0 scroll_x_sub.1 scroll_y_sub.0 "
+               "scroll_y_sub.1 layer_on.0 layer_on.1 planes.0 planes.1 sprites_on.0 sprites_on.1 blank pixel_width width "
+               "border_left window_right.0 window_right.1 region.0 region.1 region.2 region.3 palette_version\n");
+    for (c = 0; c < nstates; c++)
+        state_put(f, (uint32_t)c, &states[c]);
+    fprintf(f, "rows.count %d\nrows.columns unit:state ... (from the frame's unit on, a pixel of 256 being 4 units)\n", sh);
+    for (r = 0; r < sh; r++) {
+        fprintf(f, "rows.%d", r);
+        for (k = 0; k < rows[r].count; k++)
+            fprintf(f, " %d:%u", (int)parts[rows[r].first + k].x0, parts[rows[r].first + k].state);
+        fputc('\n', f);
+    }
+    fprintf(f, "palette_versions.count %u\n", npal);
+    for (k = 1; k < npal; k++) {
+        const uint32_t *v = versions + (size_t)(k - 1) * 512;
+        fprintf(f, "palette_versions.%u", k);
+        for (e = 0; e < 512; e++)
+            if (v[e] != palette[e]) {
+                fprintf(f, " %u=", e);
+                entry_put(f, v[e]);
+            }
+        fputc('\n', f);
+    }
+    /* the objects this picture uses, each once: tile sets, maps, then the drawing pipeline's (draw.c) */
+    for (k = 0; k < nused; k++) {
+        for (e = 0; e < k && used_tiles[e] != used_tiles[k]; e++)
+            ;
+        if (e == k)
+            tiles_put(f, used_tiles[k]);
+    }
+    for (k = 0; k < nmaps; k++)
+        if (!(k == 1 && maps[1] == maps[0]))
+            map_put(f, maps[k]);
+    for (k = 0; k < NPCE_OVERLAYS; k++)
+        if (eng_overlays[k].image)
+            images[ni++] = eng_overlays[k].image;
+    eng_draw_inspect(f, lists, nl, images, ni);
+}
+
+rr_frame *eng_picture_end(uint64_t update)
 {
     rr_frame *done = &frames[cur];
     eng_picture p;
     FILE *f;
     uint32_t npal, k;
     int sw, sh;
-    if ((f = eng_inspect_take()))
-        inspect(f);
     sw = pic_w() + screen.border_left + screen.border_right;
     sh = pic_h() + screen.border_top + screen.border_bottom;
     npal = build(screen.border_top, pic_h(), sh);
+    /* an inspection, when one is due: the picture as draw set it (read, nothing changed) */
+    if ((f = eng_inspect_take(update)))
+        inspect(f, sh, npal);
+    eng_inspect_poll();
     /* the palette: a row of 512 entries a version. The first is kept between pictures and sent only where it changed;
        the others are this picture's, from its changes by line */
     if (!palette_tex)

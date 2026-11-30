@@ -25,6 +25,9 @@ cmake -B build/checks -DNPCE_TESTS=ON -DNPCE_RENDER=metal && cmake --build build
 | `tests/kit/kit.py` | the two conversion guides and their tools (section 7) | for the card's own tables, the user's card image |
 | `tests/draw/draw.py` | the drawing pipeline (section 8) | `glslangValidator`, `spirv-cross`, and `dxc` for Direct3D 12 |
 | `tests/docs/docs.py` | the documents themselves (section 11) | nothing |
+| `tests/inspect/inspect.py` | the inspection: known content field by field, and nothing disturbed (section 13) | a build with `NPCE_EXAMPLES` for the second half |
+| `tests/speed/speed.py` | the engine's work per thread, measured, judged by nothing (section 14) | a Release build with `NPCE_EXAMPLES`; `flac` |
+| `tests/audit/audit.py` | the tree against the principles: its findings held to a record (section 15) | nothing |
 | `cards/tools/image.py`, `cardmap.py --check` | the card's record (section 12) | the user's card image, the pinned assembler |
 | `tests/remote.py` | any of the above with the engine on another machine (section 9) | that machine, reached over ssh |
 
@@ -452,3 +455,51 @@ python3 cards/tools/cardmap.py --check
 
 `cardmap.py --progress` measures M1 and M2, compiles each C file on its own, and redraws the card's two progress
 pictures and the progress block of `cards/super-3.0-j/README.md`.
+
+## 13. The inspection
+
+`tests/inspect/inspect.py` (stage 16) holds `--inspect` and `--inspect-at` ([api.md](api.md) section 10). First,
+`tests/inspect/scene.c`, a game that sets every part an inspection describes to values written there, is inspected
+headless at update 30, and every field is compared with a value the script states itself, worked out by hand (the
+sprite cells decoded from the console's planar rule on their own; the values that move with time from the headless
+run's arithmetic: the output sample, the music code's ticks, the ADPCM voice's place, the music player's frame). Then each
+example's replay is run twice with every picture and the sound kept, once plain and once inspected at every update, and
+the two must be the same byte for byte, with the same state hash. `--prove` runs the first half with each of eleven
+plants in `scene.c` (a value set other than stated), each of which must fail its field and the fields that follow from it
+and no other, and the second against a replay with one key moved an update later, which must differ.
+
+```bash
+python3 tests/inspect/inspect.py --build build/s16-metal --out build/s16-inspect --prove
+```
+
+## 14. Speed
+
+`tests/speed/speed.py` (stage 16) measures, and judges nothing. `tests/speed/bench.c` stands in for `npce_run` (a game is
+compiled with `-Dnpce_run=speed_run`, the examples unchanged) and reads the engine's profiler at every picture:
+the game thread's time in the engine, the render thread's, the game's own update and draw, and with an audio device the
+audio thread's per second of sound. Headless, every picture is drawn (`RR_DRAW=1`) at each window size (`RR_SIZE`), for
+the speed scenes (`tests/speed/scenes.c`: idle, a tile layer, a heavy picture with and without a palette change on every
+line, each SuperGrafx order, every voice, every voice and a track) and each example's replay; the sound's time is the time
+from an update's end to the next draw (headless, the sound is made there on the game thread). `tests/speed/decode.c`
+times the music player's decoders alone. The render thread's figure is its own time, which includes waiting for a frame
+in flight: where the GPU is the bound, that wait is most of it. A figure is of the machine it was taken on; the virtual
+machines' are labelled so. Through `tests/remote.py` the programs run on another machine (cross-built and sent, or built
+there in Release with `--build-there`).
+
+```bash
+python3 tests/speed/speed.py --build build/s16-metal --out build/s16-speed/mac --label "this Mac"
+```
+
+## 15. The audit
+
+`tests/audit/audit.py` (stage 16) reads the tree and prints what it finds against the principles, each with file and
+line: every call declared and whether a check holds it, every loop over pixels or texels in `src`, leftovers and names of
+another console or the card, the modules' includes and tables, platform conditionals, what each host leaves empty, what
+the audio thread can reach, what a game-thread call reads that is not the updates and input, that the build's version is
+the API's, and that [open.md](open.md) lists every open rule and reading. Each finding is held to a record in the script
+saying what it is; a new one, or a recorded one no longer found, fails. `--prove` plants a fault for each part in a copy
+of the tree, and each must fail. What it found is [audit.md](audit.md).
+
+```bash
+python3 tests/audit/audit.py --prove
+```

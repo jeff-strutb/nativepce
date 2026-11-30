@@ -402,3 +402,6 @@ void npce_asset_close(npce_asset a)
         assets[a.id] = NULL;
     }
 }
+
+/* the saves' limit, for an inspection (inspect.c): the game thread's */
+uint32_t eng_files_limit(void) { return limit; }

@@ -765,3 +765,64 @@ void eng_music_headless_fill(void)
             return;
     }
 }
+
+/* ---- an inspection (inspect.c) ---- */
+
+/* the mix's state, copied on the mix's own thread when sound.c takes the sound's (no lock, no wait, nothing changed) */
+static struct {
+    int state, paused, loop;
+    uint32_t id, fr;
+    uint64_t frames, from, loop_from, heard, whole;
+    double vol;
+    uint64_t fade_left;
+    uint8_t fade_to;
+    uint64_t short_samples, wait_samples;
+} mv;
+
+void eng_music_inspect_take(void)
+{
+    mv.state = m.state;
+    mv.paused = m.paused;
+    mv.loop = m.loop;
+    mv.id = m.id;
+    mv.fr = m.fr;
+    mv.frames = m.frames;
+    mv.from = m.from;
+    mv.loop_from = m.loop_from;
+    mv.heard = m.heard;
+    mv.whole = m.whole;
+    mv.vol = m.vol;
+    mv.fade_left = m.fade_left;
+    mv.fade_to = m.fade_to;
+    mv.short_samples = atomic_load(&short_samples);
+    mv.wait_samples = atomic_load(&wait_samples);
+}
+
+/* the game thread: that copy, and the tracks open (under the lock the game thread takes for them) */
+void eng_music_inspect_write(FILE *f)
+{
+    static const char *const state[] = { "idle", "waiting", "playing", "ended" };
+    uint64_t frame = 0;
+    int i;
+    if (mv.state != M_IDLE) {
+        /* the frame being heard, as publish() gives it */
+        uint64_t len1 = mv.frames - mv.from;
+        frame = mv.heard < len1 ? mv.from + mv.heard
+                : mv.loop ? mv.loop_from + (mv.heard - len1) % (mv.frames - mv.loop_from) : mv.frames - 1;
+    }
+    fprintf(f, "music.state %s\nmusic.track %u\nmusic.frame %llu\nmusic.rate %u\nmusic.frames %llu\n", state[mv.state],
+            mv.state == M_IDLE ? 0 : mv.id, (unsigned long long)frame, mv.state == M_IDLE ? 0 : mv.fr,
+            (unsigned long long)mv.frames);
+    fprintf(f, "music.from %llu\nmusic.loop %d from %llu\nmusic.paused %d\nmusic.volume %.9g\nmusic.fade to %u samples %llu\n",
+            (unsigned long long)mv.from, mv.loop, (unsigned long long)mv.loop_from, mv.paused, mv.vol,
+            mv.fade_left ? mv.fade_to : 0, (unsigned long long)mv.fade_left);
+    fprintf(f, "music.silence waiting %llu behind %llu\n", (unsigned long long)mv.wait_samples,
+            (unsigned long long)mv.short_samples);
+    fprintf(f, "tracks.columns asset rate channels frames\n");
+    host_mutex_lock(lock);
+    for (i = 1; i <= MAX_TRACKS; i++)
+        if (tracks[i] && !tracks[i]->closing)
+            fprintf(f, "tracks.%d %s %u %u %llu\n", i, tracks[i]->path, tracks[i]->rate, tracks[i]->channels,
+                    (unsigned long long)tracks[i]->frames);
+    host_mutex_unlock(lock);
+}

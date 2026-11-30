@@ -10,7 +10,7 @@
 #   NPCE_TESTS     build the checks (tests/)
 #   NPCE_EXAMPLES  build the examples (examples/)
 cmake_minimum_required(VERSION 3.16)
-project(nativepce VERSION 1.1.0 LANGUAGES C)
+project(nativepce VERSION 1.2.0 LANGUAGES C)
 
 if(APPLE)
   enable_language(OBJC)

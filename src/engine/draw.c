@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "engine.h"
+#include "inspect.h"
 #include "picture.h"
 #include "rr.h"
 
@@ -26,6 +27,7 @@ eng_mesh eng_meshes_of[ENG_OBJECTS];
 uint32_t eng_nmeshes = 1;
 eng_overlay eng_overlays[NPCE_OVERLAYS];
 static uint32_t nshaders = 1;
+static char shader_names[MAX_SHADERS][16];   /* for an inspection: each shader's name, cut to 15 bytes */
 
 static void *grow(void *p, size_t *cap, size_t want, size_t size)
 {
@@ -62,6 +64,12 @@ npce_image npce_image_create(uint32_t w, uint32_t h, npce_image_format f)
     o->w = w;
     o->h = h;
     o->format = (uint32_t)f;
+    free(o->texels);
+    o->texels = NULL;
+    if (eng_inspecting() && !(o->texels = (uint8_t *)calloc((size_t)w * h, f == NPCE_IMAGE_RGBA ? 4 : 1))) {
+        eng_report(call, "no memory for an inspection's copy of a %u x %u image", w, h);
+        exit(70);
+    }
     eng_texture_create(eng_frame_now(), o->tex, w, h, f == NPCE_IMAGE_RGBA ? RR_BGRA8 : RR_R8U, 0);
     return r;
 }
@@ -82,6 +90,8 @@ void npce_image_write(npce_image i, const void *texels)
     /* 0xAARRGGBB words are BGRA bytes */
     memcpy(eng_texture_write(eng_frame_now(), o->tex, 0, 0, o->w, o->h, rgba ? 4 : 1), texels,
            (size_t)o->w * o->h * (rgba ? 4 : 1));
+    if (o->texels)
+        memcpy(o->texels, texels, (size_t)o->w * o->h * (rgba ? 4 : 1));
 }
 
 /* ---- overlays ---- */
@@ -242,6 +252,7 @@ npce_shader npce_shader_load(const char *name)
     }
     npce_asset_close(a);
     r.id = nshaders++;
+    snprintf(shader_names[r.id], sizeof shader_names[r.id], "%s", name);
     f->shaders = (rr_shader_load *)grow(f->shaders, &f->cap_shaders, (size_t)f->nshaders + 1, sizeof *f->shaders);
     f->shaders[f->nshaders].id = r.id;
     f->shaders[f->nshaders].code = code;   /* kept: the backend owns it from here */
@@ -388,6 +399,12 @@ npce_mesh npce_mesh_create(uint32_t max_vertices)
     o->tex = eng_texture_id();
     o->max = max_vertices;
     o->count = 0;
+    free(o->v);
+    o->v = NULL;
+    if (eng_inspecting() && !(o->v = (npce_mesh_vertex *)calloc(max_vertices, sizeof *o->v))) {
+        eng_report(call, "no memory for an inspection's copy of a mesh of %u vertices", max_vertices);
+        exit(70);
+    }
     words = max_vertices * 6;
     rows = (words + ENG_MESH_WIDTH - 1) / ENG_MESH_WIDTH;
     eng_texture_create(eng_frame_now(), o->tex, ENG_MESH_WIDTH, rows, RR_R32U, 0);
@@ -410,6 +427,8 @@ void npce_mesh_write(npce_mesh m, const npce_mesh_vertex *v, uint32_t count)
     o->count = count;
     if (!count)
         return;
+    if (o->v)
+        memcpy(o->v, v, (size_t)count * sizeof *v);
     /* the vertices' words, packed six each from the texture's first word: whole rows, then the part of the last */
     words = count * 6;
     whole = words / ENG_MESH_WIDTH;
@@ -455,4 +474,102 @@ void npce_draw_mesh(npce_draw_list d, npce_mesh m, const npce_view *view, const 
     c->moff = (uint32_t)l->nmw;
     material("npce_draw_mesh", c, mat);
     l->nmw += ENG_VIEW_WORDS + (size_t)count * 4;
+}
+
+/* ---- an inspection (inspect.c): the overlays, and the lists, images and meshes a picture uses, as the game set them ---- */
+
+static void image_put(FILE *f, uint32_t id)
+{
+    const eng_image *o = &eng_images_of[id];
+    uint32_t y, b = o->format == NPCE_IMAGE_RGBA ? 4 : 1;
+    char key[64];
+    fprintf(f, "image.%u width %u height %u format %s\n", id, o->w, o->h, b == 4 ? "rgba" : "indexed");
+    fprintf(f, "image.%u.columns a row a line: %s\n", id, b == 4 ? "0xAARRGGBB a texel, as written (bytes B G R A)"
+                                                                 : "a byte a texel, palette entry n");
+    if (!o->texels)
+        return;
+    for (y = 0; y < o->h; y++) {
+        snprintf(key, sizeof key, "image.%u.%u", id, y);
+        eng_inspect_hex(f, key, o->texels + (size_t)y * o->w * b, (size_t)o->w * b);
+    }
+}
+
+static void material_put(const eng_list_cmd *c, FILE *f)
+{
+    uint32_t k;
+    fprintf(f, " %u %s", c->image, c->shader ? shader_names[c->shader] : "-");
+    for (k = 0; k < 8; k++)
+        fprintf(f, " %.9g", (double)c->inputs[k]);
+}
+
+void eng_draw_inspect(FILE *f, const uint32_t *lists, uint32_t nl, const uint32_t *images, uint32_t ni)
+{
+    static uint32_t img[NPCE_OVERLAYS + 2 + 4096], meshes[4096];      /* the game thread's */
+    uint32_t k, i, nimg = 0, nm = 0;
+    size_t c;
+    for (k = 0; k < NPCE_OVERLAYS; k++)
+        if (eng_overlays[k].image) {
+            const eng_overlay *o = &eng_overlays[k];
+            fprintf(f, "overlay.%u image %u corners %.9g %.9g %.9g %.9g %.9g %.9g alpha %.9g\n", k, o->image,
+                    (double)o->corners[0], (double)o->corners[1], (double)o->corners[2], (double)o->corners[3],
+                    (double)o->corners[4], (double)o->corners[5], (double)o->alpha);
+        }
+    for (k = 0; k < ni && nimg < sizeof img / sizeof *img; k++)
+        img[nimg++] = images[k];
+    for (k = 0; k < nl; k++) {
+        const eng_list *l;
+        if (k == 1 && lists[1] == lists[0])
+            continue;
+        l = &eng_lists_of[lists[k]];
+        fprintf(f, "draw_list.%u width %u height %u rule %s samples %u depth_own %u depth_order %u\n", lists[k], l->w, l->h,
+                l->rule == NPCE_FILL_EXACT ? "exact" : "smooth", l->samples, l->own, l->order);
+        fprintf(f, "draw_list.%u.vertices.count %zu\n", lists[k], l->nv);
+        fprintf(f, "draw_list.%u.vertices.columns x y z w u v colour\n", lists[k]);
+        for (c = 0; c < l->nv; c++) {
+            const npce_vertex *v = &l->v[c];
+            fprintf(f, "draw_list.%u.vertices.%zu %.9g %.9g %.9g %.9g %.9g %.9g %08x\n", lists[k], c, (double)v->x,
+                    (double)v->y, (double)v->z, (double)v->w, (double)v->u, (double)v->v, v->colour);
+        }
+        fprintf(f, "draw_list.%u.commands.count %zu\n", lists[k], l->nc);
+        fprintf(f, "draw_list.%u.commands.columns what first count cull front_ccw depth_keep bias slope image shader "
+                   "input0 ... input7 (a mesh: mesh instances, then its view and instances)\n", lists[k]);
+        for (c = 0; c < l->nc; c++) {
+            const eng_list_cmd *d = &l->cmd[c];
+            const char *what = d->mesh ? "mesh" : d->front ? "image" : d->lines ? "lines" : "triangles";
+            fprintf(f, "draw_list.%u.commands.%zu %s %u %u %u %u %u %.9g %.9g", lists[k], c, what, d->mesh ? d->mesh : d->first,
+                    d->mesh ? d->ninst : d->count, d->cull, d->front_ccw, d->keep, (double)d->bias, (double)d->slope);
+            material_put(d, f);
+            fputc('\n', f);
+            if (d->mesh) {
+                const float *w = l->mw + d->moff;
+                fprintf(f, "draw_list.%u.commands.%zu.view", lists[k], c);
+                for (i = 0; i < 19; i++)
+                    fprintf(f, " %.9g", (double)w[i]);
+                fputc('\n', f);
+                for (i = 0; i < d->ninst; i++)
+                    fprintf(f, "draw_list.%u.commands.%zu.instance.%u %.9g %.9g %.9g %.9g\n", lists[k], c, i,
+                            (double)w[ENG_VIEW_WORDS + 4 * i], (double)w[ENG_VIEW_WORDS + 4 * i + 1],
+                            (double)w[ENG_VIEW_WORDS + 4 * i + 2], (double)w[ENG_VIEW_WORDS + 4 * i + 3]);
+                for (i = 0; i < nm && meshes[i] != d->mesh; i++)
+                    ;
+                if (i == nm && nm < sizeof meshes / sizeof *meshes)
+                    meshes[nm++] = d->mesh;
+            }
+            if (d->image && nimg < sizeof img / sizeof *img)
+                img[nimg++] = d->image;
+        }
+    }
+    for (k = 0; k < nm; k++) {
+        const eng_mesh *o = &eng_meshes_of[meshes[k]];
+        fprintf(f, "mesh.%u max %u count %u\nmesh.%u.columns x y z u v colour\n", meshes[k], o->max, o->count, meshes[k]);
+        for (i = 0; o->v && i < o->count; i++)
+            fprintf(f, "mesh.%u.%u %.9g %.9g %.9g %.9g %.9g %08x\n", meshes[k], i, (double)o->v[i].x, (double)o->v[i].y,
+                    (double)o->v[i].z, (double)o->v[i].u, (double)o->v[i].v, o->v[i].colour);
+    }
+    for (k = 0; k < nimg; k++) {
+        for (i = 0; i < k && img[i] != img[k]; i++)
+            ;
+        if (i == k && img[k] && img[k] < eng_nimages)
+            image_put(f, img[k]);
+    }
 }

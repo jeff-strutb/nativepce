@@ -21,7 +21,7 @@
     the band-limited step that takes every change to the device's rate.
   - `music.c` and `decoders.c`: the music player and its thread; dr_wav and dr_flac behind one interface.
   - `input.c`: every device as it is, and the replay. `files.c`: saves and the game's packaged files.
-  - `inspect.c`, `report.c`: inspection on request, and errors in a game's use of the API.
+  - `inspect.c`, `report.c`: the inspection, by key or update number (api.md 10), and errors in a game's use of the API.
 - `src/render`: the renderer, `rr.h` (textures, targets, depth, stencil, blend states, instanced draws, programs),
   knowing nothing of any console, on Metal (`metal/`), Vulkan (`vulkan/`) and Direct3D 12 (`d3d12/`), and `none/`,
   which draws nothing. `shaders/build.sh` makes `rr_spv.h`, `rr_msl.h` and `rr_dxil.h` from the GLSL; the renderer's

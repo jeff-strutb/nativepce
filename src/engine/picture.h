@@ -22,14 +22,16 @@ typedef struct {
     uint8_t *cls;
     uint8_t *texels;
 } eng_tiles;
-/* a map: an R32U texture, tile | palette << 16 */
-typedef struct { uint32_t tex, w, h; } eng_map;
+/* a map: an R32U texture, tile | palette << 16; `entries` the same words kept on the game thread only while the run
+   inspects (inspect.c), for its inspection: no picture is made from it */
+typedef struct { uint32_t tex, w, h; uint32_t *entries; } eng_map;
 extern eng_tiles eng_tiles_of[ENG_OBJECTS];
 extern eng_map eng_maps_of[ENG_OBJECTS];
 extern uint32_t eng_ntiles, eng_nmaps;
 
-/* an image (api.md 4): BGRA8 (full colour, 0xAARRGGBB words), or R8U indexed (a byte a texel, palette entry n) */
-typedef struct { uint32_t tex, w, h, format; } eng_image;
+/* an image (api.md 4): BGRA8 (full colour, 0xAARRGGBB words), or R8U indexed (a byte a texel, palette entry n);
+   `texels` what the game wrote, kept on the game thread only while the run inspects, for its inspection */
+typedef struct { uint32_t tex, w, h, format; uint8_t *texels; } eng_image;
 extern eng_image eng_images_of[ENG_OBJECTS];
 extern uint32_t eng_nimages;
 
@@ -60,7 +62,7 @@ typedef struct {
 } eng_list;
 #define ENG_VIEW_WORDS 20
 /* a mesh: its vertices, six words each (x, y, z, u, v, colour), in an R32U texture 1024 words wide, kept between pictures */
-typedef struct { uint32_t tex, max, count; } eng_mesh;
+typedef struct { uint32_t tex, max, count; npce_mesh_vertex *v; } eng_mesh;   /* v: kept only while the run inspects */
 #define ENG_MESH_WIDTH 1024
 extern eng_mesh eng_meshes_of[ENG_OBJECTS];
 extern uint32_t eng_nmeshes;

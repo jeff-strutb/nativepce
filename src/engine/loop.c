@@ -29,7 +29,7 @@
 static npce_game game;
 static int headless;
 static uint64_t max_updates = UINT64_MAX;
-static const char *sound_path, *input_path, *inspect_path, *shots_dir;
+static const char *sound_path, *input_path, *inspect_path, *inspect_at, *shots_dir;
 
 /* the game thread's own */
 static uint64_t updates;
@@ -410,7 +410,7 @@ static void one_draw(float between)
     t0 = host_ticks_ns();
     game.draw(between);
     t1 = host_ticks_ns();
-    p = eng_picture_end();
+    p = eng_picture_end(updates);
     last_draw_ms = (double)(t1 - t0) / 1e6;
     last_engine_ms = (double)(host_ticks_ns() - t1) / 1e6;
     p->update = updates;
@@ -577,6 +577,8 @@ int npce_run(const npce_game *g, int argc, char **argv)
             input_path = argv[++i];
         else if (!strcmp(argv[i], "--inspect") && i + 1 < argc)
             inspect_path = argv[++i];
+        else if (!strcmp(argv[i], "--inspect-at") && i + 1 < argc)
+            inspect_at = argv[++i];
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc)
             shots_dir = argv[++i], shots_folder();
     }
@@ -589,7 +591,7 @@ int npce_run(const npce_game *g, int argc, char **argv)
     render_wake = host_cond_new();
     host_window_watch(window_changed);
     eng_jobs_start();
-    eng_inspect_start(inspect_path);
+    eng_inspect_start(inspect_path, inspect_at);
     eng_input_start(input_path);
     eng_files_start();
     if (!headless && !host_window_open(game.window_aspect > 0.0f ? (int)(222.0f * game.window_aspect + 0.5f) : 296, 222, game.title ? game.title : game.id)) {

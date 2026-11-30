@@ -17,8 +17,9 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 The engine is at API 1.2. The picture, sound, music files, input, saves, the drawing pipeline, three optional
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
 Linux; a test game has also been seen on the Android emulator, and run on the iOS Simulator, whose screen showed
-black (open). Not begun: the plan's inspection tools and the audit of the source against its principles, and the other
-System Cards' records. No game has been converted to it yet. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md), opens with what has and has
+black (open). The inspection tools, the speed measure and the audit of the source against its principles are built
+(stage 16): what the audit found is [docs/audit.md](docs/audit.md), and everything that rests on a choice not yet made is
+[docs/open.md](docs/open.md). Not begun: the other System Cards' records. No game has been converted to it yet. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md), opens with what has and has
 not been run on each platform, and keeps the record of each stage.
 
 In scope: HuCard, CD-ROM² and Super CD-ROM², Arcade Card, SuperGrafx, and the 6-button pad, multitap, mouse and Memory
@@ -62,7 +63,8 @@ Base 128.
   and the list of saves; in the system's save folder or, when the game asks, its own folder; and packaged assets.
 - **Full screen and the window.** The picture at its shape in any window; full screen switched by the player or the
   game on macOS, Windows and Linux.
-- **Profiling and inspection.** Time per thread and per zone, and each picture's state on request.
+- **Profiling and inspection.** Time per thread and per zone; on request (a key, or an update number) a text of
+  everything the game has set: the picture, the draw lists, the overlays, every voice, the music player and the limits.
 - **Three optional modules,** converted from the System Card's shared code, each linked only by a game that used that
   code, each taking its data from the game: `npce_songs`, Hudson's PSG song player; `npce_font`, text from a font the
   game supplies; `npce_canvas`, the card's drawing on a bitmap.
@@ -159,7 +161,8 @@ game --headless --updates N           N updates, one picture each, no real time
      --input FILE                     the devices by update number (docs/api.md section 7)
      --shots DIR                      each picture, as DIR/NNNNNN.ppm (the folder is made)
      --sound FILE                     16-bit stereo at 48,000 Hz (headless)
-     --inspect FILE                   each picture's state, each time F12 is pressed
+     --inspect FILE                   the engine's state, as text, each time F12 is pressed (docs/api.md 10)
+     --inspect-at N[-M][,...]         and at these update numbers
 ```
 
 Full screen: macOS's View menu or Control-Command-F; F11 or Alt+Enter on Windows and Linux.
@@ -181,7 +184,9 @@ the console's size: 84 scenes, 56 COMPARE (the engine must match), 4 DOCUMENT (a
 Beetle PCE) and 24 WITNESS (recorded, no verdict); sound is measured, never compared sample for sample. The others hold
 the picture at other window sizes (`look.py`), ADPCM and the music player (`music.py`), input, the replay and saves
 (`feature.py`), the modules against the card's own C (`modules.py`), the conversion guides (`kit.py`), the drawing
-pipeline (`draw.py`) and these documents (`tests/docs/docs.py`) to values worked out by hand or to the record.
+pipeline (`draw.py`), the inspection (`tests/inspect/inspect.py`) and these documents (`tests/docs/docs.py`) to values
+worked out by hand or to the record; `tests/audit/audit.py` holds the source to the principles and `tests/speed/speed.py`
+measures the engine's work per thread.
 Every check has been shown able to fail on a fault planted for it.
 
 ## What has been run, and what has not

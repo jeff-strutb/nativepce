@@ -51,6 +51,7 @@
 
 #include "engine.h"
 #include "host.h"
+#include "inspect.h"
 
 #define HEADLESS_RATE 48000
 #define MAX_VOICES 256
@@ -70,6 +71,7 @@ typedef struct {
     uint32_t size;                  /* bytes */
     uint32_t count;                 /* values (ADPCM: codes, two a byte) */
     uint8_t format;
+    uint32_t id;                    /* its npce_sample */
 } Sample;
 
 /* a sample voice (api.md 6.4) */
@@ -77,6 +79,8 @@ typedef struct {
     const Sample *s;
     uint8_t used, playing, ended, end;
     uint32_t start, stop_at, pos;   /* the codes (values) start to stop_at, the one heard now */
+    uint32_t rate_mhz;              /* as the play gave them (an inspection's) */
+    uint8_t adpcm_rate;
     int ax, ai;                     /* ADPCM: the 12-bit value and the step's index */
     int64_t t_next, q;              /* the next value's time; a value's whole tu */
     uint64_t r, rem, den;
@@ -149,6 +153,42 @@ static _Atomic uint64_t cost_ns, cost_frames;
 static _Atomic int ready;
 static FILE *sound_file;
 static int sound_f32;
+
+
+/* ---- an inspection (inspect.c): the sound's state, copied on the thread that owns it ----
+   Asked on the game thread; in a window the audio thread copies at its next piece (a few kilobytes, no lock, no wait,
+   nothing changed) and says so; headless, where the sound runs in order on the game thread, the copy is made at once,
+   at the update the picture is. The game thread writes the copy. */
+enum { SNAP_IDLE, SNAP_ASKED, SNAP_TAKEN };
+static atomic_int snap_state;
+static int sound_on_game_thread;    /* headless: the mix runs on the game thread, in order */
+static struct {
+    Voice voice[MAX_VOICES];
+    SVoice svoice[MAX_SVOICES];
+    int nvoices, nsvoices, muted;
+    uint8_t gbal_l, gbal_r, lfo_depth, lfo_rate, lfo_hold;
+    uint64_t at, ticks;
+    uint32_t queued;
+} snap;
+
+static void snap_take(void)
+{
+    snap.nvoices = nvoices;
+    snap.nsvoices = nsvoices;
+    memcpy(snap.voice, voice, (size_t)nvoices * sizeof *voice);
+    memcpy(snap.svoice, svoice, (size_t)nsvoices * sizeof *svoice);
+    snap.muted = muted;
+    snap.gbal_l = gbal_l;
+    snap.gbal_r = gbal_r;
+    snap.lfo_depth = lfo_depth;
+    snap.lfo_rate = lfo_rate;
+    snap.lfo_hold = lfo_hold;
+    snap.at = out_at;
+    snap.ticks = atomic_load(&ticks_done);
+    snap.queued = queue ? (atomic_load(&queue_head) + queue_size - atomic_load(&queue_tail)) % queue_size : 0;
+    eng_music_inspect_take();
+    atomic_store_explicit(&snap_state, SNAP_TAKEN, memory_order_release);
+}
 
 /* ---- the filter ---- */
 
@@ -564,6 +604,8 @@ static void make(float *lr, int16_t *pcm, float *f32, int n)
     }
     memset(trk, 0, sizeof trk[0] * 2 * (size_t)n);
     eng_music_mix(trk, n);                                  /* the music player's track */
+    if (atomic_load_explicit(&snap_state, memory_order_acquire) == SNAP_ASKED)
+        snap_take();                                        /* an inspection's copy, on this thread (inspect.c) */
     for (k = 0; k < n; k++) {
         unsigned j = (unsigned)(out_at & (RING - 1));
         double l, r;
@@ -688,6 +730,7 @@ void eng_sound_start(const npce_music *m, int headless, const char *sound_path)
         int r = dr ? atoi(dr) : HEADLESS_RATE;
         sound_f32 = getenv("NPCE_DEV_SOUND_F32") && atoi(getenv("NPCE_DEV_SOUND_F32"));
         sound_init(r >= 8000 && r <= 384000 ? r : HEADLESS_RATE);
+        sound_on_game_thread = 1;
         return;
     }
     rate = host_audio_open(0, audio_cb, NULL);      /* the device's own rate */
@@ -773,6 +816,7 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     s->size = size;
     s->count = f == NPCE_SAMPLE_PCM16 ? size / 2 : f == NPCE_SAMPLE_ADPCM ? 2 * size : size;
     s->format = (uint8_t)f;
+    s->id = nsamples;
     if (f == NPCE_SAMPLE_ADPCM)
         used_bytes += size;
     atomic_store(&samples[nsamples], s);
@@ -1112,6 +1156,8 @@ void npce_voice_play(uint32_t v, const npce_voice *p)
         den = NPCE_ADPCM_BASE_MHZ;
     }
     x->s = smp;
+    x->rate_mhz = p->rate_mhz;
+    x->adpcm_rate = p->adpcm_rate;
     x->start = p->start;
     x->stop_at = stop_at;
     x->end = p->end;
@@ -1181,4 +1227,74 @@ npce_voice_state npce_voice_read(uint32_t v)
         st.half = (uint8_t)(2u * (uint64_t)st.left < (uint64_t)len);
     }
     return st;
+}
+
+/* ---- an inspection's sound, on the game thread ---- */
+
+void eng_sound_inspect_ask(void)
+{
+    if (sound_on_game_thread || !atomic_load(&ready)) {
+        int role = eng_role;
+        eng_role = ENG_AUDIO;
+        snap_take();                    /* the sound is this thread's now (headless), or has not begun */
+        eng_role = role;
+    } else
+        atomic_store_explicit(&snap_state, SNAP_ASKED, memory_order_release);
+}
+
+int eng_sound_inspect_ready(void) { return atomic_load_explicit(&snap_state, memory_order_acquire) == SNAP_TAKEN; }
+
+void eng_sound_inspect_write(FILE *f)
+{
+    static const char *const mode[] = { "off", "wave", "direct" }, *const format[] = { "adpcm", "steps", "pcm16" },
+                      *const end[] = { "stop", "on", "loop" };
+    int v;
+    uint32_t i, n;
+    fprintf(f, "sound.at_sample %llu\nsound.rate %lld\nsound.muted %d\n", (unsigned long long)snap.at, (long long)fs,
+            snap.muted);
+    fprintf(f, "music_code.hz %u\nmusic_code.ticks %llu\nmusic_code.queue %u of %u\n", music.tick ? music.hz : 0,
+            (unsigned long long)snap.ticks, snap.queued, queue_size ? queue_size - 1 : 0);
+    fprintf(f, "sound.limits psg_voices %u sample_voices %u sample_bytes %u\nsound.adpcm_bytes %u\n",
+            atomic_load(&limit_voices), atomic_load(&limit_svoices), atomic_load(&limit_bytes), used_bytes);
+    n = nsamples;
+    fprintf(f, "samples.count %u\nsamples.columns format bytes values\n", n - 1);
+    for (i = 1; i < n; i++) {
+        const Sample *s = atomic_load(&samples[i]);
+        if (s)
+            fprintf(f, "samples.%u %s %u %u\n", i, format[s->format], s->size, s->count);
+    }
+    fprintf(f, "psg.balance %u %u\npsg.lfo depth %u rate %u hold %u\n", snap.gbal_l, snap.gbal_r, snap.lfo_depth,
+            snap.lfo_rate, snap.lfo_hold);
+    fprintf(f, "psg.count %d\npsg.columns mode period level left right noise noise_rate step output direct sample "
+               "sample_value\n", snap.nvoices);
+    for (v = 0; v < snap.nvoices; v++) {
+        const Voice *x = &snap.voice[v];
+        uint8_t out = 0;
+        if (!x->used)
+            continue;
+        if (x->mode == NPCE_PSG_WAVE)
+            out = x->noise ? (uint8_t)(x->nbit ? 31 : 0) : x->wave[x->idx];
+        else if (x->mode == NPCE_PSG_DIRECT)
+            out = x->direct5;
+        fprintf(f, "psg.%d %s %u %u %u %u %u %u %u %u %u %u %u\n", v, mode[x->mode <= 2 ? x->mode : 0], x->period,
+                x->level, x->bal_l, x->bal_r, x->noise, x->nrate, x->idx, out, x->direct5, x->play ? x->play->id : 0,
+                x->play ? x->ppos : 0);
+        {
+            char key[32];
+            snprintf(key, sizeof key, "psg.%d.wave", v);
+            eng_inspect_hex(f, key, x->wave, 32);
+        }
+    }
+    fprintf(f, "voices.count %d\nvoices.columns sample start length rate_mhz adpcm_rate end playing ended at volume_left "
+               "volume_right fade_to fade_samples_left\n", snap.nsvoices);
+    for (v = 0; v < snap.nsvoices; v++) {
+        const SVoice *x = &snap.svoice[v];
+        if (!x->used)
+            continue;
+        fprintf(f, "voices.%d %u %u %u %u %u %s %u %u %u %.9g %.9g %u %llu\n", v, x->s ? x->s->id : 0, x->start,
+                x->stop_at - x->start, x->rate_mhz, x->adpcm_rate, end[x->end <= 2 ? x->end : 0], x->playing, x->ended,
+                x->pos, x->vol_l, x->vol_r, x->fade_n ? x->to : 0,
+                (unsigned long long)(x->fade_n ? x->fade_n - x->fade_k : 0));
+    }
+    atomic_store(&snap_state, SNAP_IDLE);
 }

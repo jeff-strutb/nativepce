@@ -55,3 +55,28 @@ foreach(check features mesh depth pixel place)
   endif()
   set_target_properties(${check} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
 endforeach()
+
+# stage 16's inspection check (tests/inspect/inspect.py): a game of known content, inspected by update number
+add_executable(inspect_scene inspect/scene.c)
+target_link_libraries(inspect_scene PRIVATE npce)
+if(NOT MSVC)
+  target_compile_options(inspect_scene PRIVATE -Wall -Wextra)
+endif()
+set_target_properties(inspect_scene PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)
+
+# stage 16's speed measure (tests/speed/speed.py): bench.c stands in for npce_run and reads the engine's profiler each
+# picture; the speed scenes, and with NPCE_EXAMPLES each example compiled unchanged against it
+include(${CMAKE_SOURCE_DIR}/cmake/NpceGame.cmake)
+npce_game(speed_scenes SOURCES speed/scenes.c speed/bench.c)
+target_compile_definitions(speed_scenes PRIVATE npce_run=speed_run)
+if(NPCE_EXAMPLES)
+  npce_game(glowjar_speed SOURCES ../examples/glowjar/glowjar.c speed/bench.c SHADERS ../examples/glowjar/shaders)
+  npce_game(driftwood_speed SOURCES ../examples/driftwood/driftwood.c speed/bench.c ASSETS ../examples/driftwood/data
+            SHADERS ../examples/driftwood/shaders)
+  target_link_libraries(driftwood_speed PRIVATE npce_songs npce_font npce_canvas)
+  target_compile_definitions(glowjar_speed PRIVATE npce_run=speed_run)
+  target_compile_definitions(driftwood_speed PRIVATE npce_run=speed_run)
+endif()
+add_executable(speed_decode speed/decode.c ${CMAKE_SOURCE_DIR}/src/engine/decoders.c)
+target_include_directories(speed_decode PRIVATE ${CMAKE_SOURCE_DIR}/src/engine ${CMAKE_SOURCE_DIR}/third_party)
+set_target_properties(speed_decode PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tests)

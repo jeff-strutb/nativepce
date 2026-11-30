@@ -133,7 +133,9 @@ typedef struct npce_game {
  *                    or (1.2) in the picture's pixels, so a replay presses the same place at any window size
  *   --shots DIR      each picture, as DIR/NNNNNN.ppm
  *   --sound FILE     the sound, 16-bit stereo, at the mixing rate (docs/api.md section 6.5; headless)
- *   --inspect FILE   what the game feeds the engine, each time F12 is pressed */
+ *   --inspect FILE   an inspection of the engine's state (docs/api.md section 10) at the end of the picture after F12 is
+ *                    pressed, and (stage 16) at each update --inspect-at gives
+ *   --inspect-at N   update numbers to inspect at: N, N-M and lists of them by commas */
 int npce_run(const npce_game *game, int argc, char **argv);
 
 uint64_t npce_updates(void);   /* updates since init */

@@ -857,6 +857,24 @@ display shows none of them (a covered window: Metal's presented time 0 three tim
 on and the time it was on screen, in nanoseconds; `NPCE_DEV_FRAME_LATENCY=N` (Direct3D 12) queues N in place of 1, to
 compare.
 
+**Inspection** (stage 16). `--inspect FILE` writes an inspection of what the game has set, as the engine holds it, each
+time F12 is pressed in a window, and `--inspect-at LIST` (update numbers: `N`, `N-M`, and lists of them by commas) at
+those updates, headless or not. Each is text a person and a script can both read: one value a line, a key and then its
+values, the key's parts separated by dots; a table has a line `KEY.columns NAMES...` before its rows; each inspection
+begins `inspection N`, `update U` and ends `end N`. It gives the screen as set and as drawn, the limits in force (the
+picture's, the sound's, the saves'), each layer, each sprite set's list as set, the windows and regions, the palette, every
+change by line in the order it takes effect with the states and rows it made and each version of the palette, the tile
+sets, maps, images, draw lists and meshes the picture uses with their contents, the overlays, the music code's rate,
+ticks and queue, each sample, each PSG voice (mode, wave, period, level, balances, noise, the step and output, a direct
+value or sample), the modulation and the PSG's balance, each sample voice (sample, start, length, rate, end, place,
+volume, fade), the music player (state, track, frame, rate, loop, volume, fade) and the tracks open. It is written at the
+end of the picture drawn after the update named; its sound part, which the audio thread owns, is copied by that thread
+at its next piece without a lock or a wait (headless, where the sound runs in order on the game thread, at the same
+update) and says the output sample it was taken at. An inspection reads and never writes: a run inspected at every
+update gives the same pictures, sound and state as one not inspected (`tests/inspect/inspect.py`). While a run inspects,
+maps, images and meshes keep a copy of what the game wrote to them, for the inspection. In a window, F12 still reaches the
+game as a key (`docs/audit.md`, a decision for the maintainer).
+
 ## 11. Stability rules
 
 - `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.2.0. 1.1 is 1.0.0, the

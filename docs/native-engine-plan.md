@@ -10,15 +10,15 @@ engine's provisional readings of the hardware in its section 12, and the API's o
 **API 1.2** (`npce/npce.h`: 1.0, then 1.1's room left and list of saves, then 1.2's base rate for ADPCM, places in the
 picture's pixels in a replay, and two corrections of the engine to its documents; stage 12, below).
 
-**Built:** stages 0 to 10, 12, 15 and 17. The engine has everything the plan gives it: the loop, threads and jobs; the
+**Built:** stages 0 to 10, 12, 15, 16 and 17. The engine has everything the plan gives it: the loop, threads and jobs; the
 picture for one layer and sprite set, its changes by line, and the SuperGrafx's second set, windows and orders; the
 PSG with the game's music code; ADPCM and the sample voices; the music player over WAV and FLAC; input and saves; the
 drawing pipeline (images, draw lists, game shaders, meshes, overlays); every host and backend nativeshvc has, verified
 on this project's machines; three optional modules converted from the System Card's record; the integration kit with
-the System Card guide; two small original example games. **Partly done:** stage 13 (the checks on every backend), as
-far as a Mac, a Windows machine and a Linux machine allow. **This stage:** 14, the documents. **Not begun:** stage 11
-(the other System Cards' records) and stage 16 (inspection tools and the audit of `src` against the principles). No
-game has been converted.
+the System Card guide; two small original example games; the inspection, the speed measure and the audit (stage 16:
+[`audit.md`](audit.md), [`open.md`](open.md)). **Partly done:** stage 13 (the checks on every backend), as far as a Mac,
+a Windows machine and a Linux machine allow; stage 14, the documents, written and not yet approved. **Not begun:** stage
+11 (the other System Cards' records). No game has been converted.
 
 **What has been run, by platform and backend** (the record under each stage below has the numbers):
 
@@ -174,10 +174,10 @@ And one more:
       super-3.0-j/           the System Card 3.0 (Japan): asm, src, include, config, docs
       tools/                 bankdraft, cardmap, draft, huc, image, ramnames, typedrec, shared by every card
     docs/                    api, contract, nativepce, architecture.svg, conversion-guide, system-card, cards,
-                             checks, hardware-rules, pce-decomp-learnings, native-engine-plan
+                             checks, hardware-rules, pce-decomp-learnings, native-engine-plan, audit, open
     examples/                stage 15's two games
     tests/                   link, oracle, scenes (and look, sound, compare, the test game's package), music,
-                             feature, modules, kit, draw, docs, remote.py
+                             feature, modules, kit, draw, docs, inspect, speed, audit, remote.py
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap, npce-find-hardware, npce-check,
                              npcekit.py
     references/              the user's card images and the reference core's source (not tracked)
@@ -1250,7 +1250,93 @@ Stage 17, the drawing pipeline, on macOS (Apple clang 21), the Windows machine (
   crystals.
 - Not run: a window for this stage (the pictures are headless reads), a phone, the examples on Windows and Linux.
 
-**16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles.
+**16. Inspection tools, then finish:** speed per thread, an audit of `src` against the twelve principles. Modelled on
+nativeshvc's stages 13 and 14 and its decision F.
+
+*Where it stands (2026-11-30):* built and run; not committed. Three parts.
+
+*Inspection.* What stage 0 copied did not describe this engine: `--inspect` wrote the picture's screen, layers, sprites,
+palette and raw changes by line when F12 was pressed, but no tile set, map, image, draw list, mesh or overlay, no sound
+at all (its own comment said "each voice"), a colour past 9 bits as a wrong number, and its request flag was a plain
+`int` shared by two threads. It is rebuilt (`inspect.c`, and a writer in `picture.c`, `draw.c`, `sound.c`, `music.c`):
+everything [`api.md`](api.md) section 10 lists, as text a person and a script read, by key and by update number
+(`--inspect-at`, new), the sound's part copied by the audio thread without a lock or a wait. No call was added to the
+API; a command-line option was (the maintainer's to say whether that is 1.3). Checks (`tests/inspect/inspect.py`,
+[`checks.md`](checks.md) section 13): 182 fields of a scene of known content equal to values stated by hand; each
+example's replay inspected at every update gives the same pictures, sound and state hash as without (Glowjar 1,600
+pictures, `8e4d43b60d2e24d6`; Driftwood 2,400, `a896abdcb13766ca`); eleven plants each fail their fields, and a replay
+with one key moved fails the comparison. In a window on this Mac the sound's part arrived from the audio thread (update
+100 taken at output sample 79,360). One expectation of mine was wrong before any engine change and corrected from the
+arithmetic: the screen's shape, which the engine rounds to float twice.
+
+*Speed* (`tests/speed`, [`checks.md`](checks.md) section 14), Release builds, the engine's profiler, the first 10
+pictures left out; medians, in ms. Machines: **Mac**, an Apple M4 Pro (14 cores), macOS 27.0.1, Metal, Apple clang 21;
+**Win**, a Windows 11 virtual machine (Hyper-V) given 16 logical processors of an AMD Ryzen 9 9955HX and a partition of an
+AMD Radeon RX 6950 XT, MinGW GCC, Direct3D 12 (Vulkan within 10% unless said); **Lin**, an Ubuntu virtual machine given
+2 vCPUs of an Intel Core i9-13900K, GCC 15.2, Mesa's lavapipe (the GPU's work done on those 2 CPUs). The virtual
+machines' figures are theirs, not a real machine's. The game thread's time in the engine, a picture (`engine`), against
+nativeshvc's target for the same measure, 30 us at the original resolution (its decision F, stage 0; it measured 7.9 us
+on this same Mac):
+
+| Picture | Mac | Win | Lin |
+|---|---|---|---|
+| idle | 0.003 | 0.004 | 0.006 |
+| tiles (a 64 x 32 layer scrolling, 64 sprites) | 0.008 | 0.011 | 0.016 |
+| heavy (both layers, a list of 2,000 triangles and 500 mesh instances, 512 sprites, windows, both scrolls and a palette entry every line) | 0.208 | 0.287 | 0.514 |
+| heavy without the palette by line | 0.081 | 0.076 | 0.104 |
+| order FIRST_FRONT (both sets tiled, 256 sprites, windows) | 0.022-0.025 | 0.024 | 0.037 |
+| order SECOND_SPRITES_BETWEEN | 0.025 | 0.032 | 0.052 |
+| order FIRST_SPRITES_BEHIND | 0.025 | 0.032 | 0.052 |
+| Glowjar's replay | 0.163-0.289 | 0.208 | 0.369 |
+| Driftwood's replay | 0.007-0.021 | 0.011 | 0.016 |
+
+The render thread's time a picture (its own, which includes waiting for a frame in flight: in the heavy scene on the Mac
+70 to 85% of it is that wait, so it is the GPU's time), at the screen's size / 1920 x 1080 / 3840 x 2160: Mac idle 0.14 /
+0.12 / 0.20, tiles 0.12 / 0.36 / 0.91, heavy 3.8 / 5.2 / 7.5, heavy without the palette by line 1.0 / 2.8 / -, the orders
+0.17-0.23 / 0.75-1.38 / 1.9-3.9, Glowjar 1.7 / 2.0 / 3.4, Driftwood 0.24 / 0.67 / 0.71; Win (Direct3D 12) idle 0.19 /
+0.34 / 0.50, heavy 4.3 / 7.0 / 4.4, the orders 0.29-0.41 / 0.57-0.81 / 1.0-2.2, Glowjar 0.60 / 0.44 / 0.43, Driftwood
+0.24 / 0.44 / 0.85; Lin at the screen's size: tiles 9.5, heavy 200, the orders 19-34, Glowjar 54, Driftwood 4.9 (a CPU
+rasterizer). The sound, per second of sound: every voice (six PSG voices with noise and modulation, one direct, one ADPCM)
+on the audio thread in a window on the Mac 6.2 ms (idle 0.47), with a 22,050 Hz FLAC track playing 20.8; headless, made
+on the game thread, every voice 1.9 (Mac), 2.4 (Win), 4.0 (Lin). The decoder alone, a 48 kHz stereo FLAC: 0.38 (Mac),
+0.24 (Win), 0.79 (Lin); WAV 0.03-0.07.
+
+Out of proportion, with where the time goes (nothing was optimised): (1) **a palette entry changed by line** makes a
+whole 512-entry version of the palette for each such line, built (`picture.c` `build`), converted and uploaded on every
+picture (`picture.c:890`, `:1211`): 0.13 of the heavy scene's 0.21 ms on the game thread and 2.9 of its 3.9 ms on the
+render thread at the screen's size, and Glowjar's backdrop by line (`glowjar.c:999`) puts it at 5 to 8 times
+nativeshvc's 30 us; (2) **the music player's mix** costs 14.6 ms per second of sound to resample a 22,050 Hz track (its
+32 taps a sample read one frame at a time through the ring), forty times what decoding it costs; (3) headless, a track's
+sound waits on the decoder thread's condition with a 1 ms poll (`music.c` `eng_music_headless_fill`): a mean of 1.3 ms
+an update on Win against a median of 0.07; (4) Glowjar's own update takes 0.40 ms on Win against 0.027 on the Mac and
+0.012 on Lin: not explained (the game's code and the engine calls it makes, `npce_display_info` twice an update among
+them); (5) on the Mac the game thread's figure grows with the window's size in some runs (heavy without the palette 0.081
+at the screen's size, 0.151 at 1080p) and not in others: not explained, one run each. This engine's own target is the
+maintainer's to set.
+
+*The audit* ([`audit.md`](audit.md), `tests/audit/audit.py`, [`checks.md`](checks.md) section 15): ten parts, each
+holding what it finds to a record and each failing on a plant; everything still open in one place, [`open.md`](open.md)
+(83 items). Fixed as plain faults: the build's version said 1.1.0 (`CMakeLists.txt`; the `version` part fails on it);
+the inspection's shared flag (in the rebuild; no check fails on the race itself). Every other finding is listed for the
+maintainer in `audit.md`.
+
+*What was run, as recorded at the time:*
+
+Stage 16, on this Mac (Apple clang 21), the Windows machine and the Linux machine, 2026-11-30:
+
+- Built with no warnings: headless with Metal and with no renderer (Release and Debug), the macOS host (Release), the
+  Windows checks cross-built here (Direct3D 12 and Vulkan), the Linux ones built there (Release).
+- On the Mac with the stage's engine: `link`; `scenes.py --prove --prove-sound` (every verdict as before, every plant
+  failing); `look.py --sgx` and its `blue` and `seam` plants failing; `music.py --prove`; `feature.py --prove` (headless);
+  `modules.py --prove`; `kit.py --prove`; `draw.py --prove` (its `mesh-size` plant first did not build: the run lacked
+  `DXC`; run again with it, it fails as it must); `docs.py --prove`; `inspect.py` and `--prove`; `audit.py` and `--prove`.
+- The examples' replays at four window sizes on the Mac, Win (both backends) and at the screen's size on Lin: the recorded
+  state hashes, `8e4d43b60d2e24d6` and `a896abdcb13766ca`, every time.
+- In a window on the Mac: Glowjar inspected at updates 100 and 200; the speed scenes' sound (played aloud, through the
+  speakers, without warning the maintainer first: it was noise by design).
+- Not run at this stage: the scene suite, `look.py`, `music.py`, `feature.py` and `draw.py` on Windows, Linux or MoltenVK;
+  the feature check in its app; the card's image gate; iOS and Android; any check of a figure against a target (none is
+  set).
 
 **After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan.
 
