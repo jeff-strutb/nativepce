@@ -24,6 +24,7 @@ struct host_event;
 void eng_input_start(const char *replay_path);
 void eng_input_event(const struct host_event *e);
 void eng_input_sample(npce_input *in, uint64_t n, int headless);
+void eng_input_text_on(int on);   /* npce_text_input's, on the game thread: typed text is collected only while on */
 
 /* the picture (picture.c, compose.c) */
 struct rr_frame;
@@ -33,6 +34,9 @@ struct rr_frame *eng_picture_end(void); /* draw has returned: the frame to draw 
 void eng_picture_size(int *w, int *h);  /* the screen last drawn */
 float eng_picture_aspect(void);
 int eng_picture_at(double fx, double fy, int32_t *picture_x, int32_t *picture_y);   /* window_to_picture's (picture.c) */
+/* its inverse: the centre of the picture's pixel (x, y) as (fx, fy) of the last picture's screen; 0 where the
+   picture has no such pixel (picture.c) */
+int eng_picture_place(int32_t picture_x, int32_t picture_y, double *fx, double *fy);
 
 /* saves (files.c) */
 void eng_files_start(void);

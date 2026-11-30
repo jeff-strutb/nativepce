@@ -92,7 +92,9 @@ kept with the best score.
 **Not used, and why:**
 - **Overlays** (`npce_overlay_set`, `api.md` 5): the touch buttons are sprites, placed and touched in the picture's
   pixels, as stage 15 made them.
-- **`npce_pause`:** while it is on, the engine calls no `update`, so no input reaches the game and the player could
-  never resume. Glowjar pauses in its own state instead (the repository README, stage 15).
+- **`npce_pause`:** it is the system's suspension (`api.md` 1): while it is on the engine calls no `update`, so no key
+  reaches the game to end it. **How Glowjar pauses:** in its own state. P, Escape, a controller's menu button, the
+  right mouse button or the touch button at the top right turns `paused` on and off in `update`, which runs on; while
+  it is on the game's play does not move, and its music code turns the PSG's balance down (`npce_psg_balance`).
 - **`npce_sprites_events`:** it answers for one picture, and how many pictures an update gets varies with timing, so
   its answer cannot be kept in the game's state.

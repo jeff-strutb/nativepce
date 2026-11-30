@@ -45,6 +45,11 @@ int npce_font_glyph(const npce_font *font, uint16_t code, uint8_t out[32]);
  * No routine of the card's: the game wrote a glyph into video memory itself. A glyph (npce_font_glyph's form) written
  * into a tile set of 8 x 8 tiles as four tiles from `first` (top left, top right, bottom left, bottom right), its set
  * dots `ink` and the rest `paper` (0-15).
+ *
+ * Always four tiles, whatever the font's size: the glyph is the canvas's 16 x 16 form, its dots past the font's width
+ * and height paper. A font 8 dots wide or less has nothing in the right two, and 8 high or less nothing in the bottom
+ * two, so a game maps only the tiles its font fills (a 6 x 10 font: the left two, a column of the map and two rows);
+ * the tiles it does not map are still written, and take their places in the set.
  */
 void npce_font_tiles(npce_tiles tiles, uint32_t first, const uint8_t glyph[32], uint8_t ink, uint8_t paper);
 

@@ -65,19 +65,19 @@ the system's keyboard is shown while a name is typed.
 | The music paused with the game, quieter on the log, faded out over 4 s at an ending, then stopped, then played from the start again | `npce_track_pause`, `npce_track_fade`, `npce_track_volume`, `npce_track_stop` | 6.6 |
 | The pause shows where the music has got to (shown only, never kept: what it reads depends on the threads' timing) | `npce_track_read` | 6.6 |
 | The narration: ADPCM clips at the console's rate 12, the page's chime played after it | `npce_sample_load` (`NPCE_SAMPLE_ADPCM`), `npce_voice_play` (`start`, `length`, `adpcm_rate`, `NPCE_END_STOP`) | 6.1, 6.4 |
-| When a clip ends, worked out by the game from its length and rate when it asks for the play (`docs/system-card.md` 4.3): the page's text appears as the voice speaks, and the choices wait for its end | (the game's own count) | 6.4 |
+| When a clip ends, worked out by the game from its length and the rate the engine plays rate 12 at, `NPCE_ADPCM_BASE_MHZ / (16 - 12)`, when it asks for the play (`docs/system-card.md` 4.3): the page's text appears as the voice speaks, and the choices wait for its end. `make_data.py` reads the same constant from `npce.h` to make the narration at that rate | `NPCE_ADPCM_BASE_MHZ` (the game's own count) | 6.4 |
 | The music code keeps its own list of plays and starts the next when the voice has ended, as a game on the console did | `npce_voice_read` | 6.4 |
 | A voice hushed when the reader skips or pauses | `npce_voice_stop` | 6.4 |
 | The sea: 16-bit sound looping on a second voice, faded in and out | `NPCE_SAMPLE_PCM16`, `NPCE_END_LOOP`, `npce_voice_volume`, `npce_voice_fade` | 6.4 |
 | The jingle when a save is written, in the PSG song player's format, with the game's own waves and envelope | `npce_songs_wave`, `npce_songs_envelope`, `npce_songs_data`, `npce_songs_reset`, `npce_songs_set_tables`, `npce_songs_on`, `npce_songs_play`, `npce_songs_tick`, `npce_songs_playing` | `npce/songs.h` |
-| Two sample voices and the PSG's six | `npce_sound_limits_set` | 6.1 |
+| Two sample voices, the PSG's six, and the console's 64 KB of ADPCM memory: the narration's 52 KB held to it, the sea's 125 KB of 16-bit sound not counted | `npce_sound_limits_set` (`sample_bytes` 65,536) | 6.1 |
 | Messages from the game to its music code, the first sent from `init` | `npce_music_send`, `npce_music_receive` | 6.1, 6.5 |
 | Every file opened from the game's package | `npce_asset_open`, `npce_asset_read`, `npce_asset_close` | 8 |
 | Saves kept to the console's 2 KB; a fourth refused | `npce_save_limit_set`, `npce_save_write` returning -1 | 8 |
 | The log shows the room left and every save there is | `npce_save_space`, `npce_save_list` | 8 |
 | Load and erase | `npce_save_read`, `npce_save_delete` | 8 |
 | Saves beside the game where the system lets it, and the log says where they are | `npce_game.save_in_game_folder`, `npce_save_in_game_folder` | 8 |
-| A save's name typed | `npce_text_input`, `npce_text_read` | 5, 7 |
+| A save's name typed: text input turned on as the naming begins, so letters typed before it (the replay's S and L) never appear, and off at Return or Escape | `npce_text_input`, `npce_text_read` | 5, 7 |
 | Each page's picture: boxes, filled boxes, lines, dots, flood fills (one up to a border), a large first letter, and the text, drawn on a 256 × 256 bitmap and shown as a layer | `npce_canvas_clear`, `_fill_box`, `_box`, `_line`, `_dot`, `_point`, `_paint`, `_paint_border`, `_char`, `_char_dots`, `_forget`, `_write`, `_map` | `npce/canvas.h` |
 | Text from the game's font: glyphs by code, for the canvas and as tiles (the log, the title's words, the pause) | `npce_font_glyph`, `npce_font_tiles` | `npce/font.h` |
 | The title picture as an indexed image, its colours past 9 bits, through the palette so it fades as the rest | `npce_image_create` (`NPCE_IMAGE_INDEXED`), `npce_image_write`, `npce_palette_write_rgb` | 3.2, 4 |
@@ -90,6 +90,8 @@ the system's keyboard is shown while a name is typed.
 | Keys (held and pressed), controllers, the mouse and fingers, each mapped by the game; a click or tap read as the picture's place | `npce_input`, `NPCE_KEY_PRESSED`, `npce_window_to_picture`, `npce_key_name` | 7 |
 
 **Not used, and why:**
-- **`npce_pause`:** Driftwood pauses in its own state, for the reason Glowjar's README gives.
-- **The console's 64 KB as `sample_bytes`:** the limit counts the sea's 16-bit sound too, where the console's counted
-  only its ADPCM memory. So the game sets no byte limit, and `make_data.py` holds the ADPCM to 64 KB itself.
+- **`npce_pause`:** it is the system's suspension (`api.md` 1): while it is on no `update` runs, so no key reaches the
+  game to end it. **How Driftwood pauses:** in its own state, on a page. P, a controller's menu button or the right
+  mouse button turns `paused` on and off in `update`, which runs on; while it is on the page's time stands still, the
+  music player is paused (`npce_track_pause`), the sea fades out, the narration is hushed (a sample voice has no pause,
+  as the console's ADPCM had none) and the page's text is shown whole when the game goes on.

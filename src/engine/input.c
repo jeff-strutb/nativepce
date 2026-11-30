@@ -30,6 +30,7 @@ static int sample_w, sample_h, sampled;
 /* the game thread's */
 static char text[64];          /* typed, as sampled for the updates so far, until npce_text_read takes it */
 static uint32_t ntext;
+static int text_on;            /* npce_text_input: text is collected only while on */
 static host_pad pads[CONTROLLERS];
 static int pad_on[CONTROLLERS];
 static uint32_t pad_seq[CONTROLLERS];     /* counts connections and changes of device, per index */
@@ -38,6 +39,11 @@ static uint32_t pad_seq[CONTROLLERS];     /* counts connections and changes of d
 static FILE *replay;
 static uint64_t replay_next = UINT64_MAX;
 static npce_input replay_line, replay_held;
+/* the line's places given in the picture's pixels (picture_pointer=, picture_touch=), by the fields they fill in
+   replay_line / replay_held: turned into window pixels at each update's sample */
+typedef struct { uint8_t pointer, touch[10]; } replay_pic;
+static replay_pic replay_line_pic, replay_held_pic;
+static npce_input replay_given;        /* the last sample's devices as given to the game (window pixels) */
 static uint32_t replay_keys[8];
 static uint32_t replay_seq[CONTROLLERS];   /* counts each controller coming on in the file */
 #define REPLAY_LINE 8192               /* a whole state: every key, 8 controllers, 10 fingers is about 3,100 */
@@ -52,14 +58,20 @@ void eng_input_start(const char *replay_path)
 /* what types: 'A'-'Z', digits, space, Backspace, Return */
 static int types(int vk) { return vk == 0x20 || vk == 0x08 || vk == 0x0D || (vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z'); }
 
-/* on the game thread: n characters typed for this update, after those not yet read */
+/* on the game thread: n characters typed for this update, after those not yet read; nothing while text input is
+   off (api.md 7) */
 static void text_add(const char *c, uint32_t n)
 {
+    if (!text_on)
+        return;
     if (n > sizeof text - ntext)
         n = (uint32_t)(sizeof text - ntext);
     memcpy(text + ntext, c, n);
     ntext += n;
 }
+
+/* on the game thread (npce_text_input): from the next update's sample on, typed text is collected, or not */
+void eng_input_text_on(int on) { text_on = on; }
 
 /* on the system thread */
 void eng_input_event(const host_event *e)
@@ -123,7 +135,9 @@ void eng_input_event(const host_event *e)
 
 /* one --input line: "UPDATE item...", the devices held from that update on.
    Items: key=VK (hex), controller=N,BUTTONS (hex), stick=N,LX,LY,RX,RY,
-   trigger=N,LT,RT, pointer=X,Y[,BUTTONS], touch=ID,X,Y. 0 at the end */
+   trigger=N,LT,RT, pointer=X,Y[,BUTTONS], touch=ID,X,Y (window pixels), and
+   picture_pointer=X,Y[,BUTTONS], picture_touch=ID,X,Y (the picture's pixels,
+   1.2). 0 at the end */
 static int replay_read(void)
 {
     static char line[REPLAY_LINE];
@@ -145,9 +159,10 @@ static int replay_read(void)
     }
     replay_next = strtoull(c, &c, 10);
     memset(&replay_line, 0, sizeof replay_line);
+    memset(&replay_line_pic, 0, sizeof replay_line_pic);
     for (;;) {
         unsigned n = 0, b = 0;
-        int id = 0;
+        int id = 0, px = 0, py = 0;
         float a[4] = { 0, 0, 0, 0 };
         /* the next word */
         while (*c == ' ' || *c == '\t' || *c == '\r' || *c == '\n')
@@ -179,10 +194,25 @@ static int replay_read(void)
             replay_line.pointer.y = a[1];
             replay_line.pointer.buttons = (uint8_t)(b & 7);
             replay_line.pointer.inside = 1;
+            replay_line_pic.pointer = 0;
         } else if (sscanf(w, "touch=%d,%f,%f", &id, &a[0], &a[1]) == 3 && replay_line.touches < 10) {
             replay_line.touch[replay_line.touches].id = id;
             replay_line.touch[replay_line.touches].x = a[0];
             replay_line.touch[replay_line.touches].y = a[1];
+            replay_line_pic.touch[replay_line.touches] = 0;
+            replay_line.touches++;
+        } else if (sscanf(w, "picture_pointer=%d,%d,%x", &px, &py, &b) >= 2) {
+            /* the picture's pixel, kept as given: its window place is found at each sample */
+            replay_line.pointer.x = (float)px;
+            replay_line.pointer.y = (float)py;
+            replay_line.pointer.buttons = (uint8_t)(b & 7);
+            replay_line.pointer.inside = 1;
+            replay_line_pic.pointer = 1;
+        } else if (sscanf(w, "picture_touch=%d,%d,%d", &id, &px, &py) == 3 && replay_line.touches < 10) {
+            replay_line.touch[replay_line.touches].id = id;
+            replay_line.touch[replay_line.touches].x = (float)px;
+            replay_line.touch[replay_line.touches].y = (float)py;
+            replay_line_pic.touch[replay_line.touches] = 1;
             replay_line.touches++;
         } else {
             fprintf(stderr, "nativepce: --input: update %llu: %s is not an input\n", (unsigned long long)replay_next, w);
@@ -191,25 +221,85 @@ static int replay_read(void)
     return 1;
 }
 
+/* the window pixel (the middle of it, as float pixels) at the picture's pixel (px, py), in a window of ww x wh pixels
+   (0: none, the screen being the window, a pixel for a pixel): npce_window_to_picture's inverse, through the same view
+   of the picture's shape in the window (rr_view) and the same line's border and pixel width (eng_picture_place). 0
+   where the last picture has no such pixel, or before any picture */
+static int picture_to_window(int32_t px, int32_t py, int ww, int wh, float *x, float *y)
+{
+    int sw = 0, sh = 0, vx, vy, vw, vh;
+    double fx, fy;
+    if (!eng_picture_place(px, py, &fx, &fy))
+        return 0;
+    eng_picture_size(&sw, &sh);
+    if (ww <= 0 || wh <= 0) {
+        vx = vy = 0;
+        vw = sw;
+        vh = sh;
+    } else {
+        rr_view(eng_picture_aspect(), ww, wh, &vx, &vy, &vw, &vh);
+    }
+    if (vw <= 0 || vh <= 0)
+        return 0;
+    *x = (float)(vx + fx * vw);
+    *y = (float)(vy + fy * vh);
+    return 1;
+}
+
 /* the replayed devices for update n. A line holds its devices from its update on, so what it changes happens on
    that update: keys go down or up, a controller comes on (its seq counting up), and the pointer moves from where the
-   last line held it (dx, dy; none when it was not over the window) */
+   last line held it (dx, dy; none when it was not over the window). A place in the picture's pixels is found in the
+   window as this sample has it, each update, so the game's npce_window_to_picture gives it back at any window size */
 static void replay_sample(npce_input *in, uint64_t n)
 {
-    npce_input was = replay_held;
+    npce_input was = replay_given;
     char typed_now[256];
     uint32_t c, ntyped_now = 0;
-    int k, moved = 0;
+    int k, moved = 0, ww = 0, wh = 0;
+    float pw = 0, ph = 0;
     for (;;) {
         if (replay_next == UINT64_MAX && !replay_read())
             break;
         if (replay_next > n)
             break;
         replay_held = replay_line;
+        replay_held_pic = replay_line_pic;
         replay_next = UINT64_MAX;
         moved = 1;
     }
     *in = replay_held;
+    /* the window's size for this sample, which npce_window_to_picture then uses, as for live input */
+    host_window_sizes(&ww, &wh, &pw, &ph);
+    sample_w = ww;
+    sample_h = wh;
+    sampled = 1;
+    if (replay_held_pic.pointer &&
+        !picture_to_window((int32_t)replay_held.pointer.x, (int32_t)replay_held.pointer.y, ww, wh, &in->pointer.x, &in->pointer.y)) {
+        if (moved)
+            fprintf(stderr, "nativepce: --input: update %llu: picture_pointer=%d,%d is on no pixel of the picture; the pointer "
+                    "is not over the window\n", (unsigned long long)n, (int)replay_held.pointer.x, (int)replay_held.pointer.y);
+        in->pointer.x = in->pointer.y = 0;
+        in->pointer.inside = 0;
+    }
+    {
+        uint8_t t, kept = 0;
+        for (t = 0; t < replay_held.touches; t++) {
+            in->touch[kept] = replay_held.touch[t];
+            if (replay_held_pic.touch[t] &&
+                !picture_to_window((int32_t)replay_held.touch[t].x, (int32_t)replay_held.touch[t].y, ww, wh,
+                                   &in->touch[kept].x, &in->touch[kept].y)) {
+                if (moved)
+                    fprintf(stderr, "nativepce: --input: update %llu: picture_touch=%d,%d,%d is on no pixel of the picture; "
+                            "the finger is left out\n", (unsigned long long)n, (int)replay_held.touch[t].id,
+                            (int)replay_held.touch[t].x, (int)replay_held.touch[t].y);
+                continue;
+            }
+            kept++;
+        }
+        for (t = kept; t < 10; t++)
+            memset(&in->touch[t], 0, sizeof in->touch[t]);
+        in->touches = kept;
+    }
     for (k = 0; k < 8; k++) {
         in->keys_pressed[k] = in->keys[k] & ~replay_keys[k];
         in->keys_released[k] = replay_keys[k] & ~in->keys[k];
@@ -229,6 +319,7 @@ static void replay_sample(npce_input *in, uint64_t n)
         in->pointer.dx = in->pointer.x - was.pointer.x;
         in->pointer.dy = in->pointer.y - was.pointer.y;
     }
+    replay_given = *in;
 }
 
 /* on the game thread: the input for update `n` */

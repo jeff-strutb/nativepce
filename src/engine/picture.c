@@ -959,6 +959,45 @@ int eng_picture_at(double fx, double fy, int32_t *picture_x, int32_t *picture_y)
     return 1;
 }
 
+/* eng_picture_at's inverse, for a replay's places in the picture's pixels (api.md 7): where on the last picture's
+   screen, each 0 to 1 across it, the picture's pixel (x, y) is. Its line's middle, and the middle of the units the
+   pixel covers in the first part of its line (by the values that part's state gives: pixel width, left border and
+   width) where that line shows it, so eng_picture_at gives back (x, y) exactly. 0 where no part of the line shows
+   it (past the line's width, above or below the picture) and before any picture */
+int eng_picture_place(int32_t picture_x, int32_t picture_y, double *fx, double *fy)
+{
+    const eng_row *row;
+    uint32_t k;
+    int64_t r;
+    if (!last_rows || last_uw <= 0 || picture_x < 0 || picture_y < 0)
+        return 0;
+    r = (int64_t)picture_y + last_top;
+    if (r >= last_rows)
+        return 0;
+    row = &rows[r];
+    for (k = 0; k < row->count; k++) {
+        const eng_state *st = &states[parts[row->first + k].state];
+        const int64_t units = ENG_UNITS(st->pixel_width);
+        int64_t lo = parts[row->first + k].x0, hi = k + 1 < row->count ? parts[row->first + k + 1].x0 : last_uw;
+        if (st->width <= 0 || picture_x >= st->width)
+            continue;
+        if (lo < ((int64_t)picture_x + st->border_left) * units)
+            lo = ((int64_t)picture_x + st->border_left) * units;
+        if (hi > ((int64_t)picture_x + st->border_left + 1) * units)
+            hi = ((int64_t)picture_x + st->border_left + 1) * units;
+        if (lo < 0)
+            lo = 0;
+        if (hi > last_uw)
+            hi = last_uw;
+        if (lo < hi) {
+            *fx = ((double)lo + (double)hi) / 2.0 / (double)last_uw;
+            *fy = ((double)r + 0.5) / (double)last_rows;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 rr_frame *eng_picture_end(void)
 {
     rr_frame *done = &frames[cur];

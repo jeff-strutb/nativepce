@@ -6,7 +6,8 @@ and its checks are met; stage 8 is built and its checks are met on macOS and hea
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
 run listed (section 9); stage 10's three modules are built and checked on macOS headless; stage 12's integration kit is built and checked
 on macOS headless; API 1.1 (the room left and the list of saves, section 9 after stage 12) is built and checked on
-macOS headless; stage 15's two examples are built for every platform and run on macOS, Windows and Linux (section 9); stage 17's drawing
+macOS headless; API 1.2 (what writing the examples found, section 9 after API 1.1) is built and checked on macOS, in the
+app and headless; stage 15's two examples are built for every platform and run on macOS, Windows and Linux (section 9); stage 17's drawing
 pipeline is built and its checks are met on Metal, Vulkan (MoltenVK, AMD on Windows, lavapipe on Linux) and Direct3D 12,
 its overlays blended, as nativeshvc's (the maintainer, 2026-11-30) (section 9). Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
@@ -492,6 +493,15 @@ song's length in updates (the System Card guide, 4.3 and 4.7). `cd_pcmrd` stays 
 Checked on macOS headless by `feature.py`, four new plants failing (README, API 1.1). Found, for the maintainer:
 `npce_track_read` hands the game the mix's state as of now; the engine's own save names and names differing only in
 case are counted differently after a restart (README, API 1.1).
+
+*API 1.2 (2026-11-30):* of what writing the examples found (stage 15, README), the maintainer approved seven, made as
+1.2: `NPCE_ADPCM_BASE_MHZ` added, the base the engine's sound code plays `adpcm_rate` by (`api.md` 6.4), and places in
+the picture's pixels in a replay, `picture_pointer=` and `picture_touch=` (`api.md` 7), both additions; two corrections
+of the engine to its documents, as patches: `sample_bytes` counting ADPCM samples alone (6.1) and typed text kept only
+while text input is on (7); and three said in the documents: `npce_pause` the system's suspension, a game's own pause its
+own state (1); `npce_sprites_events` not exact-replay game state (3.4); `npce_font_tiles` four tiles whatever the font's
+size (`font.h`). Not approved: a pause for a sample voice. No host's code changed. Checked by `feature.py` and
+`music.py` (README, API 1.2).
 
 **13. Checks on every backend,** on approved runs, with what was not run listed.
 

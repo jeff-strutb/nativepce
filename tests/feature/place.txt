@@ -1,0 +1,14 @@
+# API 1.2's places in the picture's pixels (docs/api.md 7 and 10): picture_pointer=X,Y[,BUTTONS] and
+# picture_touch=ID,X,Y beside the window pixels of pointer= and touch=. tests/feature/feature.c (--part place) holds
+# what each update must read: the picture's place back from npce_window_to_picture at any window size, and headless the
+# window pixels worked out by hand. The picture: 256 x 224, borders 8, 8, 3, 13; from line 100 512 pixels a line of the
+# narrow pixel width, a left border of 16.
+10 picture_pointer=0,0,1
+12 picture_pointer=255,47
+14 picture_pointer=511,100,2
+16 picture_pointer=184,223 picture_touch=3,0,100 picture_touch=4,128,60
+# past line 10's width: on no pixel of the picture, so not over the window (and reported)
+18 picture_pointer=256,10,1
+20 pointer=100,50,1 touch=5,10,20
+22 picture_pointer=37,150 touch=6,30,40 picture_touch=7,300,150
+24

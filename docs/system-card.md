@@ -483,7 +483,6 @@ void voice_say(uint16_t address, uint16_t bytes)
 #include "npce/npce.h"
 
 #define UPDATE_HZ 60                    /* the game's npce_game.update_hz */
-#define ADPCM_BASE_MHZ 32087500u        /* the base rate the engine plays adpcm_rate by (api.md 6.4; OPEN, A-3) */
 
 enum { VOICE = 0, ADPCM_PLAY = 1, ADPCM_STOP = 2 };
 typedef struct { uint8_t kind, repeat; uint32_t rate_mhz, start, length; } adpcm_message;
@@ -516,7 +515,7 @@ int voice_playing(void)
    thousandths of a hertz, so the count below and what is heard agree exactly */
 void voice_say(uint16_t address, uint16_t bytes, uint8_t rate, int repeat)
 {
-    uint32_t rate_mhz = ADPCM_BASE_MHZ / (16u - (rate & 15u));
+    uint32_t rate_mhz = NPCE_ADPCM_BASE_MHZ / (16u - (rate & 15u));   /* the engine's own base (api.md 6.4) */
     adpcm_message m = { ADPCM_PLAY, (uint8_t)repeat, rate_mhz, address * 2u, bytes * 2u };
     uint64_t codes = bytes * 2ull;
 
@@ -556,10 +555,12 @@ itself is the audio thread's, and the game thread has no read of it (section 6):
 a matter of the threads' timing, so a read of the voice would differ from run to run, where the count is the same on
 every run. The sound starts when the music code takes the message, a few milliseconds after the update that sent it,
 so it may still be heard for that long after the count says it has ended. The rate is given as `rate_mhz` from the base
-rate the engine plays `adpcm_rate` by, so the count and the sound agree exactly; the base itself is OPEN (A-3). In the
+rate the engine plays `adpcm_rate` by, `NPCE_ADPCM_BASE_MHZ` in `npce.h` (1.2), so the count and the sound agree exactly,
+and go on agreeing if the base, which is OPEN (A-3), is settled at another value: a game never copies the number. In the
 music code, `npce_voice_read(VOICE)` is the voice as it plays, for music code that keeps its own queue of plays and starts
 the next when `playing` is 0. `ad_cplay`'s long play from the disc is one sample of the whole run, loaded whole.
-`npce_sound_limits_set` with `sample_bytes` 65,536 holds the game to the console's memory, if it wants that.
+`npce_sound_limits_set` with `sample_bytes` 65,536 holds the game's ADPCM to the console's memory, if it wants that; it
+counts ADPCM samples alone, so the game's other samples (16-bit, or a PSG voice's steps) are not held to it.
 
 ### 4.4 Backup memory
 

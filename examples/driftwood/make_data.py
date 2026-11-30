@@ -324,7 +324,16 @@ def adpcm(samples):
         codes.append(0)
     return bytes(codes[k] << 4 | codes[k + 1] for k in range(0, len(codes), 2)), len(codes)
 
-ADPCM_RATE = 32087.5 / (16 - 12)
+def adpcm_base_hz():
+    """NPCE_ADPCM_BASE_MHZ from the engine's header, the value the engine plays adpcm_rate by: one value, not a copy."""
+    header = os.path.join(HERE, '..', '..', 'include', 'npce', 'npce.h')
+    for line in open(header):
+        words = line.split()
+        if words[:2] == ['#define', 'NPCE_ADPCM_BASE_MHZ']:
+            return int(words[2].rstrip('uU')) / 1000
+    sys.exit('make_data.py: NPCE_ADPCM_BASE_MHZ is not in ' + header)
+
+ADPCM_RATE = adpcm_base_hz() / (16 - 12)   # the narration's rate n = 12 (driftwood.c NARRATION_RATE)
 VOWELS = {'a': (730, 1090), 'e': (530, 1840), 'i': (300, 2200), 'o': (570, 840), 'u': (320, 900)}
 
 def murmur(syllables, seed, pitch):

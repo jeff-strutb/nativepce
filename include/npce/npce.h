@@ -4,7 +4,7 @@
  * The engine owns the loop and calls the game at set points. The game says
  * what it means through plain calls. docs/api.md is the contract, and
  * docs/hardware-rules.md the console's rules each call carries; this header
- * declares the whole of version 1.1, built or not (docs/api.md says which).
+ * declares the whole of version 1.2, built or not (docs/api.md says which).
  */
 #ifndef NPCE_H
 #define NPCE_H
@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #define NPCE_VERSION_MAJOR 1
-#define NPCE_VERSION_MINOR 1
+#define NPCE_VERSION_MINOR 2
 #define NPCE_VERSION_PATCH 0
 
 /* ---- input: docs/api.md section 7 ---------------------------------------------- */
@@ -75,7 +75,8 @@ const char *npce_controller_label(uint32_t c, uint32_t ctl);
 /* window pixel (x, y), as the pointer and touches give it, as the picture's
    pixel; 0 when it is outside the picture */
 int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *picture_y);
-/* what has been typed since the last read: 'A'-'Z', digits, space, 8, 13 */
+/* what has been typed since the last read: 'A'-'Z', digits, space, 8, 13. Typed text is kept only while
+   npce_text_input is on (keys typed while it is off never appear); what was kept and not yet read stays until read */
 uint32_t npce_text_read(char *buffer, uint32_t max);
 
 /* ---- saves and game data: docs/api.md section 8 ------------------------------------ */
@@ -128,7 +129,8 @@ typedef struct npce_game {
 /* Runs the game; returns at exit with the process's status.
  *   --headless       no window and no real time: one update, then one draw
  *   --updates N      end after N updates
- *   --input FILE     the devices by update number (docs/api.md section 7)
+ *   --input FILE     the devices by update number (docs/api.md section 7); the pointer and fingers in window pixels,
+ *                    or (1.2) in the picture's pixels, so a replay presses the same place at any window size
  *   --shots DIR      each picture, as DIR/NNNNNN.ppm
  *   --sound FILE     the sound, 16-bit stereo, at the mixing rate (docs/api.md section 6.5; headless)
  *   --inspect FILE   what the game feeds the engine, each time F12 is pressed */
@@ -137,7 +139,11 @@ int npce_run(const npce_game *game, int argc, char **argv);
 uint64_t npce_updates(void);   /* updates since init */
 double   npce_seconds(void);   /* real time since init */
 void     npce_quit(void);      /* end the run after the current call returns */
-void     npce_pause(int on);   /* the engine stops calling update; draw goes on */
+/* the system's suspension of the game: while on, the engine calls no update (so no input reaches the game, and the
+   player cannot end it through the game's controls) and the game's clock stops, nothing being caught up after; draw
+   goes on, and is where the game turns it off. A headless run, which has no real time, ignores it. A game's own pause
+   (a screen the player leaves with a button) is the game's own state, its update running on (docs/api.md section 1) */
+void     npce_pause(int on);
 
 /* ---- profiling and pictures: docs/api.md sections 9 and 10 ------------------------- */
 
@@ -280,7 +286,8 @@ void npce_sprites_show(uint8_t set, uint8_t on);
 /* what the console's sprite status told a game, for the sprites set this picture: the first line on which a sprite was
    left out for the console's limit of 16 cells a line (whatever npce_limits says), and the first line on which the first
    sprite of the list showed a texel over another sprite's; -1 none. Worked out from the list and the tiles, on the game
-   thread, only when asked */
+   thread, only when asked. It answers for one drawn picture's list, and which picture was drawn last before an update
+   varies with timing, so kept in game state it does not replay exactly (docs/api.md 3.4) */
 typedef struct npce_sprite_events { int32_t overflow_line, hit_line; } npce_sprite_events;
 npce_sprite_events npce_sprites_events(uint8_t set);
 
@@ -431,7 +438,8 @@ typedef enum {
 typedef struct npce_sound_limits {
     uint16_t psg_voices;        /* 6 the console's */
     uint16_t sample_voices;     /* 1 the console's (its one ADPCM unit) */
-    uint32_t sample_bytes;      /* 65,536 the console's ADPCM memory */
+    uint32_t sample_bytes;      /* 65,536 the console's ADPCM memory: the bytes of the NPCE_SAMPLE_ADPCM samples loaded
+                                   together; step and 16-bit samples are not counted */
 } npce_sound_limits;            /* 0: none, the default */
 
 /* game thread */
@@ -469,12 +477,16 @@ typedef struct npce_psg_state { uint8_t step, output; } npce_psg_state;   /* the
 npce_psg_state npce_psg_read(uint32_t v);
 
 /* sample voices: ADPCM and other samples (section 6.4) */
+/* 1.2. ADPCM's base rate, in thousandths of a hertz as rate_mhz: adpcm_rate n plays at NPCE_ADPCM_BASE_MHZ / (16 - n)
+   codes a second. The engine plays by this value, so a game that times a play from it agrees with what is heard. The
+   console's own base is OPEN (docs/hardware-rules.md A-3): this is the provisional 32,087.5 Hz, and may change */
+#define NPCE_ADPCM_BASE_MHZ 32087500u
 enum { NPCE_END_STOP = 0, NPCE_END_ON = 1, NPCE_END_LOOP = 2 };
 typedef struct npce_voice {
     npce_sample sample;
     uint32_t start, length;     /* in the sample's units: ADPCM codes (two a byte), steps or PCM samples; 0: to its end */
     uint32_t rate_mhz;          /* samples a second, in thousandths; 0 with ADPCM: adpcm_rate */
-    uint8_t  adpcm_rate;        /* 0-15, the console's: its ADPCM base rate / (16 - n) */
+    uint8_t  adpcm_rate;        /* 0-15, the console's: NPCE_ADPCM_BASE_MHZ / (16 - n) */
     uint8_t  end;               /* NPCE_END_STOP at the length; _ON plays on past it to the sample's end, as the chip
                                    without its stop; _LOOP from start again with no gap */
 } npce_voice;
@@ -537,7 +549,9 @@ void npce_full_screen(int on);
 #define NPCE_OVERLAYS 32
 void npce_overlay_set(uint32_t id, npce_image i, const float corners[6], float alpha);
 /* the game takes text: the system's on-screen keyboard where there is no
-   keyboard; what is typed reads with npce_text_read */
+   keyboard; what is typed while it is on reads with npce_text_read, and
+   nothing typed while it is off. Called in update, it holds from the next
+   update on, so a replay collects the same text */
 void npce_text_input(int on);
 
 #ifdef __cplusplus

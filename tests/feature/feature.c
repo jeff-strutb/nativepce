@@ -3,7 +3,8 @@
  * chosen by --part; tests/feature/feature.py runs the parts, compares runs and looks at the files they leave.
  * Prints "ok ..." or "FAIL ..." for each check and exits 1 on any failure.
  *
- *   --part replay    with --input tests/feature/replay.txt: each update's devices and text as tabled below; --log FILE
+ *   --part replay    with --input tests/feature/replay.txt: each update's devices and text as tabled below (text input
+ *                    on from update 6's input to update 10's: 1.2, typed text kept only while on); --log FILE
  *                    writes each update's input and the game's state, for runs to be compared; --jitter sleeps a
  *                    random while in update, draw and jobs (thread timing varied); --plant-time puts real time into
  *                    the state (a game made to depend on timing, to show the comparison fails); --window: the
@@ -16,7 +17,12 @@
  *                    on while the first waits, and the second is not written before it
  *   --part folder    one save, and npce_save_in_game_folder (--in-game asks for the game's folder; --expect 0 or 1;
  *                    --carried TEXT: what the save read before it is written, carried from the system's folder)
- *   --part asset     the packaged files read back, a missing one reported */
+ *   --part asset     the packaged files read back, a missing one reported
+ *   --part place     with --input tests/feature/place.txt (1.2): places given in the picture's pixels read back by
+ *                    npce_window_to_picture as given, at any window size (--aspect W/H opens the window at another
+ *                    shape); headless, their window pixels as worked out below; --log FILE writes what the game read
+ *   --part pause     npce_pause (api.md 1): in a window, no update while it is on, pictures going on, and no updates
+ *                    caught up after it is turned off from draw; headless, ignored */
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -42,6 +48,7 @@ static int failed, checks;
 
 static const char *part = "", *log_path, *fifo_path, *after_path, *carried;
 static int jitter, plant_time, windowed, in_game, expect_folder = -1;
+static float window_aspect;
 static FILE *log_file;
 
 /* ---- time and jitter (the test's own; never the game state's) ---- */
@@ -113,9 +120,8 @@ static void want(uint64_t u, npce_input *w, const char **text)
     memset(w, 0, sizeof *w);
     *text = "";
     switch (u) {
-    case 0: /* line 0: Z goes down, and types */
+    case 0: /* line 0: Z goes down; text input is off, so it types nothing, now or later */
         key(w, 0x5A, 1, 1, 0);
-        *text = "Z";
         break;
     case 1:
         key(w, 0x5A, 1, 0, 0);
@@ -159,7 +165,7 @@ static void want(uint64_t u, npce_input *w, const char **text)
         ctl(w, 4, 0x0100, -1, 1, 0, 0, 0, 0, 2);
         ctl(w, 5, 0, 0, 0, 0, 0, 1, 0, 2);
         break;
-    case 7: /* line 7: Return, H and I go down and type, in the order of their codes */
+    case 7: /* line 7: Return, H and I go down and type, in the order of their codes (text input on from update 6) */
     case 8:
         key(w, 0x0D, 1, u == 7, 0);
         key(w, 0x48, 1, u == 7, 0);
@@ -175,10 +181,9 @@ static void want(uint64_t u, npce_input *w, const char **text)
     case 10:
     case 11:
         break;
-    default: /* line 12, held to the end: Space (typed once), controller 2's second connection, the pointer still */
+    default: /* line 12, held to the end: Space, which types nothing (text input off from update 11), controller 2's
+                second connection, the pointer still */
         key(w, 0x20, 1, u == 12, 0);
-        if (u == 12)
-            *text = " ";
         ctl(w, 2, 0, 0.25f, 0.5f, 0, 0, 0, 0, 2);
         pointer(w, 10, 10, 0, 0, 4);
         break;
@@ -274,6 +279,11 @@ static void replay_update(const npce_input *in)
     fold(&world_x, sizeof world_x);
     fold(&world_y, sizeof world_y);
     fold(&job_sum, sizeof job_sum);
+    /* text input on in update 5 and off in update 10: kept from update 6's input to update 10's (api.md 7) */
+    if (u == 5)
+        npce_text_input(1);
+    if (u == 10)
+        npce_text_input(0);
     if (plant_time) {
         double t = npce_seconds();
         fold(&t, sizeof t);     /* PLANT (the game's, by --plant-time): real time in the game's state */
@@ -632,6 +642,177 @@ static void asset_part(void)
     CHECK(npce_asset_read(a, b, 10) == 0, "reading the missing file gives 0 bytes");
 }
 
+/* ---- places in the picture's pixels (api.md 7, 1.2), tests/feature/place.txt; the picture is replay_draw's ---- */
+typedef struct { int set, inside, buttons; int32_t px, py; float hx, hy; } place_want;
+typedef struct { int id, pic; int32_t px, py; float hx, hy; } finger_want;
+
+/* update u's pointer and fingers, from place.txt. A picture place: its pixel, and headless (the screen the window, a
+   pixel for a pixel: x = units / 4 of the screen's 1,088) the middle of the units it covers: lines 0-99 of the
+   picture 4 units a pixel from a left border of 8 (8 x 4 = 32 units), from line 100 2 units a pixel from a border of 16
+   (32 units); y the line's middle, 3 lines below the screen's top. A window place (pointer=, touch=): as given */
+static int place_table(uint64_t u, place_want *p, finger_want *f)
+{
+    memset(p, 0, sizeof *p);
+    if (u < 10)
+        return 0;                                    /* nothing held before line 10 */
+    if (u < 12) {                                    /* (0, 0): units 32-36, so x 34 / 4 = 8.5 */
+        *p = (place_want){ 1, 1, 1, 0, 0, 8.5f, 3.5f };
+        return 0;
+    }
+    if (u < 14) {                                    /* (255, 47): units 1,052-1,056: x 263.5 */
+        *p = (place_want){ 1, 1, 0, 255, 47, 263.5f, 50.5f };
+        return 0;
+    }
+    if (u < 16) {                                    /* (511, 100): 2 units a pixel, units 1,054-1,056: x 263.75 */
+        *p = (place_want){ 1, 1, 2, 511, 100, 263.75f, 103.5f };
+        return 0;
+    }
+    if (u < 18) {                                    /* (184, 223): units 400-402: x 100.25; fingers (0, 100): units
+                                                        32-34, x 8.25; (128, 60): units 544-548, x 136.5 */
+        *p = (place_want){ 1, 1, 0, 184, 223, 100.25f, 226.5f };
+        f[0] = (finger_want){ 3, 1, 0, 100, 8.25f, 103.5f };
+        f[1] = (finger_want){ 4, 1, 128, 60, 136.5f, 63.5f };
+        return 2;
+    }
+    if (u < 20) {                                    /* (256, 10): past line 10's 256 pixels: not over the window */
+        *p = (place_want){ 1, 0, 1, 0, 0, 0, 0 };
+        return 0;
+    }
+    if (u < 22) {                                    /* window pixels, as given, at any window size */
+        *p = (place_want){ 0, 1, 1, 0, 0, 100.0f, 50.0f };
+        f[0] = (finger_want){ 5, 0, 0, 0, 10.0f, 20.0f };
+        return 1;
+    }
+    if (u < 24) {                                    /* (37, 150): units 106-108, x 26.75; a window finger; (300, 150):
+                                                        units 632-634, x 158.25 */
+        *p = (place_want){ 1, 1, 0, 37, 150, 26.75f, 153.5f };
+        f[0] = (finger_want){ 6, 0, 0, 0, 30.0f, 40.0f };
+        f[1] = (finger_want){ 7, 1, 300, 150, 158.25f, 153.5f };
+        return 2;
+    }
+    return 0;                                        /* line 24: nothing held */
+}
+
+static void place_update(const npce_input *in)
+{
+    const uint64_t u = npce_updates();
+    place_want p;
+    finger_want f[10];
+    int nf = place_table(u, &p, f), k;
+    int32_t px = -1, py = -1;
+    const int r = npce_window_to_picture(in->pointer.x, in->pointer.y, &px, &py);
+    CHECK(in->pointer.inside == p.inside && in->pointer.buttons == p.buttons, "update %llu: pointer inside %d buttons %d, want %d %d",
+          (unsigned long long)u, in->pointer.inside, in->pointer.buttons, p.inside, p.buttons);
+    if (p.set && p.inside) {
+        CHECK(r == 1 && px == p.px && py == p.py, "update %llu: the pointer at window (%g, %g) is the picture's (%d, %d) (%d), want (%d, %d)",
+              (unsigned long long)u, in->pointer.x, in->pointer.y, px, py, r, p.px, p.py);
+        if (!windowed)
+            CHECK(in->pointer.x == p.hx && in->pointer.y == p.hy, "update %llu: headless, the pointer at (%g, %g), want (%g, %g)",
+                  (unsigned long long)u, in->pointer.x, in->pointer.y, p.hx, p.hy);
+    } else if (!p.set && p.inside) {
+        CHECK(in->pointer.x == p.hx && in->pointer.y == p.hy, "update %llu: the window pointer at (%g, %g), want (%g, %g) as given",
+              (unsigned long long)u, in->pointer.x, in->pointer.y, p.hx, p.hy);
+    }
+    CHECK(in->touches == nf, "update %llu: %d fingers, want %d", (unsigned long long)u, in->touches, nf);
+    for (k = 0; k < nf && k < in->touches; k++) {
+        int32_t fx = -1, fy = -1;
+        const int fr = npce_window_to_picture(in->touch[k].x, in->touch[k].y, &fx, &fy);
+        CHECK(in->touch[k].id == f[k].id, "update %llu: finger %d id %d, want %d", (unsigned long long)u, k, in->touch[k].id, f[k].id);
+        if (f[k].pic) {
+            CHECK(fr == 1 && fx == f[k].px && fy == f[k].py, "update %llu: finger %d at (%g, %g) is the picture's (%d, %d), want (%d, %d)",
+                  (unsigned long long)u, k, in->touch[k].x, in->touch[k].y, fx, fy, f[k].px, f[k].py);
+            if (!windowed)
+                CHECK(in->touch[k].x == f[k].hx && in->touch[k].y == f[k].hy, "update %llu: headless, finger %d at (%g, %g), want (%g, %g)",
+                      (unsigned long long)u, k, in->touch[k].x, in->touch[k].y, f[k].hx, f[k].hy);
+        } else {
+            CHECK(in->touch[k].x == f[k].hx && in->touch[k].y == f[k].hy, "update %llu: window finger %d at (%g, %g), want (%g, %g) as given",
+                  (unsigned long long)u, k, in->touch[k].x, in->touch[k].y, f[k].hx, f[k].hy);
+        }
+    }
+    /* what the game reads, the same at any window size: the picture's places, and window places as given */
+    if (log_file) {
+        fprintf(log_file, "%llu inside %d buttons %d", (unsigned long long)u, in->pointer.inside, in->pointer.buttons);
+        if (p.set && in->pointer.inside)
+            fprintf(log_file, " picture %d %d (%d)", px, py, r);
+        else if (in->pointer.inside)
+            fprintf(log_file, " window %a %a", in->pointer.x, in->pointer.y);
+        for (k = 0; k < in->touches; k++) {
+            int32_t fx = -1, fy = -1;
+            if (k < nf && f[k].pic) {
+                const int fr = npce_window_to_picture(in->touch[k].x, in->touch[k].y, &fx, &fy);
+                fprintf(log_file, " finger %d picture %d %d (%d)", in->touch[k].id, fx, fy, fr);
+            } else {
+                fprintf(log_file, " finger %d window %a %a", in->touch[k].id, in->touch[k].x, in->touch[k].y);
+            }
+        }
+        fprintf(log_file, "\n");
+    }
+    /* where the window put them: differs with the window's size, as it must */
+    if (u == 12 || u == 16 || u == 22)
+        printf("at update %llu: the pointer at window (%.3f, %.3f) in a window of %d x %d\n", (unsigned long long)u, in->pointer.x,
+               in->pointer.y, npce_display_info().width, npce_display_info().height);
+}
+
+/* ---- npce_pause (api.md 1): the system's suspension ---- */
+#define PAUSE_AT 30u
+static uint64_t pause_updates_seen;        /* the last update run */
+static int pause_on, pause_done;
+static uint32_t paused_pictures, burst, pictures_after;
+static double paused_since;
+static uint64_t updates_at_last_picture;
+
+static void pause_update(void)
+{
+    const uint64_t u = npce_updates();
+    CHECK(!pause_on || !windowed, "update %llu ran while npce_pause was on, in a window", (unsigned long long)u);
+    pause_updates_seen = u;
+    if (u == PAUSE_AT) {
+        npce_pause(1);
+        pause_on = 1;
+        paused_since = now_s();
+    }
+}
+
+static void pause_draw(void)
+{
+    const uint64_t n = npce_updates();
+    if (pause_on && windowed) {
+        /* no update runs: every picture while paused comes after update 30, so npce_updates() stays 31 */
+        CHECK(n == PAUSE_AT + 1, "a picture while paused: %llu updates, want %u", (unsigned long long)n, PAUSE_AT + 1);
+        paused_pictures++;
+        /* turned off from draw, the only call the game still gets, once 30 pictures and half a second have passed */
+        if (paused_pictures >= 30 && now_s() - paused_since >= 0.5) {
+            npce_pause(0);
+            pause_on = 0;
+            pause_done = 1;
+            updates_at_last_picture = n;
+        }
+    } else if (pause_done && pictures_after < 60) {
+        /* after it: the game's time went on from where it stopped, so no more than a picture's worth of updates
+           between two pictures (a clock that ran on while paused would catch up 0.25 s, 15 updates, at once) */
+        if (n - updates_at_last_picture > burst)
+            burst = (uint32_t)(n - updates_at_last_picture);
+        updates_at_last_picture = n;
+        pictures_after++;
+    }
+}
+
+static void pause_end(void)
+{
+    if (!strcmp(part, "pause")) {
+        if (windowed) {
+            CHECK(pause_done && paused_pictures >= 30, "paused: %u pictures drawn while no update ran (want at least 30), %s",
+                  paused_pictures, pause_done ? "turned off from draw" : "never turned off");
+            CHECK(pictures_after >= 10 && burst <= 3, "after it: at most %u updates between two of %u pictures, want at most 3 "
+                  "(nothing caught up)", burst, pictures_after);
+            printf("paused for %u pictures; after it, at most %u updates between two pictures\n", paused_pictures, burst);
+        } else {
+            CHECK(pause_updates_seen == 89 && pause_on, "headless: updates ran to %llu with npce_pause on from update %u, want 89 "
+                  "(a run with no real time ignores it)", (unsigned long long)pause_updates_seen, PAUSE_AT);
+        }
+    }
+}
+
 /* ---- the game ---- */
 static void init(void)
 {
@@ -675,14 +856,20 @@ static void update(const npce_input *in)
         }
     } else if (!strcmp(part, "block")) {
         block_update();
+    } else if (!strcmp(part, "place")) {
+        place_update(in);
+    } else if (!strcmp(part, "pause")) {
+        pause_update();
     }
 }
 
 static void draw(float between)
 {
     (void)between;
-    if (!strcmp(part, "replay"))
+    if (!strcmp(part, "replay") || !strcmp(part, "place"))
         replay_draw();
+    else if (!strcmp(part, "pause"))
+        pause_draw();
 }
 
 int main(int argc, char **argv)
@@ -710,10 +897,14 @@ int main(int argc, char **argv)
             windowed = 1;
         else if (!strcmp(argv[i], "--in-game"))
             in_game = 1;
+        else if (!strcmp(argv[i], "--aspect") && i + 1 < argc)
+            window_aspect = (float)atof(argv[++i]);
     }
     jitter_state = (unsigned)(now_s() * 1e6);
     game.save_in_game_folder = in_game;
+    game.window_aspect = window_aspect;
     r = npce_run(&game, argc, argv);
+    pause_end();
     if (!strcmp(part, "block"))
         block_end();
     if (log_file)

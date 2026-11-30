@@ -63,10 +63,7 @@
 #define Q 39375000LL                /* tu a sample */
 #define BURST_NUM 39375000LL        /* the PSG's count: 11 / 39,375,000 s (315/88 MHz) */
 #define MAX_SVOICES 256
-/* ADPCM's base rate in thousandths of a hertz: n plays at it / (16 - n). OPEN (A-3): 32,000 Hz ([MAC-PCE]), about
-   32,088 ([AP-5205]: 1.5402 MHz measured on the hardware, / 48) or about 31,980 (the schematic's 9.21 MHz / 6 / 48).
-   Provisional: the hardware measurement, 1,540,200 / 48 = 32,087.5 Hz */
-#define ADPCM_BASE_MHZ 32087500ULL
+/* ADPCM's base rate: n plays at NPCE_ADPCM_BASE_MHZ (npce.h, the one value, which a game reads too) / (16 - n) */
 
 typedef struct {
     const uint8_t *data;
@@ -117,7 +114,7 @@ typedef struct {
 } Voice;
 
 static const Sample *_Atomic samples[MAX_SAMPLES];
-static uint32_t nsamples = 1, used_bytes;
+static uint32_t nsamples = 1, used_bytes;   /* used_bytes: the ADPCM samples' (npce_sound_limits) */
 static _Atomic uint32_t limit_voices, limit_bytes, limit_svoices;
 static SVoice svoice[MAX_SVOICES];
 static int nsvoices;
@@ -751,9 +748,14 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
         eng_report(call, "format %d", (int)f);
         return r;
     }
-    if (!data || !size || (f == NPCE_SAMPLE_PCM16 && size % 2) || nsamples == MAX_SAMPLES ||
-        (lim && used_bytes + size > lim)) {
-        eng_report(call, "%u bytes (%u of the limit %u used)", size, used_bytes, lim);
+    if (!data || !size || (f == NPCE_SAMPLE_PCM16 && size % 2) || nsamples == MAX_SAMPLES) {
+        eng_report(call, "%u bytes, format %d", size, (int)f);
+        return r;
+    }
+    /* the limit is the console's ADPCM memory (A-1): ADPCM samples alone count against it */
+    if (f == NPCE_SAMPLE_ADPCM && lim && (uint64_t)used_bytes + size > lim) {
+        eng_report(call, "%u bytes of ADPCM would make the ADPCM samples %llu bytes, past the limit of %u", size,
+                   (unsigned long long)used_bytes + size, lim);
         return r;
     }
     if (f == NPCE_SAMPLE_STEPS)
@@ -771,7 +773,8 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     s->size = size;
     s->count = f == NPCE_SAMPLE_PCM16 ? size / 2 : f == NPCE_SAMPLE_ADPCM ? 2 * size : size;
     s->format = (uint8_t)f;
-    used_bytes += size;
+    if (f == NPCE_SAMPLE_ADPCM)
+        used_bytes += size;
     atomic_store(&samples[nsamples], s);
     r.id = nsamples++;
     return r;
@@ -1106,7 +1109,7 @@ void npce_voice_play(uint32_t v, const npce_voice *p)
         den = p->rate_mhz;
     } else {                                                /* the console's n: the base / (16 - n) (A-3) */
         num = whole * (uint64_t)(16 - p->adpcm_rate);
-        den = ADPCM_BASE_MHZ;
+        den = NPCE_ADPCM_BASE_MHZ;
     }
     x->s = smp;
     x->start = p->start;

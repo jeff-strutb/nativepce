@@ -130,8 +130,10 @@ void npce_full_screen(int on)
 
 void npce_text_input(int on)
 {
-    if (eng_on("npce_text_input", ENG_GAME))
+    if (eng_on("npce_text_input", ENG_GAME)) {
+        eng_input_text_on(on != 0);
         host_text_input(on);
+    }
 }
 
 /* ---- the render thread ---- */

@@ -10,7 +10,14 @@ fail the check it is planted for.
 
 What each check must give (worked out by hand in feature.c or below):
 - replay: every update's keys, eight controllers, sticks, triggers, pointer (movement too), fingers and typed text
-  as tabled in feature.c; the picture under 13 window pixels; two runs of the same file write the same log
+  as tabled in feature.c (1.2: typed text kept only while text input is on, from update 6's input to update 10's, so
+  Z before it and Space after it never appear); the picture under 13 window pixels; two runs of the same file write the
+  same log
+- places in the picture's pixels (1.2, place.txt): headless, the window pixels worked out by hand (the border and both
+  pixel widths); in the app (--app) in windows of two shapes, the picture's places read back by npce_window_to_picture as
+  given; the three runs' logs of what the game read the same, and window pixels as given unchanged
+- npce_pause (api.md 1): headless ignored (the updates run on); in the app, no update while on, pictures going on, turned
+  off from draw, and nothing caught up after
 - timing: the log of a run with random sleeps in update, draw and jobs, under a busy machine, and (--app) of the
   window's run in real time, the same as the plain run's, byte for byte
 - saves: written in one run, read back byte for byte in the next; a deleted and a never-written save missing; the
@@ -32,6 +39,7 @@ import remote     # NPCE_REMOTE=target.json: the check run on another machine (t
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.join(ROOT, "tests", "feature")
 REPLAY = os.path.join(HERE, "replay.txt")
+PLACE = os.path.join(HERE, "place.txt")
 ASSETS = os.path.join(HERE, "assets")
 GAME_ID = "npce-feature"
 SYSTEM_DIR = os.path.expanduser(f"~/Library/Application Support/{GAME_ID}")
@@ -113,6 +121,46 @@ def replay_checks(exe, out):
         logs.append(log)
     say(same_file(logs[0], logs[1]), f"the same file twice: the two logs the same ({UPDATES} updates)")
     return logs[0]
+
+
+def place_checks(exe, out, app):
+    print("\n-- places in the picture's pixels (api.md 7, 1.2) --")
+    cwd = os.path.join(out, "place")
+    fresh(cwd)
+    log = os.path.join(cwd, "headless.log")
+    rc, so, se = game_part(exe, "place", headless(["--input", PLACE, "--log", log], 30), cwd,
+                           "headless: each place's window pixels as worked out, and read back as given")
+    say("update 18: picture_pointer=256,10 is on no pixel of the picture" in se,
+        "a place on no pixel reported: " + next((l for l in se.splitlines() if "picture_pointer" in l), "(no line)"))
+    if not app:
+        return
+    at = []
+    for aspect, shape in (("0", "4:3, the picture's sides bare"), ("1", "square, above and below bare")):
+        wlog = os.path.join(cwd, f"window{aspect}.log")
+        rc, so, se = game_part(app_exe(app), "place", ["--input", PLACE, "--log", wlog, "--window", "--aspect", aspect,
+                                                      "--updates", "30"], cwd, f"in a window {shape}: read back as given",
+                               env_extra={"PORT_NOACTIVATE": "1"}, timeout=120)
+        lines = [l for l in so.splitlines() if l.startswith("at update")]
+        for l in lines:
+            print("     " + l)
+        at.append(lines)
+        say(same_file(wlog, log), f"window {shape}: what the game read the same as headless, update by update")
+    say(len(at) == 2 and len(at[0]) == 3 and all(a != b for a, b in zip(at[0], at[1])),
+        "the two windows put the same picture places at other window pixels")
+
+
+def pause_checks(exe, out, app):
+    print("\n-- npce_pause, the system's suspension (api.md 1) --")
+    cwd = os.path.join(out, "pause")
+    fresh(cwd)
+    game_part(exe, "pause", headless([], 90), cwd, "headless: ignored, the updates run on to the end")
+    if app:
+        rc, so, se = game_part(app_exe(app), "pause", ["--window", "--updates", "90"], cwd,
+                               "in a window: no update while on, pictures on, turned off from draw, nothing caught up",
+                               env_extra={"PORT_NOACTIVATE": "1"}, timeout=120)
+        for l in so.splitlines():
+            if l.startswith("paused for"):
+                print("     " + l)
 
 
 class LocalBusy:
@@ -415,9 +463,37 @@ def prove(a, out, plain_log):
                           "    if (1)\n        return \".\";   /* PLANT: the working folder, not the package */\n")],
          "the headless host reading the working folder, not the program's package", lambda e, o: asset_checks(e, o)),
     ]
+    plants += [
+        ("text-while-off", [(D + "input.c", "    if (!text_on)\n        return;\n", "    /* PLANT: kept while off too */\n")],
+         "typed text kept while text input is off", lambda e, o: replay_checks(e, o)),
+        ("text-off-ignored", [(D + "input.c", "void eng_input_text_on(int on) { text_on = on; }",
+                               "void eng_input_text_on(int on) { text_on |= on; }   /* PLANT: off ignored */")],
+         "text input never turned off", lambda e, o: replay_checks(e, o)),
+        ("place-border", [(D + "picture.c", "            *fx = ((double)lo + (double)hi) / 2.0 / (double)last_uw;",
+                           "            *fx = ((double)lo + (double)hi) / 2.0 / (double)last_uw - (double)(st->border_left * units)"
+                           " / (double)last_uw;   /* PLANT: the border left out */")],
+         "a picture place's window pixel without the line's border", lambda e, o: place_checks(e, o, None)),
+        ("pause-headless", [(D + "loop.c", "        one_update();\n        eng_sound_advance(updates, game.update_hz);",
+                             "        if (paused)\n            break;   /* PLANT: a headless run stopped by npce_pause */\n"
+                             "        one_update();\n        eng_sound_advance(updates, game.update_hz);")],
+         "a headless run stopping at npce_pause, where it must ignore it", lambda e, o: pause_checks(e, o, None)),
+    ]
     if a.app:
         plants.append(("app-folder", [("src/host/macos/host_macos.m", '"%s/%s-save"', '"%s/%s-saves" /* PLANT */')],
                        "the macOS game folder named <id>-saves", "app"))
+        plants.append(("place-view", [(D + "input.c", "    *x = (float)(vx + fx * vw);", "    *x = (float)(fx * vw);   /* PLANT: the view's offset in the window left out */")],
+                       "a picture place's window pixel without the picture's place in the window",
+                       ("app", lambda ap, o: place_checks(a.feature, o, ap))))
+        # the loop keeps updates from running while paused two ways, each enough alone (it skips them, and the game's
+        # clock stands still), so the first plant takes away both
+        plants.append(("pause-updates", [(D + "loop.c", "        if (!paused) {\n            if (now > DUE(updates) + MAX_BACKLOG_NS) {",
+                                          "        if (1) {   /* PLANT: updates while paused */\n            if (now > DUE(updates) + MAX_BACKLOG_NS) {"),
+                                         (D + "loop.c", "    return (paused ? paused_at : host_ticks_ns()) - paused_total;",
+                                          "    return host_ticks_ns() - paused_total;   /* PLANT: the clock not stopped */")],
+                       "updates running while npce_pause is on", ("app", lambda ap, o: pause_checks(a.feature, o, ap))))
+        plants.append(("pause-catch-up", [(D + "loop.c", "        paused_total += host_ticks_ns() - paused_at;\n",
+                                           "        ;   /* PLANT: the time paused not taken off the game's clock */\n")],
+                       "the time paused caught up after it", ("app", lambda ap, o: pause_checks(a.feature, o, ap))))
     ok = True
     # the game's own plant: real time in its state, with timing varied
     saved = failures
@@ -446,6 +522,9 @@ def prove(a, out, plain_log):
             if fn == "app":
                 app = plant_tree(out, name, patches, app=True)
                 app_checks(app, os.path.join(out, "plant", name, "run"))
+            elif isinstance(fn, tuple):
+                app = plant_tree(out, name, patches, app=True)
+                fn[1](app, os.path.join(out, "plant", name, "run"))
             else:
                 exe = plant_tree(out, name, patches)
                 fn(exe, os.path.join(out, "plant", name, "run"))
@@ -477,6 +556,8 @@ def main():
     timing_checks(a.feature, out, plain, a.app)
     save_checks(a.feature, out)
     asset_checks(a.feature, out)
+    place_checks(a.feature, out, a.app)
+    pause_checks(a.feature, out, a.app)
     if a.app:
         app_checks(a.app, out)
     clean = not failures

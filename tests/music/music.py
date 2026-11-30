@@ -12,8 +12,10 @@ file at its own rate runs the mix at that rate (NPCE_DEV_SOUND_RATE). What each 
 in README, Checks.
 
 --prove builds the engine with one fault planted in a copy of its source, for each fault, and each must fail its check:
-a wrong ADPCM step, a loop point one frame late, a decoder returning short (losing a frame); and a decoder returning
-short without losing anything, which must still pass.
+a wrong ADPCM step, a loop point one frame late, a decoder returning short (losing a frame), the engine playing ADPCM
+by a base of its own rather than npce.h's NPCE_ADPCM_BASE_MHZ, the ADPCM limit counting every sample; and must still
+pass: a decoder returning short without losing anything, and npce.h's constant changed (the engine follows it: one
+value).
 """
 import argparse, array, hashlib, math, os, re, shutil, struct, subprocess, sys, time, wave
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -30,7 +32,6 @@ import sound  # noqa: E402  (stage 6's measures)
 HZ = 60                 # the check program's updates a second
 TICK = 240              # its music code's ticks a second, for the voices
 FS = 48000              # the headless rate (api.md 10)
-ADPCM_BASE = Fraction(32087500, 1000)   # the engine's provisional A-3 base rate, Hz
 
 failures = []
 
@@ -73,7 +74,9 @@ def run(player, outdir, name, script, updates, rate=FS, resdir=None, env_extra=N
     reads = [l.split() for l in p.stdout.splitlines() if l.startswith("R ")]
     vreads = [l.split() for l in p.stdout.splitlines() if l.startswith("V ")]
     opens = {int(l.split()[1]): int(l.split()[2]) for l in p.stdout.splitlines() if l.startswith("open ")}
-    return dict(l=a[0::2], r=a[1::2], reads=reads, vreads=vreads, opens=opens, stderr=p.stderr, wall=wall, path=snd)
+    base = [int(l.split()[1]) for l in p.stdout.splitlines() if l.startswith("adpcm_base ")]
+    return dict(l=a[0::2], r=a[1::2], reads=reads, vreads=vreads, opens=opens, stderr=p.stderr, wall=wall, path=snd,
+                base=base[0] if base else None)
 
 
 # ---- material ----
@@ -605,7 +608,8 @@ def adpcm_checks(a, outdir):
         f"all heard as the rule decodes them; the decode within {err:.1f} of the signal's {sigp:.0f} RMS "
         f"({20 * math.log10(sigp / err):.1f} dB)" + (f" -- code {bad[0]} differs" if bad else ""))
 
-    # the sixteen rates: a 64-code triangle (32 code 3, 32 code B, index 0 throughout: +-14 a code), looped, at each n;
+    # the sixteen rates against NPCE_ADPCM_BASE_MHZ (npce.h, 1.2) as the program was built with it, which a game times a
+    # play by: a 64-code triangle (32 code 3, 32 code B, index 0 throughout: +-14 a code), looped, at each n;
     # its period is 64 codes. Measured as the span of its upward crossings of its mean over whole cycles, 2 s in the
     # middle of 2.5 s: an upward crossing falls on one edge of the staircase each cycle, read to within +-0.3 of a
     # sample (the spread of its cycles), so the span resolves 2 x 0.3 / 96,000 = 6.3e-6: held within 1e-5. (Its downward
@@ -620,16 +624,19 @@ def adpcm_checks(a, outdir):
     x = list(res["l"])
     worst = 0
     rows = []
+    if res["base"] is None:
+        raise RuntimeError("adpcm-rates: music_check printed no adpcm_base")
+    base = Fraction(res["base"], 1000)
     for n in range(16):
         s0 = n * seg * FS // TICK
-        want = float(ADPCM_BASE / (16 - n))
+        want = float(base / (16 - n))
         c = sound.crossings(x, s0 + FS // 4, s0 + FS // 4 + 2 * FS, True)
         got = 64 * FS * (len(c) - 1) / (c[-1] - c[0])
         e = got / want - 1
         worst = max(worst, abs(e))
         rows.append(f"n={n}: {got:.3f} Hz ({e:+.1e})")
-    say(worst < 1e-5, "ADPCM's sixteen rates, measured (64 codes a cycle), each within 1e-5 of 32,087.5 / "
-        "(16 - n) Hz: " + "; ".join(rows))
+    say(worst < 1e-5, f"ADPCM's sixteen rates, measured (64 codes a cycle), each within 1e-5 of NPCE_ADPCM_BASE_MHZ "
+        f"({float(base):,} Hz, as the game was built) / (16 - n): " + "; ".join(rows))
     say(worst < 1e-5, "ADPCM loop with no gap: each pass of the 64 codes is one period of the triangle, so a gap of one "
         "code at the joins would read 1.6% low at every rate")
 
@@ -723,18 +730,37 @@ def adpcm_checks(a, outdir):
     say(worst < 1e-6 and tail < 1e-9, f"voice fade 255 to 0 in 100 ms: even, each sample within {worst:.2g} of the "
         f"line, silent after ({tail:.2g})")
 
-    # the limits: one sample voice, and 64 KB of sample memory, as the console's
+    limit_checks(a, outdir)
+
+
+def limit_checks(a, outdir):
+    """the limits: one sample voice, and the console's 64 KB of ADPCM memory, which counts ADPCM samples alone (1.2; a
+    debug build ends the run at a refused call, so a run that loads everything ends with exit 0 and says nothing)"""
+    tri = adpcm.pack([3] * 32 + [0xB] * 32)
+    pcm = "00" * 200000                      # 200,000 bytes of 16-bit samples, past 64 KB alone
+    steps = "00" * 70000                     # 70,000 steps, the same
     for name, lines, expect in (
         ("limit-voices", [f"music {TICK}", "limits 0 1 0", f"sample 1 0 {vhex(tri)}",
                           "T 0 voice_play 1 1 0 0 0 15 0"], "sample voice 1 (the limit 1"),
-        ("limit-bytes", ["limits 0 0 65536", f"sample 1 0 {'00' * 65536}", f"sample 2 0 {'00' * 1}"],
-         "of the limit 65536 used")):
+        ("limit-adpcm-room", ["limits 0 0 65536", f"sample 1 2 {pcm}", f"sample 2 0 {'00' * 65536}", f"sample 3 1 {steps}"],
+         None),
+        ("limit-adpcm", ["limits 0 0 65536", f"sample 1 2 {pcm}", f"sample 2 0 {'00' * 65536}", f"sample 3 1 {steps}",
+                         f"sample 4 0 {'00' * 1}"],
+         "npce_sample_load: 1 bytes of ADPCM would make the ADPCM samples 65537 bytes, past the limit of 65536")):
         sp = os.path.join(outdir, name + ".script")
+        os.makedirs(outdir, exist_ok=True)
         with open(sp, "w") as f:
             f.write("\n".join(lines) + "\n")
         p = subprocess.run([a.player, "--script", sp, "--headless", "--updates", "5"], capture_output=True, text=True,
                            timeout=60)
-        say(p.returncode != 0 and expect in p.stderr, f"{name}: reported ('{expect}'), as a call past a limit is")
+        if expect is None:
+            say(p.returncode == 0 and "npce_sample_load" not in p.stderr,
+                f"{name}: 200,000 bytes of 16-bit samples, 64 KB of ADPCM and 70,000 steps all loaded under a limit of "
+                f"65,536 (exit {p.returncode}" + (f"; {p.stderr.strip()[-200:]}" if p.stderr.strip() else "") + ")")
+        else:
+            got = next((l.replace("nativepce: ", "", 1) for l in p.stderr.splitlines() if "npce_sample_load" in l
+                        or "sample voice" in l), "(no line)")
+            say(p.returncode != 0 and expect in p.stderr, f"{name}: refused and reported: {got}")
 
 
 # ---- faults planted in a copy of the engine ----
@@ -783,6 +809,19 @@ def prove(a, cases, outdir):
                     "    float *in = lr;\n    uint32_t i;\n    if (n > 1)\n        n /= 2;   /* PLANT: short reads, nothing lost */\n")],
          "a decoder returning short, losing nothing (must PASS)",
          lambda pa: music_checks(pa, cases, os.path.join(outdir, "p-split"))),
+        ("own-base", [("src/engine/sound.c", "        den = NPCE_ADPCM_BASE_MHZ;",
+                       "        den = 32000000u;   /* PLANT: a base of the engine's own, 32,000 Hz */")],
+         "the engine playing ADPCM by a base of its own, not npce.h's",
+         lambda pa: adpcm_checks(pa, os.path.join(outdir, "p-own-base"))),
+        ("header-base", [("include/npce/npce.h", "#define NPCE_ADPCM_BASE_MHZ 32087500u",
+                          "#define NPCE_ADPCM_BASE_MHZ 32000000u   /* PLANT: the constant changed */")],
+         "npce.h's constant changed: the engine plays by it and the check measures against it (must PASS)",
+         lambda pa: adpcm_checks(pa, os.path.join(outdir, "p-header-base"))),
+        ("limit-all", [("src/engine/sound.c", "    if (f == NPCE_SAMPLE_ADPCM && lim && (uint64_t)used_bytes + size > lim) {",
+                        "    if (lim && (uint64_t)used_bytes + size > lim) {   /* PLANT: every sample counted */"),
+                       ("src/engine/sound.c", "    if (f == NPCE_SAMPLE_ADPCM)\n        used_bytes += size;",
+                        "    used_bytes += size;   /* PLANT */")],
+         "the ADPCM limit counting every sample", lambda pa: limit_checks(pa, os.path.join(outdir, "p-limit-all"))),
     ]
     ok = True
     for name, patches, what, fn in plants:
@@ -799,7 +838,7 @@ def prove(a, cases, outdir):
             print("FAIL " + str(e)[:300])
         got = failures
         failures = saved
-        if name == "split":
+        if name in ("split", "header-base"):
             good = not got
             print(("ok   " if good else "FAIL ") + f"[{name}] passes, as it must ({len(got)} failures)")
         else:

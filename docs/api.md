@@ -1,4 +1,4 @@
-# NativePCE's API, version 1.1
+# NativePCE's API, version 1.2
 
 **Status: written at stage 1 (2026-11-29), for the maintainer's review; built since.** Stage 0's loop, jobs, input,
 saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run as nativeshvc's do; the picture (section 3) is
@@ -57,6 +57,13 @@ int npce_run(const npce_game *game, int argc, char **argv);   /* returns at exit
 - `npce_updates()` returns the number of updates since `init`, and `npce_seconds()` returns real time, for a game that
   wants them. Using real time in game logic makes it non-deterministic, which is the game's own choice (principle 8).
 - `npce_quit()` ends the run once the current call to the game returns.
+- **`npce_pause(1)` is the system's suspension of the game,** not a game's pause screen. While it is on the engine calls
+  no `update`, so no input reaches the game and the player cannot end it through the game's controls; the game's clock
+  stops with it, so `npce_pause(0)` goes on from the update where it stopped and nothing is caught up. `draw` goes on,
+  one call a picture, and is where the game turns it off. A headless run, which has no real time, ignores it: its
+  updates are counted, not timed (section 10). **A game's own pause** (a screen the player opens and leaves with a key
+  or button) is the game's own state: its `update` runs on, reads the input that ends the pause, and leaves the game's
+  play where it was; so it replays like the rest of the game. Both examples pause so (`examples/*/README.md`).
 
 ## 2. Threads and jobs
 
@@ -243,7 +250,11 @@ npce_sprite_events npce_sprites_events(uint8_t set);
   (not 0, within the picture, among the sprites the console's limit keeps): -1 for none. It is worked out on the game
   thread from the list and the tile sets' texels, only when called, and never read back from the GPU (section 2,
   determinism). The rules' timing is OPEN (`hardware-rules.md` V-19, V-20); a game that answered the console's interrupt
-  on that line uses the line given.
+  on that line uses the line given. It answers for one drawn picture's list: called from `update` it answers for the
+  last picture drawn, and which picture that was depends on timing (pictures come with the display, and an update that
+  catches up has none of its own: section 1). So its answer kept in game state does not replay exactly, in a game that
+  interpolates or one that does not. It serves a converted game that read the console's status as the console gave it;
+  a game that needs its collisions in a replayed state works them out from its own state.
 - `x_sub`, `y_sub` are 256ths of a pixel added where the sprite is drawn; the line rules go by the whole place.
 
 ### 3.5 SuperGrafx
@@ -466,9 +477,9 @@ perspective, cut correctly at the near plane: the clipper weighs each end by its
 npce_display npce_display_info(void);   /* window pixels, scale, safe area, refresh rate, keyboard present, full screen */
 void npce_full_screen(int on);            /* the window full screen, or a window */
 void npce_overlay_set(uint32_t id, npce_image i, const float corners[6], float alpha);   /* the game's UI over the picture */
-void npce_text_input(int on);             /* the system's on-screen keyboard where there is no keyboard */
-uint32_t npce_text_read(char *buffer, uint32_t max);   /* what has been typed since the last read */
-void npce_pause(int on);                  /* the engine stops calling update; draw goes on */
+void npce_text_input(int on);             /* the game takes text: typed text is kept while on; the system's keyboard where there is none */
+uint32_t npce_text_read(char *buffer, uint32_t max);   /* what has been typed, while text input was on, since the last read */
+void npce_pause(int on);                  /* the system's suspension: no update, so no input, until draw turns it off (section 1) */
 ```
 
 Drawing at any window size and shape, fullscreen and the window itself are the engine's: the picture is drawn at the
@@ -516,7 +527,8 @@ voice 0, and its noise voices 5 and 6 are 4 and 5.
 typedef enum { NPCE_SAMPLE_ADPCM, NPCE_SAMPLE_STEPS, NPCE_SAMPLE_PCM16 } npce_sample_format;
 npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format f);
 typedef struct npce_sound_limits { uint16_t psg_voices, sample_voices; uint32_t sample_bytes; } npce_sound_limits;
-void npce_sound_limits_set(const npce_sound_limits *l);   /* 6, 1 and 65,536 the console's; 0 none, the default */
+void npce_sound_limits_set(const npce_sound_limits *l);   /* 6, 1 and 65,536 the console's; 0 none, the default;
+                                                             sample_bytes counts the ADPCM samples alone */
 void npce_music_send(const void *message, uint32_t size);   /* game thread to music code; one way */
 ```
 
@@ -525,7 +537,10 @@ void npce_music_send(const void *message, uint32_t size);   /* game thread to mu
 - `NPCE_SAMPLE_STEPS` is a byte a step, 0-31: what a game wrote to a PSG voice in direct mode, one value at a time
   (P-4). `NPCE_SAMPLE_PCM16` is 16-bit signed, for new sound.
 - **Limits** are settings: the PSG's six voices, the one ADPCM unit, its 64 KB (P-1, A-1). By default none: voices
-  are numbered from 0 up to any count, samples any size.
+  are numbered from 0 up to any count, samples any size. `sample_bytes` is the console's ADPCM memory: it counts the
+  bytes of the `NPCE_SAMPLE_ADPCM` samples loaded, and a load that would take them past it is refused and reported
+  ("N bytes of ADPCM would make the ADPCM samples M bytes, past the limit of L"). Step and 16-bit samples, which the
+  console's ADPCM memory never held, are not counted (1.2 corrects the engine, which counted them).
 
 ### 6.2 The music code
 
@@ -588,9 +603,10 @@ typedef struct npce_voice {
     npce_sample sample;
     uint32_t start, length;     /* in the sample's units: ADPCM codes (two a byte), steps, PCM samples; length 0: to its end */
     uint32_t rate_mhz;          /* thousandths of a hertz; 0 with ADPCM: adpcm_rate */
-    uint8_t  adpcm_rate;        /* 0-15, the console's */
+    uint8_t  adpcm_rate;        /* 0-15, the console's: NPCE_ADPCM_BASE_MHZ / (16 - n) */
     uint8_t  end;               /* NPCE_END_STOP, _ON, _LOOP */
 } npce_voice;
+#define NPCE_ADPCM_BASE_MHZ 32087500u   /* 1.2: the base rate adpcm_rate plays by, in thousandths of a hertz */
 void npce_voice_play(uint32_t v, const npce_voice *voice);
 void npce_voice_stop(uint32_t v);
 void npce_voice_volume(uint32_t v, uint8_t left, uint8_t right);   /* 0-255; 255 until set */
@@ -602,8 +618,11 @@ npce_voice_state npce_voice_read(uint32_t v);
   4-bit codes high first, the 49-step table and its index moves, to the 12-bit value the chip's 10-bit output takes.
   Past either end the value wraps, as the MSM5205 does (A-2).
 - **Rate** (A-3): `adpcm_rate` is the console's n, the base rate / (16 - n), every n 0-15 (SETTLED: 15 is about
-  32 kHz, as the hardware plays it). The base rate is OPEN (A-3); `rate_mhz`
-  gives any rate in place of it, for other samples or a game that measured its own.
+  32 kHz, as the hardware plays it). The base rate is OPEN (A-3); the engine plays by `NPCE_ADPCM_BASE_MHZ` (1.2), in
+  thousandths of a hertz as `rate_mhz`, now the provisional 32,087.5 Hz. It is the engine's own value, read by its
+  sound code, so a game that times a play from it (`NPCE_ADPCM_BASE_MHZ / (16 - n)`, `system-card.md` 4.3) agrees with
+  what is heard, and follows it if the base is settled otherwise. `rate_mhz` gives any rate in place of it, for other
+  samples or a game that measured its own.
 - **Length and its end** (A-4): a play is `length` codes from `start`, in codes because the chip can start on any code
   (A-1, SETTLED); the console counted its length in bytes, two codes each. `NPCE_END_STOP` stops at the length, as the chip
   with its stop bit; `_ON` plays on past it, as the chip without (to the sample's end here, there being no 64 KB memory
@@ -698,11 +717,28 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
   `npce_window_to_picture` gives the picture's pixel under a window pixel, for a light gun's aim or a tap on the
   picture.
 - While `npce_text_input(1)` is on, a touch screen with no keyboard shows the system's keyboard, and what is typed
-  reads with `npce_text_read`. The keys are still reported; the game decides what they do meanwhile.
+  reads with `npce_text_read`. The keys are still reported; the game decides what they do meanwhile. Typed text is
+  kept only while it is on: a key typed while it is off never reads as text, then or later, and turning it off stops
+  the keeping (what was kept and not yet read stays until read). Text is kept as each update's input is sampled, so
+  `npce_text_input` called in `update` holds from the next update's input on and a replay keeps the same text; called
+  in `draw`, it holds from the next input sampled after that picture. (1.2 corrects the engine, which kept keys typed
+  while it was off.)
 - `update` receives the input sampled for that update, so a recorded run replays exactly. A headless `--input FILE`
   gives the devices by update number: each line is the update, then what is held from it on, until the next line.
   `key=VK` (hex), `controller=N,BUTTONS` (hex), `stick=N,LX,LY,RX,RY`, `trigger=N,LT,RT`, `pointer=X,Y[,BUTTONS]` and
   `touch=ID,X,Y`; `#` begins a comment. A key held on one line and not the next reads as gone up.
+- **Places in the picture's pixels** (1.2). `pointer=` and `touch=` are window pixels, so the same file in a window of
+  another size presses other places. For a recording meant to be played anywhere, `picture_pointer=X,Y[,BUTTONS]` and
+  `picture_touch=ID,X,Y` give the place as the picture's pixel (whole numbers, as `npce_window_to_picture` gives them,
+  x along its line from the picture's first pixel, y its line). The game still receives window pixels: at each update's
+  sample the engine puts the pointer or finger at the middle of that pixel in the window as it is then, through the
+  picture's place and shape in the window (as it is drawn: a window of another shape leaves bars, `aspect`, 3.1), the
+  line's border and the line's own pixel width (`border_*`, by line too: 3.6), as the last picture had them. So
+  `npce_window_to_picture` in that update gives back the file's place exactly, at any window size, with any border, and
+  the game reads the same place on every run; headless, where the screen is the window, the same. A place the picture
+  has no pixel at (past its line's width, in the border, or before the first picture is drawn) puts the pointer not
+  over the window (`inside` 0, its buttons as given) or leaves the finger out, and is reported. The two forms mix in a
+  file and on a line; `pointer=` and `touch=` mean what they meant.
 
 - **The PC Engine's devices are the game's to make from these** (`hardware-rules.md` I-1 to I-4). Its pad (a
   direction pad, I, II, select and run) and six-button pad (III to VI as well) are any controller's buttons, as the game
@@ -805,7 +841,8 @@ npce_profile npce_profile_frame(void);   /* each thread's time in the last frame
 ## 10. Testing and headless runs
 
 The same game runs headless with no window or audio device: `--headless --updates N --input FILE --shots DIR --sound
-FILE`. The devices are replayed by update number (section 7), so a run repeats exactly. `--sound` writes 16-bit stereo
+FILE`. The devices are replayed by update number (section 7), so a run repeats exactly; a replay whose pointer and fingers
+are given in the picture's pixels (section 7, 1.2) presses the same places in a window of any size. `--sound` writes 16-bit stereo
 at the mixing rate, which decision D settles (section 6.5). `npce_picture_read()` returns the last finished picture as the
 renderer drew it, at the window's size with its overlays (headless, at the screen's size, a pixel for a pixel), read
 back from the GPU, for checks and screenshots, or for a game's own use (from `update`, `draw` or shutdown; it waits for
@@ -821,11 +858,15 @@ compare.
 
 ## 11. Stability rules
 
-- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.1.0: 1.0.0, the first,
-  with `npce_save_space` and `npce_save_list` added (section 8).
+- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.2.0. 1.1 is 1.0.0, the
+  first, with `npce_save_space` and `npce_save_list` added (section 8). 1.2 adds `NPCE_ADPCM_BASE_MHZ` (6.4) and places
+  in the picture's pixels in a replay (`picture_pointer=`, `picture_touch=`, section 7); it corrects the engine where it
+  differed from this document, as a patch would: `sample_bytes` counting ADPCM samples alone (6.1), and typed text kept
+  only while text input is on (7); and it says what this document had left unsaid of `npce_pause` (section 1) and
+  `npce_sprites_events` (3.4).
 - **Major (2.0):** the only release that may change or remove anything a game uses.
-- **Minor (1.1):** may only add calls, settings, or fields at the end of a struct that a zeroed struct leaves off. A 1.0
-  game builds and plays the same.
+- **Minor (1.1, 1.2):** may only add calls, settings, or fields at the end of a struct that a zeroed struct leaves off. A
+  1.0 or 1.1 game builds and plays the same.
 - **Patch (1.0.1):** fixes where the engine differs from what this document describes.
 - Every struct a game fills is zeroed to mean "the default". Every default is the PC Engine's own look and sound, with
   no limits.
@@ -884,9 +925,9 @@ mapped as well.
 | P-7 the output's form | The mix (6.5), as settled (OPEN) |
 | P-8 noise | `npce_psg_noise`, on any voice (6.3) |
 | P-9 modulation | `npce_psg_lfo` (6.3) |
-| A-1 64 KB of sample memory | Samples, `npce_sample_load`; `npce_sound_limits.sample_bytes` (6.1) |
+| A-1 64 KB of sample memory | Samples, `npce_sample_load`; `npce_sound_limits.sample_bytes`, the ADPCM samples' bytes (6.1) |
 | A-2 the code and its decoding | `NPCE_SAMPLE_ADPCM`, decoded by the chip's rule (6.4) |
-| A-3 rates | `npce_voice.adpcm_rate`, `rate_mhz` (6.4) |
+| A-3 rates | `npce_voice.adpcm_rate`, `rate_mhz`; the base the engine plays by, `NPCE_ADPCM_BASE_MHZ` (6.4, 1.2) |
 | A-4 playing a length, stop or play on, end and half | `npce_voice.start`, `length`, `end`; `npce_voice_read` (6.4) |
 | A-5 the card's repeat | `NPCE_END_LOOP` (6.4) |
 | A-6 reset and stop | `npce_voice_stop` (6.4) |

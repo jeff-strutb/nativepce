@@ -842,7 +842,8 @@ static void update(const npce_input *in)
     if (pressed & QUIT)
         npce_quit();
     if (g.mode == PLAY && (pressed & PAUSE)) {
-        /* the game's own pause: npce_pause would stop update, and with it every way back (README, what it found) */
+        /* the game's own pause, in its state, update running on so the same key ends it (npce_pause is the system's
+           suspension: no update, so no key, while it is on) */
         g.paused = !g.paused;
         send_sound(SND_PAUSE, (uint8_t)g.paused);
     }

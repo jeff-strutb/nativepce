@@ -35,8 +35,7 @@
 #define SCREEN_H 208
 #define UPDATE_HZ 60
 #define MUSIC_HZ 1000
-#define NARRATION_RATE 12               /* the console's ADPCM rate n: its base / (16 - n), about 8,022 a second */
-#define ADPCM_BASE_MHZ 32087500u        /* the base the engine plays adpcm_rate by (docs/api.md 6.4; OPEN, A-3) */
+#define NARRATION_RATE 12               /* the console's ADPCM rate n: NPCE_ADPCM_BASE_MHZ / (16 - n), about 8,022 a second */
 #define SURF_HZ 16000
 #define SLOTS 4
 #define PAGES 8
@@ -226,7 +225,7 @@ static void send(uint8_t kind, uint8_t level, uint16_t ms, uint32_t start, uint3
 /* updates a play of `codes` takes at the narration's rate, rounded up: the game's own count (system-card.md 4.3) */
 static uint32_t clip_updates(uint32_t codes)
 {
-    const uint64_t rate_mhz = ADPCM_BASE_MHZ / (16 - NARRATION_RATE);
+    const uint64_t rate_mhz = NPCE_ADPCM_BASE_MHZ / (16 - NARRATION_RATE);   /* the engine's own base (npce.h) */
     return (uint32_t)(((uint64_t)codes * 1000u * UPDATE_HZ + rate_mhz - 1) / rate_mhz);
 }
 
@@ -806,13 +805,9 @@ static void update_saves(int pad)
             snprintf(g.name, sizeof g.name, "%s", r.name);
             save_slot();
         } else {
-            char drain[64];
             g.name[0] = 0;
             g.screen = NAMING;
-            /* text typed while the game was not asking is still waiting: read it away first (README, findings) */
-            while (npce_text_read(drain, sizeof drain))
-                ;
-            npce_text_input(1);
+            npce_text_input(1);                           /* what is typed from the next update on, and nothing before */
             say("Type a name, then Return.");
         }
     } else if (pad & LOAD) {
@@ -897,8 +892,9 @@ static void update(const npce_input *in)
         g.music_end = 0;
     }
     if ((pad & PAUSE) && g.screen == PAGE) {
-        /* the game's own pause (npce_pause would stop update, and with it every way back: README, findings). The voice
-           cannot be paused, so it is hushed and the page's text shown whole when the game goes on */
+        /* the game's own pause, in its state, update running on so the same key ends it (npce_pause is the system's
+           suspension: no update, so no key, while it is on). The voice cannot be paused, so it is hushed and the
+           page's text shown whole when the game goes on */
         g.paused = !g.paused;
         npce_track_pause(g.paused);
         send(M_SURF, g.paused ? 0 : 110, 400, 0, 0);
@@ -1058,10 +1054,9 @@ static void draw(float between)
 
 static void init(void)
 {
-    /* the PSG's six voices, and two sample voices (the console's ADPCM, and the sea). Not the console's 64 KB: the limit
-       counts every sample, the sea's PCM too, where the console's counted its ADPCM memory alone (README, findings);
-       make_data.py holds the ADPCM to 64 KB itself */
-    const npce_sound_limits sound = { 6, 2, 0 };
+    /* the PSG's six voices, two sample voices (the console's ADPCM, and the sea), and the console's 64 KB of ADPCM
+       memory, which counts the ADPCM alone: the sea's 16-bit samples are not held to it */
+    const npce_sound_limits sound = { 6, 2, 65536 };
     npce_save_limit_set(2048);                          /* the console's backup memory */
     npce_sound_limits_set(&sound);
     load_data();

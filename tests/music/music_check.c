@@ -13,7 +13,8 @@
  *
  * It prints, at the end: for every update N, "R N id playing paused ended frame rate" (npce_track_read in that
  * update, before its calls); for every voice_read, "V tick v playing ended half left"; and "open K id rate"
- * for each track. Run headless: --headless --updates N --sound FILE.
+ * for each track, and "adpcm_base N": NPCE_ADPCM_BASE_MHZ as this program was built with it (npce.h, 1.2). Run
+ * headless: --headless --updates N --sound FILE.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -218,6 +219,7 @@ static void shutdown(void)
         puts(log_r[k]);
     for (k = 0; k < nv; k++)
         puts(log_v[k]);
+    printf("adpcm_base %u\n", (unsigned)NPCE_ADPCM_BASE_MHZ);
 }
 
 int main(int argc, char **argv)

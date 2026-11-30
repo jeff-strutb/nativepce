@@ -19,7 +19,7 @@ changes by line (stage 4), the SuperGrafx's second set, windows and orders (stag
 (stage 6), ADPCM, the sample voices and the music player (stage 7), and input and saves (stage 8) are built, and
 the hosts and backends have been built and run where this Mac and two test machines allow (stage 9: What has been run),
 and `api.md` section 4 (images, draw lists, game shaders, meshes) with the overlays of section 5 (stage 17). What is
-here is stages 0 to 10, 12, 15 and 17 of the plan, and API 1.1:
+here is stages 0 to 10, 12, 15 and 17 of the plan, and API 1.2:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -30,9 +30,9 @@ here is stages 0 to 10, 12, 15 and 17 of the plan, and API 1.1:
   were not brought.
 - **The hardware's rules and the API (stage 1), for review:** [docs/hardware-rules.md](docs/hardware-rules.md), every
   rule of the hardware in scope with its source, some marked OPEN where the sources disagree;
-  [docs/api.md](docs/api.md), version 1.1, which maps every rule to a call or retires it;
+  [docs/api.md](docs/api.md), version 1.2, which maps every rule to a call or retires it;
   [docs/contract.md](docs/contract.md); and the header, [include/npce/npce.h](include/npce/npce.h), which declares all
-  of 1.1 (1.0, and the room left and the list of saves: API 1.1, below).
+  of 1.2 (1.0; the room left and the list of saves, API 1.1; and what writing the examples found, API 1.2: both below).
 - **The picture (stage 3):** `src/engine/picture.c` (the calls of `api.md` 3.1 to 3.4 and their
   objects) and `src/engine/compose.c` (the picture as the renderer's draws), with the engine's programs in
   `src/engine/shaders` (GLSL, compiled for every backend by `src/render/shaders/build.sh`). Tile sets, maps and the
@@ -218,7 +218,7 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
                              the sound, the music player and its decoders; the resampler
     third_party/             the two sound-file decoders (WAV, FLAC), unmodified, the commit and hashes in its README
     src/modules              the optional modules converted from the card's shared code (songs, font, canvas)
-    include/npce             the API's header, 1.1, and one header for each module
+    include/npce             the API's header, 1.2, and one header for each module
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
                              music (the sample voices, ADPCM and the music player), feature (input and saves),
                              modules (the song player, the font and the canvas, against the card's own C),
@@ -433,6 +433,64 @@ passed unchanged. With them, as at stage 12: `scenes.py --player` on Metal (56 C
 `--prove-sound`, `music.py --prove`, `feature.py --prove` (17 plants), `modules.py --prove` and `kit.py --prove`. Not
 run: Windows, Linux, iOS and Android; no host's code changed, but the two calls are built there only with the engine.
 
+## API 1.2: what writing the examples found
+
+Writing the two examples (stage 15) found where the API was awkward or silent (The examples, below). The maintainer
+approved seven of the proposals (2026-11-30, "Yes, all seven"); each is made as `docs/contract.md` allows:
+
+| | What changed | By the contract |
+|---|---|---|
+| `npce_pause` | Said: the system's suspension, no `update` and so no input while it is on, the game's clock stopped and nothing caught up, `draw` going on and turning it off, ignored headless; a game's own pause is its own state (`api.md` 1, `npce.h`) | Documentation; no call changes |
+| The ADPCM base rate | `NPCE_ADPCM_BASE_MHZ` (32,087,500, thousandths of a hertz) added to `npce.h`; `sound.c` plays `adpcm_rate` by it, its own copy gone, so there is one value (`api.md` 6.4, `system-card.md` 4.3) | Minor: an addition |
+| `sample_bytes` | Counts `NPCE_SAMPLE_ADPCM` samples alone, as `api.md` 6.1 and `npce.h` call it the console's ADPCM memory; a refusal says "N bytes of ADPCM would make the ADPCM samples M bytes, past the limit of L" | A correction of the engine to its document |
+| Typed text | Kept only while `npce_text_input` is on, as `api.md` 7 says; on the game thread at each update's sample, so a replay keeps the same text | A correction of the engine to its document |
+| `npce_sprites_events` | Said: it answers for one drawn picture's list, so kept in game state it does not replay exactly (`api.md` 3.4, `npce.h`) | Documentation |
+| A replay's places | `picture_pointer=X,Y[,BUTTONS]` and `picture_touch=ID,X,Y` in an `--input` file: the picture's pixel, put in the window at each update's sample at the middle of that pixel, through the picture's place and shape in the window, the line's border and its pixel width, so `npce_window_to_picture` gives it back exactly at any window size; `pointer=` and `touch=` unchanged (`api.md` 7) | Minor: an addition to the file |
+| `npce_font_tiles` | Said: four tiles whatever the font's size, and which a narrow or short font fills (`font.h`) | Documentation |
+
+So the version is 1.2.0. Not approved, and left as it is: a pause for a sample voice. Nothing changed in a host: the
+engine's own C (`input.c`, `loop.c`, `picture.c`, `sound.c`), which every platform builds.
+
+**How a place in the picture's pixels is found.** `npce_window_to_picture` goes from a window pixel to the screen
+(`rr_view`: the screen at its shape, centred, bars where the window's shape differs), then to the line (the screen's
+rows, the border above included) and along the line by the values its part of the line has (pixel width, left border,
+width: those change by line and inside a line, `api.md` 3.6). `picture.c`'s `eng_picture_place` goes back: the line's
+middle, and the middle of the units the pixel covers in the first part of its line that shows it; `input.c` puts that
+through the same `rr_view` with the window size of that sample, which `npce_window_to_picture` then also uses. Both use
+the last picture drawn, so within an update the one is the other's exact inverse whatever the window, its shape or the
+border. A place the picture has no pixel at (past its line's width, in the border, before the first picture) puts the
+pointer not over the window, or leaves the finger out, and says so once.
+
+**The examples.** Driftwood reads `NPCE_ADPCM_BASE_MHZ` to count a clip's end (and `make_data.py` reads it from `npce.h`
+to make the narration at that rate: the same bytes as before), sets the console's 65,536 bytes of ADPCM (its 52 KB of
+narration counted, its 125 KB of 16-bit sea not), and turns text input on as the naming begins without reading the
+buffer empty first. Both READMEs say how the game pauses: in its own state, `update` running on. Each game's state hash
+and sound are unchanged, as worked out before the change (nothing refused under the limit, the same value of the base,
+no text kept while off that the old drain did not throw away): Glowjar `8e4d43b60d2e24d6`, Driftwood
+`a896abdcb13766ca`, before and after.
+
+**Checked (2026-11-30, macOS, Apple clang 21), each new check shown able to fail by a fault planted for it:**
+
+- `feature.py` (headless, and in the macOS app): typed text kept only while text input is on, under replay (Z before it
+  never appears, Return, H and I while on do, Space after it does not; plants: kept while off, off ignored); places in
+  the picture's pixels (`place.txt`): headless, every window pixel as worked out by hand, through both pixel widths and
+  the border; in the app in a 1,776 x 1,332 window (bare at the picture's sides) and a 1,332 x 1,332 one (above and
+  below), every place read back as given and the game's log of what it read the same as headless, update by update; a
+  place on no pixel reported; `pointer=` and `touch=` as given (plants: the line's border left out, the picture's place
+  in the window left out); `npce_pause`: in the app no update while on (31 updates through 30 pictures), turned off from
+  `draw`, then at most 1 update between two pictures; headless ignored (plants: updates while paused, which takes both
+  of the loop's guards away, since either alone holds; the paused time not taken off the game's clock, which caught up
+  16 updates at once; a headless run stopping at it). All checks met; all 25 plants failed.
+- `music.py`: the sixteen ADPCM rates measured within 1e-5 of `NPCE_ADPCM_BASE_MHZ` as the program was built with it;
+  200,000 bytes of 16-bit samples, 64 KB of ADPCM and 70,000 steps all loaded under a limit of 65,536, and one ADPCM byte
+  more refused with its reason (plants: the engine's own base of 32,000 Hz, which reads 2.7e-3 low, and the limit
+  counting every sample, fail; the header's constant changed to 32,000,000 passes: the engine plays by it).
+- Unchanged and met: `scenes.py --player` on Metal (all 56 COMPARE held), `--prove` and `--prove-sound`; `music.py
+  --prove`; `feature.py --prove`; `modules.py --prove`; `kit.py --prove` (the System Card guide's ADPCM example, now
+  with `NPCE_ADPCM_BASE_MHZ`, compiles); `draw.py --prove` on Metal (with nativeshvc's `dxc`, run only, as at stage 17:
+  without it the shader build warns and one plant is not built). Both examples, twice each with no renderer and with
+  Metal: the same hashes and sound as before. Not run: Windows, Linux, iOS and Android; the change there is the same C.
+
 ## The drawing pipeline (stage 17)
 
 `api.md` section 4 and the overlays of section 5, brought across from nativeshvc (`fe9be79`, API 6.15), where they lived
@@ -513,7 +571,8 @@ found is below.
   Linux. Every sound file was the same byte for byte on all three machines. A live run in a window from a replay of keys
   and a controller (590 updates of Glowjar at 60 a second, 593 pictures) ended in the headless run's state. A replay's
   pointer and fingers are window pixels, so a window of another size replays them elsewhere: that is the file's
-  meaning, not a difference in the engine.
+  meaning, not a difference in the engine (API 1.2 adds places in the picture's pixels, for replays meant to be played
+  in any window).
 - **The pictures**, looked at: the split status bar, the wipe, the hedges in front of the fireflies, the mirrored and
   tinted pond, the sky graded by line, the far layer and clouds, the touch buttons; Driftwood's title, each page, the
   letterbox, the pause's banner over the canvas, the log. Glowjar's picture at frame 720 differs between Metal, Direct3D 12 and lavapipe
@@ -551,7 +610,8 @@ found is below.
 **What the API lacked, made awkward or did not say**, each with what the examples did and a proposal; nothing here was
 changed in the engine at stage 15. At stage 17 the first was built, the sixth and seventh were found to be the engine
 differing from its own documents and were fixed, and the rest, each needing an addition to the API or a decision, were put
-to the maintainer with these proposals (stage 17's report):
+to the maintainer with these proposals (stage 17's report). The maintainer approved seven (2026-11-30), settled at API
+1.2 (below) as each says; the eleventh was not proposed and stays as it is:
 
 1. **Built at stage 17** (The drawing pipeline, above): Glowjar's far sky is now a draw list with a game shader, and
    Driftwood's title its mesh. As stage 15 found it: **Section 4 is not built, nor `npce_overlay_set`.** Every call of `api.md` 4 (images, draw lists, game shaders,
@@ -560,20 +620,19 @@ to the maintainer with these proposals (stage 17's report):
    nativeshvc's comet uses one, and touch buttons drawn as overlays: neither could be done. Glowjar's far sky is a tile
    layer and its touch buttons sprites; Driftwood's planned mesh title was dropped. For the maintainer: building section
    4 (it is the largest part of the API no program has run), or saying in `api.md` and `npce.h` that it is not built.
-2. **`npce_pause` cannot be undone by the player.** While it is on the engine calls no `update`, so no input reaches the
-   game and nothing can turn it off; headless runs ignore it. nativeshvc's comet has the same: it pauses and never
-   resumes. Both examples pause in their own state, `update` running on. Proposal: input given to the game while paused
-   (an `update` the game knows is paused, or a call that reads the devices from `draw`), or the call documented as the
-   system's suspension only.
-3. **A game cannot know the ADPCM base rate.** To count a clip's end from `adpcm_rate`, as `system-card.md` 4.3 says,
-   Driftwood copies 32,087,500 from the documents; if the engine's base (OPEN, A-3) changes, the count and the sound
-   part. Proposal: the base in `npce.h` (`NPCE_ADPCM_BASE_MHZ`), or the guide telling games to give `rate_mhz` always.
-4. **`sample_bytes` counts every sample**, though `api.md` and `npce.h` call it the console's ADPCM memory: a game cannot
-   keep its ADPCM to 64 KB and also play 16-bit or step samples. Driftwood's 128 KB sea was refused under 65,536; it
-   sets no limit and its script holds the ADPCM to 64 KB. Proposal: count ADPCM samples only, or a field for each.
-5. **Keys type into the text buffer while text input is off**, up to 64 characters (`input.c`), so a game that turns
-   it on first reads letters typed long before (a replay's S and L, here). Driftwood reads the buffer empty first.
-   Proposal: empty it at `npce_text_input(1)`, or type only while it is on.
+2. **Settled at 1.2, documented:** `npce_pause` is the system's suspension (`api.md` 1, `npce.h`): no `update`, so no
+   input, while it is on; the game's clock stops and nothing is caught up; `draw` goes on and turns it off; a headless
+   run ignores it. A game's own pause is its own state, `update` running on, and both examples' READMEs say how they
+   pause so. As stage 15 found it: nothing in the documents said the player could not undo it.
+3. **Settled at 1.2, added:** `NPCE_ADPCM_BASE_MHZ` in `npce.h`, which the engine's sound code plays `adpcm_rate` by,
+   so a game times a clip from the engine's own value (`api.md` 6.4, `system-card.md` 4.3); Driftwood and its
+   `make_data.py` read it. As stage 15 found it: Driftwood copied 32,087,500 from the documents.
+4. **Settled at 1.2, corrected:** `sample_bytes` counts ADPCM samples alone, as `api.md` and `npce.h` say (the console's
+   ADPCM memory), and a refusal names the ADPCM. Driftwood now sets the console's 65,536 with its 125 KB of 16-bit sea.
+   As stage 15 found it: the sea was refused under 65,536, so Driftwood set no limit.
+5. **Settled at 1.2, corrected:** typed text is kept only while text input is on (`api.md` 7), so letters typed before
+   it is turned on never appear. Driftwood no longer reads the buffer empty first. As stage 15 found it: keys typed
+   while it was off waited in the buffer (a replay's S and L).
 6. **Fixed at stage 17:** the null host now reads the game's files from its package, as `host.h` and `api.md` 8 say
    (the program's folder, or a macOS app's `Contents/Resources`; `PORT_RESDIR` still overrides), and `feature.py` holds
    it (the program beside its files, run from another folder; a plant reading the working folder fails). As stage 15
@@ -585,19 +644,19 @@ to the maintainer with these proposals (stage 17's report):
    says once if a picture still cannot be written; `draw.py` holds it (each run into a folder not yet made; a plant not
    making it fails). As stage 15 found it: **`--shots` needs its folder to exist**, and otherwise prints "cannot write" for every picture and goes on.
    Proposal: make the folder, or stop with one message.
-8. **`npce_sprites_events` cannot be game state** in a game that interpolates: it answers for the list set in a picture,
-   and how many pictures an update gets varies with timing. Not used. Proposal: say so in `api.md` 3.4 (it serves a
-   converted game whose `draw` places sprites where its update left them).
-9. **A replay's pointer and fingers are window pixels**, so the same replay in a window of another size presses other
-   places. Proposal: `pointer=` and `touch=` in the picture's pixels as well, for replays meant to be played anywhere.
-10. **`npce_font_tiles` writes four tiles a glyph** whatever the font's width: Driftwood's 6-dot glyphs use the left two,
-    and the game must know to map only those. Small; a note in `font.h` would do.
+8. **Settled at 1.2, documented:** `npce_sprites_events` answers for one drawn picture's list, so kept in game state
+   it does not replay exactly (`api.md` 3.4, `npce.h`); it serves a converted game that read the console's status.
+9. **Settled at 1.2, added:** `picture_pointer=` and `picture_touch=` in a replay give places in the picture's pixels,
+   which the game reads back as given in a window of any size (`api.md` 7). `pointer=` and `touch=` are unchanged.
+10. **Settled at 1.2, documented:** `font.h` says `npce_font_tiles` writes four tiles whatever the font's size, and which
+    a narrow or short font fills.
 11. **No pause for a sample voice.** The console's ADPCM had none either; Driftwood hushes the voice on a pause and shows
-    the page whole on resuming. Noted, not proposed.
+    the page whole on resuming. Noted, not proposed; not approved, and left as it is.
 12. **Surprises that are as documented:** the canvas's flood fill leaks under a sloped line, as the card's routine did
     (`canvas.h`): Driftwood draws the beach's slope a column at a time. `npce_save_read` waits for every write still
     being made, so reading saves in `draw` would stall a picture after each save: Driftwood keeps what its log shows in
-    its state. The headless picture includes the border (`npce_screen.border_*`), so a replay's pointer is offset by it.
+    its state. The headless picture includes the border (`npce_screen.border_*`), so a replay's pointer is offset by it
+    (a place in the picture's pixels, API 1.2, is not).
 
 **What was easy, which says as much:** the console's rules carried straight across: the vertical scroll's value + 1
 made the pond's mirror right first time, the split, the raster sky, the palette by line and from a column, the windows

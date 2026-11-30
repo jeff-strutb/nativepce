@@ -192,6 +192,12 @@ A game whose speed came from how long its work took, or from the drive's delays,
 The engine has no console speed and no drive time: `update` runs at the game's `update_hz`, and a read or a play is
 done when its call returns.
 
+**A pause** that looped on the pad until Run was pressed again becomes a flag in the game's state: `update` runs on,
+reads the pad and leaves the play where it was while the flag is on, so the same button ends it and a replay keeps it.
+Not `npce_pause`: that is the system's suspension, which calls no `update` and so gives the game no input to end it
+(`api.md` 1). A time counted from a rate (a clip's end, a song's) is counted in updates from the engine's own values:
+an ADPCM play's from `NPCE_ADPCM_BASE_MHZ` (System Card guide, 4.3).
+
 ## 7. Build
 
 Your `CMakeLists.txt` adds the engine from `NPCE_ROOT`, which `tools/npce-build` sets, calls `npce_game()`, and links any
