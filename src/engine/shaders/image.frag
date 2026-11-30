@@ -2,10 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 /* image: the layer's pixels from the image's texels, sharp. A full-colour texel's alpha is how much of its place it
    covers, an indexed texel 0 covers none (the backdrop shows, as a layer's texel 0, C-3); an indexed texel n is palette
-   entry n. Past the image's edge it repeats (outside 0) or covers nothing (1). Uniforms: image.vert's */
+   entry n. Past the image's edge it repeats (outside 0) or covers nothing (1). Uniforms and records: image.vert's */
 #include "common.glsl"
 layout(location = 0) in vec2 v_t;
 layout(location = 1) flat in ivec4 v_r;
+layout(location = 2) flat in ivec2 v_ver;
 layout(location = 0) out vec4 o;
 void main()
 {
@@ -29,12 +30,12 @@ void main()
             } else {
                 uint c = texelFetch(ti0, q, 0).r;
                 if (c != 0u)
-                    acc += vec4(palette(c) * wt, wt);
+                    acc += vec4(palette_of(c, v_ver.x) * wt, wt);
             }
         }
     int m = cover_mask(acc.a);
     if (m == 0)
         discard;
     gl_SampleMask[0] = m;
-    o = vec4(acc.rgb / acc.a, 1.0);
+    o = vec4(grey_if(acc.rgb / acc.a, v_ver.y != 0), 1.0);
 }

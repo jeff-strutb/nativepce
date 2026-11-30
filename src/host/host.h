@@ -207,8 +207,11 @@ void host_safe_area(float *left, float *top, float *right, float *bottom);
    HOST_EV_KEY, each down then up (letters 'A'-'Z', digits, 0x20, 0x08,
    0x0D); off hides it. The others: nothing (host/ios; any thread) */
 void host_text_input(int on);
-/* 1 when the player has a hardware keyboard (host/ios: one attached; the
-   desktop hosts 1; host/null 0) */
+/* 1 when the player has a hardware keyboard, as the system reports what is
+   attached, following one connected or removed while the game runs: host/ios
+   GameController's keyboard; host/macos IOKit's HID keyboards; host/windows
+   the raw-input list's keyboards; host/linux the input devices udev's rule
+   calls keyboards; host/android the configuration's; host/null 0 */
 int host_keyboard_attached(void);
 
 /* ---- process ---------------------------------------------------------------------- */

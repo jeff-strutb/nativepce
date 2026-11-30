@@ -19,8 +19,16 @@ modules, the integration kit and two small example games are built. Its checks h
 Linux; a test game has also been seen on the Android emulator, and run on the iOS Simulator, whose screen showed
 black (open). The inspection tools, the speed measure and the audit of the source against its principles are built
 (stage 16): what the audit found is [docs/audit.md](docs/audit.md), six of its findings since closed (its section 9), and
-everything that rests on a choice not yet made is [docs/open.md](docs/open.md). Not begun: the other System Cards' records. No game has been converted to it yet. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md), opens with what has and has
-not been run on each platform, and keeps the record of each stage.
+everything still open is [docs/open.md](docs/open.md). The maintainer then ruled on every decision the audit left
+(2026-11-30; the plan's section 10): grey is built with a standard brightness rule, marked provisional; the inspection
+key is kept from a game while inspecting; the desktops say whether a keyboard is attached from what the system reports;
+the hardware rules still open stay documented guesses until he tests them on his own console
+([docs/console-tests.md](docs/console-tests.md) lists the test ROMs to run first). The engine's own work a picture is
+held to nativeshvc's target, 30 us at the console's size; idle pictures meet it and busy ones do not yet (the plan,
+stage 16). The other System Cards' records are optional preservation, not needed by any game. No game has been
+converted to it, and converting one is not this project's work: a game's conversion is its own branch in that game's
+repository, begun once NativePCE says it is ready. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md),
+opens with what has and has not been run on each platform, and keeps the record of each stage.
 
 In scope: HuCard, CD-ROM² and Super CD-ROM², Arcade Card, SuperGrafx, and the 6-button pad, multitap, mouse and Memory
 Base 128.
@@ -110,7 +118,10 @@ The basis is the hardware, never one game's use of it, and nothing of the refere
 
 The cards are kept as records, to the standard of the game decompilations they come from: assembly that reassembles to
 the card's image byte for byte, and C that does exactly what the assembly does. System Card 3.0 (Japan) is complete,
-in [cards/super-3.0-j](cards/super-3.0-j); the others follow. The standard and the tools: [docs/cards.md](docs/cards.md).
+in [cards/super-3.0-j](cards/super-3.0-j). The other cards need no record for any game: System Card 3.0 ran the
+earlier cards' games, the later cards add and do not replace, the Arcade Card is a 3.0 with more memory, and what a
+game needed of any of them the engine gives as its own capabilities; recording them would be preservation only. The
+standard and the tools: [docs/cards.md](docs/cards.md).
 You supply the card image; none ships. It is needed only to check the record and to hold a module to the record's own
 C: the engine and its modules never read one.
 
@@ -202,6 +213,7 @@ Every call the API declares is held by a check, and every check has been shown a
 | Android emulator, Vulkan | yes | none | the test game, upright and turned |
 
 At the console's size every backend's pictures are Metal's byte for byte, and every sound file is the same on every
-machine. Not run: listening (every sound has been measured, none heard), a real phone, a real controller, touch or a
-mouse on a device, a real machine's frame rate, the drawing pipeline in a window, the modules and the kit off macOS, a
-whole converted game.
+machine. The maintainer has listened to both example games, and they sounded good. Not run: listening to the scenes'
+sounds (each measured, none heard), a real phone, a real controller, touch or a mouse on a device (real devices are not
+being tested now; simulators are fine for now), a real machine's frame rate, the drawing pipeline in a window, the
+modules and the kit off macOS, a machine with no keyboard, a whole converted game.

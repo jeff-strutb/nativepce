@@ -90,6 +90,7 @@ typedef struct {
     int16_t scroll_x_sub[2], scroll_y_sub[2];
     uint8_t layer_on[2], planes[2], sprites_on[2];  /* sprites_on by set */
     uint8_t blank, pixel_width;
+    uint8_t grey;               /* the picture in shades of grey (C-8, the engine's provisional rule: compose.c) */
     int32_t width, border_left;
     int32_t win[2];             /* the windows: each covers the line's picture columns 0 to win[w] - 1; 0 none */
     uint8_t region[4];          /* by NPCE_REGION_*: hide_first | hide_second << 1 | order << 2 */

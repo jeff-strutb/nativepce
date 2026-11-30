@@ -18,8 +18,11 @@ on this project's machines; three optional modules converted from the System Car
 the System Card guide; two small original example games; the inspection, the speed measure and the audit (stage 16:
 [`audit.md`](audit.md), [`open.md`](open.md)), and six of the audit's findings closed after it (below, after stage 16's
 record). **Partly done:** stage 13 (the checks on every backend), as far as a Mac,
-a Windows machine and a Linux machine allow; stage 14, the documents, written and not yet approved. **Not begun:** stage
-11 (the other System Cards' records). No game has been converted.
+a Windows machine and a Linux machine allow; stage 14, the documents, written and not yet approved. **Not begun, and
+optional:** stage 11 (the other System Cards' records), preservation only (the maintainer's ruling of 2026-11-30,
+section 10). No game has been converted, and converting one is not this project's work: the maintainer starts a game's
+conversion as its own branch in that game's repository once NativePCE says it is fully ready (section 10). The
+maintainer's rulings of 2026-11-30 on everything the audit left for him are in section 10.
 
 **What has been run, by platform and backend** (the record under each stage below has the numbers):
 
@@ -35,8 +38,10 @@ a Windows machine and a Linux machine allow; stage 14, the documents, written an
 | iOS device | yes, no warnings | none | no device | everything |
 | Android emulator, Vulkan (SwiftShader) | yes | none | the test game, upright and turned a quarter | the examples; a real phone |
 
-**Not run anywhere:** listening to the sound (every sound has been measured, none heard); a real phone; a real
-controller, touch, the mouse or typing on a device (all were replayed); a window's frame rate on a real machine (both
+**Heard:** the maintainer listened to both example games and they sounded good (2026-11-30). **Not run anywhere:**
+listening to the scenes' sounds (each measured, none heard); a real phone; a real controller, touch, the mouse or
+typing on a device (all were replayed; real devices are not being tested now, and simulators are fine for now, the
+maintainer, 2026-11-30); a window's frame rate on a real machine (both
 test machines are virtual); a converted game; Beetle PCE's ADPCM (it needs a disc image, and none of this project's own
 was made); the oracle on Windows or Linux; the modules and the kit on any host but macOS headless.
 
@@ -840,6 +845,11 @@ Stage 10, on macOS (Apple clang 21), 2026-11-30, headless:
 **11. The other cards.** Records to M1 and M2 100% with 0 differing bytes. Where a card's shared code differs
 from 3.0's, the difference is read from the records and settled in the module.
 
+*Optional preservation only, not required work* (the maintainer, 2026-11-30): the other System Cards do not need
+decompiling. System Card 3.0 ran the earlier cards' games; the later cards add and do not replace; the Arcade Card is a
+3.0 with more memory; and the native equivalents are the engine's capabilities. Nothing a game needs waits on this
+stage ([`system-card.md`](system-card.md), the other System Cards; [`cards.md`](cards.md)).
+
 **12. Integration kit.** `docs/conversion-guide.md`; `npce-find-hardware` for HuC6280 C (`rd8`/`wr8` on the I/O
 page, `st0` to `st2`, `tam`/`tma`, and every card entry, each listed with the engine call or module that
 replaces it); `npce-check`.
@@ -1354,6 +1364,16 @@ only. What remains is `compose`'s strips, cut a line each where each line has it
 2,646 draws against 371 without it), which is also the heavy scene's render-thread time (3.91 ms after, 3.89
 before); stage 16's record above put that time on the palette's upload, which it was not (`audit.md` section 9).
 
+*The second change, to the strips* (the maintainer's ruling of 2026-11-30, section 10): a strip's rectangle is a record
+of its values in the frame's words, not a draw, and each capability draws its records together, the strips cut
+exactly as before. Glowjar's 928 draws a picture became about 14, the heavy scene's 2,646 13; every picture of the
+scene suite, `draw.py`, `look.py` and both examples' replays the same byte for byte on Metal and Direct3D 12. On this
+Mac the render thread fell to about a quarter (Glowjar 1.70 to 0.40 ms, heavy 3.94 to 1.19) and the game thread by
+less: in quiet runs Glowjar 0.045 to 0.038 ms and heavy 0.100-0.109 to 0.082; in loaded runs within the noise. The
+30 us target is still met by idle alone; what remains is `build`, the line limit's pieces and the walk of the strips
+([`audit.md`](audit.md) section 10, item 1). Grey, the inspection key and the keyboard were built the same day (the
+same section's items 2 to 4).
+
 Run, 2026-11-30: built with no warnings headless with Metal, with MoltenVK and with no renderer (Release and Debug), the
 Windows checks cross-built here (Direct3D 12 and Vulkan), the Linux ones built there (the same 2 warnings as before the
 change), and the test game for macOS, the iOS Simulator, Windows and Android; the test game run in the Android emulator
@@ -1365,7 +1385,10 @@ Direct3D 12 and Vulkan on the Windows machine, Vulkan on the Linux machine), `lo
 Metal and Direct3D 12, byte for byte the same as before the change, the replays at their recorded state hashes. Not run:
 `feature.py --app`, `music.py` and `feature.py` on Windows or Linux, iOS beyond its build, any figure on another machine.
 
-**After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan.
+**After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan. Converting a game is not
+NativePCE's domain (the maintainer, 2026-11-30: "I'll start the conversion as its own branch int hat repo when nativepce
+says it's fully ready to go. It's not nativepce's domain to do it"). NativePCE's work ends at being ready, and saying so
+plainly.
 
 ## 10. Decisions
 
@@ -1386,16 +1409,36 @@ Settled by the maintainer, 2026-11-29, each as recommended:
 
 Open: none.
 
+**Ruled by the maintainer, 2026-11-30**, on each question the audit (stage 16, [`audit.md`](audit.md),
+[`open.md`](open.md)) left for him, asked one at a time:
+
+| # | Question | Ruled |
+|---|---|---|
+| 1 | Speed: the engine's own work a picture on the game thread, with the target nativeshvc's | Make a second change to cut the cost of cutting a picture into strips where values change by line. The target stays at most 30 us at the console's size (what was done and measured: stage 16's record, after the six findings) |
+| 2 | Grey (`npce_screen.grey`, `NPCE_LINE_GREY`; C-8, UNSOURCED) | Build it with a standard brightness formula, marked provisional until a real source turns up ([`hardware-rules.md`](hardware-rules.md) C-8) |
+| 3 | The inspection key reaching the game | Hide it from the game whenever inspection is switched on ([`api.md`](api.md) section 10) |
+| 4 | `host_keyboard_attached` answering 1 on every desktop | Fix it now: each desktop host answers from what is attached, by the system's own means |
+| 5 | `npce_canvas` keeping the card routines' quirks | It keeps them |
+| 6 | `npce_track_read` reading the audio thread's mix | It stays as it is, with a clear warning that a game using it in its logic gives up exact replay ([`api.md`](api.md) 6.6) |
+| 7 | The hardware rules still OPEN or UNSOURCED | They stay as documented guesses for now. He has a real PC Engine and will test later: the ROMs most worth running first are [`console-tests.md`](console-tests.md) |
+| 8 | `NPCE_LINE_SCROLL_Y`'s value + 1 | Kept: the console's rule |
+| 9 | The modules' header comments naming the card entry each call replaces | They stay |
+| 10 | The other System Cards | Not needed: System Card 3.0 ran the earlier cards' games, the later cards add and do not replace, the Arcade Card is a 3.0 with more memory, and the native equivalents are capabilities. Stage 11 is optional preservation only |
+| 11 | Converting a game | Not NativePCE's domain: "I'll start the conversion as its own branch int hat repo when nativepce says it's fully ready to go. It's not nativepce's domain to do it". NativePCE's job ends at being ready and saying so plainly |
+| 12 | Listening, and real devices | He listened to both example games and it sounded good. Real devices are not being tested now; simulators are fine for now |
+
 ## 11. What is not known
 
 - Whether the API covers a real game before one runs on it.
 - Which of the rules still OPEN or UNSOURCED in `hardware-rules.md` a converted game depends on. The scenes have
   recorded each place they reach where the documents and Beetle PCE disagree (DOCUMENT and WITNESS scenes,
   [`checks.md`](checks.md) section 3); what a game needs is not known until one is converted.
-- Whether the sound is right to a listener: every sound has been measured, and none has been heard.
+- Whether the sound is right to a listener beyond the example games, which the maintainer heard and found good
+  (2026-11-30): the scenes' sounds have been measured and not heard.
 - How the engine runs on a real phone, with a real controller, or at a real machine's frame rate: none has been run.
 - Whether a game uses a music track's position as game state (a cutscene timed to its music). The music player
-  gives its position; whether that is enough is not known until a game needs it.
+  gives its position, as it is (ruled 2026-11-30); a game that uses it in its logic gives up exact replay
+  ([`api.md`](api.md) 6.6).
 - The size of the work. No duration is claimed.
 
 ## Appendix A. The hardware's rules

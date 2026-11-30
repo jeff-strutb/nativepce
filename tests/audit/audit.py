@@ -383,10 +383,8 @@ for _n in ("set_save_in_game_folder", "save_in_game_folder", "window_open", "win
     KNOWN_HOSTS["null does nothing in host_" + _n] = NO_WINDOW
 for _h in ("macos", "linux", "windows"):
     KNOWN_HOSTS[_h + " does nothing in host_window_give"] = "a desktop window is never taken from the renderer (only a phone's)"
-    KNOWN_HOSTS[_h + " does nothing in host_text_input"] = "a desktop has its keyboard: no on-screen keyboard to show (api.md 5)"
-    KNOWN_HOSTS[_h + " does nothing in host_keyboard_attached"] = (
-        "GAP: answers 1 always: a desktop with no keyboard (a Steam Deck in Gaming Mode, a living-room PC) is said to "
-        "have one; for the maintainer")
+    KNOWN_HOSTS[_h + " does nothing in host_text_input"] = "a desktop host shows no on-screen keyboard (api.md 5)"
+    # host_keyboard_attached: answered from the keyboards the system reports, on each desktop (ruled 2026-11-30)
 KNOWN_HOSTS["linux does nothing in host_shutdown"] = "GAP: nothing let go at exit (the process ends): recorded"
 for _h in ("ios", "android"):
     for _n in ("set_save_in_game_folder", "save_in_game_folder", "window_show", "window_close", "full_screen_switch",

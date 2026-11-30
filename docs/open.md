@@ -15,7 +15,7 @@ what it is told.
 
 | Rule | What is open | What the engine does today |
 |---|---|---|
-| V-5 <!-- V-5 --> | Timing: where in a line the scroll is taken | A change from the line the game gives (`npce_line`, `npce_line_from` with a column); value + 1 for the vertical, as SETTLED |
+| V-5 <!-- V-5 --> | Timing: where in a line the scroll is taken | A change from the line the game gives (`npce_line`, `npce_line_from` with a column); value + 1 for the vertical, as SETTLED (kept, ruled 2026-11-30) |
 | V-9 <!-- V-9 --> | 262 or 263 lines a frame (with C-9) | Nothing: no frame timing (api.md 12, retired) |
 | V-16 <!-- V-16 --> | Both the layer and the sprites off from a line: the backdrop or the border; timing of the burst | `NPCE_LINE_BLANK` shows the backdrop over the line's picture and the border in its margins (Beetle PCE agrees); `npce_screen.blank` the border, as a picture begins |
 | V-17 <!-- V-17 --> | Which setting gives two-plane sprites; which colours planes 2-3 give | `npce_sprite.planes` reads planes 0-1 or 2-3 as colours 0-3 (Beetle PCE's reading), any setting |
@@ -28,7 +28,7 @@ what it is told.
 | C-5 <!-- C-5 --> | The 10.74 MHz clock's sources, and how it is chosen | Three pixel widths, 256, 341 and 512 across the same width (`npce_pixel_width`) |
 | C-6 <!-- C-6 --> | The pixel's shape (weakly sourced) | 8:7, 6:7 and 4:7 against a 4:3 picture, with `aspect` 0 (C-6's general figures) |
 | C-7 <!-- C-7 --> | Timing: a clock change within a line | `NPCE_LINE_PIXEL_WIDTH`, by line or from a column |
-| C-8 <!-- C-8 --> | The greys with the colour burst off (UNSOURCED) | Not drawn: `grey` and `NPCE_LINE_GREY` are reported and the picture stays in colour |
+| C-8 <!-- C-8 --> | The greys with the colour burst off (UNSOURCED) | Built, provisionally (ruled 2026-11-30): BT.601's brightness, 0.299 R + 0.587 G + 0.114 B, of the colour as shown, by the picture or by line; Beetle PCE's greys recorded beside it |
 | C-9 <!-- C-9 --> | Bit 2: 262 or 263 lines, or a half-pixel shift | Nothing: retired (api.md 12) |
 | S-2 <!-- S-2 --> | Which of the console's values gives which order; the border where the second controller is hidden | The three orders by name (`NPCE_ORDER_*`); the conversion gives the meaning; the border stays entry 256 whatever a region hides |
 | S-4 <!-- S-4 --> | Timing: a window's edge in columns depends on the display start; a window under 64 (UNSOURCED) | `npce_windows.right` in the picture's columns, any value, as the game gives it |
@@ -55,7 +55,7 @@ what it is told.
 |---|---|
 | C-1 <!-- reading C-1 --> | n x 255 / 7 a step; the scenes compare in 9-bit colours |
 | C-6 <!-- reading C-6 --> | The pixel's shape from the general figures (above) |
-| C-8 <!-- reading C-8 --> | Grey not drawn, for a layer, a list or a line; reported |
+| C-8 <!-- reading C-8 --> | Grey drawn by the provisional rule, for every capability of the picture, by line; overlays in colour |
 | P-2 <!-- reading P-2 --> | A period changed while a step plays takes effect from the next step |
 | P-3 <!-- reading P-3 --> | A voice turned on, or given its wave, starts its step afresh; one turned off keeps its step; leaving direct mode starts the wave at its first step |
 | P-4 <!-- reading P-4 --> | A direct value or a play replaces a play; a play's last value holds |
@@ -81,14 +81,14 @@ what it is told.
 | The picture 1 <!-- api the-picture 1 --> Comparison in 9-bit colours | As built (tests/scenes/compare.py) |
 | The picture 2 <!-- api the-picture 2 --> The left border and a column in the line's own pixels | As built (picture.c `build`) |
 | The picture 3 <!-- api the-picture 3 --> `NPCE_LINE_BLANK` the backdrop over the line's picture | As built |
-| The picture 4 <!-- api the-picture 4 --> Scroll Y at line 0 is value + 1; past the last line nothing; rows below take the palette as it ended | As built |
+| The picture 4 <!-- api the-picture 4 --> Scroll Y at line 0 is value + 1; past the last line nothing; rows below take the palette as it ended | As built; value + 1 kept (ruled 2026-11-30) |
 | The picture 5 <!-- api the-picture 5 --> A set's sprites in an order are its winning sprites; columns outside the picture in neither window; the border entry 256 | As built (compose.c) |
 | Drawing 1 <!-- api the-drawing-pipeline 1 --> A list under another order drawn apart | A window-sized pass of its own (compose.c `side_lists`) |
 | Drawing 2 <!-- api the-drawing-pipeline 2 --> An image layer scrolled as a map | As built |
 | Drawing 3 <!-- api the-drawing-pipeline 3 --> A list not scrolled by its layer | As built |
 | Drawing 4 <!-- api the-drawing-pipeline 4 --> A list over the picture, not the border | As built (`place.c` scenario 11 holds it) |
 | Drawing 5 <!-- api the-drawing-pipeline 5 --> An indexed image's texel n is entry n, 0-255 | As built: the sprites' palettes cannot be reached |
-| Drawing 6 <!-- api the-drawing-pipeline 6 --> Grey applies to a list | Not drawn (C-8) |
+| Drawing 6 <!-- api the-drawing-pipeline 6 --> Grey applies to a list | As built, by row (C-8, provisional) |
 | Sound 1 <!-- api sound 1 --> `npce_psg_read`'s output 0 for a voice off | As built; held by `scenes.py`'s own cases (after stage 16: a voice never set, and one turned off) |
 | Sound 2 <!-- api sound 2 --> A 16-bit sample to `npce_psg_play` at its 16 bits | As built |
 | Sound 3 <!-- api sound 3 --> 256 PSG voices, 256 sample voices, 64 tracks, 32 rates held with no limit | As built (sound.c, music.c) |
@@ -102,7 +102,7 @@ what it is told.
 | Not settled 1 <!-- api not-settled-and-found 1 --> A save's failure cannot be learnt | Reported to the log only |
 | Not settled 2 <!-- api not-settled-and-found 2 --> The replay's format: no wheel, no movement apart from position, no controller name | As built |
 | Not settled 3 <!-- api not-settled-and-found 3 --> `npce_key_name(0x12)` is "Option" everywhere | As built |
-| Not settled 4 <!-- api not-settled-and-found 4 --> `npce_track_read` from the audio thread, not the same every run in a window | As built; the audit's determinism part records it |
+| Not settled 4 <!-- api not-settled-and-found 4 --> `npce_track_read` from the audio thread, not the same every run in a window | As built; the audit's determinism part records it. Ruled (2026-11-30): it stays, with a warning in api.md 6.6 that a game using it in its logic gives up exact replay |
 | Not settled 5 <!-- api not-settled-and-found 5 --> The engine's own file names as saves | Accepted for the run, not read at the next start |
 | Not settled 6 <!-- api not-settled-and-found 6 --> Case on a file system that ignores it | Two saves for the run, one file |
 | Not settled 7 <!-- api not-settled-and-found 7 --> No status read on the game thread for a voice or a song | None added (the maintainer, 2026-11-30) |

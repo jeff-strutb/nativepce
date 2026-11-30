@@ -9,6 +9,7 @@
 #include "rr_window.h"
 #include "engine.h"
 #include "host.h"
+#include "inspect.h"
 
 #define CONTROLLERS 8
 
@@ -45,6 +46,7 @@ typedef struct { uint8_t pointer, touch[10]; } replay_pic;
 static replay_pic replay_line_pic, replay_held_pic;
 static npce_input replay_given;        /* the last sample's devices as given to the game (window pixels) */
 static uint32_t replay_keys[8];
+static int replay_inspect_key;            /* the inspection key held in the file, while the run inspects */
 static uint32_t replay_seq[CONTROLLERS];   /* counts each controller coming on in the file */
 #define REPLAY_LINE 8192               /* a whole state: every key, 8 controllers, 10 fingers is about 3,100 */
 
@@ -299,6 +301,16 @@ static void replay_sample(npce_input *in, uint64_t n)
         for (t = kept; t < 10; t++)
             memset(&in->touch[t], 0, sizeof in->touch[t]);
         in->touches = kept;
+    }
+    /* while the run inspects, the inspection key is the inspection's (loop.c's in a window): held in the file, it asks
+       for one as it goes down (at the end of this update's picture) and the game never sees it */
+    if (eng_inspecting()) {
+        uint32_t bit = 1u << (ENG_INSPECT_KEY & 31);
+        int held = (in->keys[ENG_INSPECT_KEY >> 5] & bit) != 0;
+        if (held && !replay_inspect_key)
+            eng_inspect_ask();
+        replay_inspect_key = held;
+        in->keys[ENG_INSPECT_KEY >> 5] &= ~bit;
     }
     for (k = 0; k < 8; k++) {
         in->keys_pressed[k] = in->keys[k] & ~replay_keys[k];

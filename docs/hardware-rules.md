@@ -34,6 +34,10 @@ Marks:
   document. The rule's text above the mark is the settled reading; the reading set aside and why is in the mark.
   Documents that disagree among themselves, or a forum summary alone, settle nothing.
 
+The rules still OPEN or UNSOURCED stay as documented guesses for now (the maintainer, 2026-11-30): he has a real PC
+Engine and will test them later. The scenes whose ROMs would settle the most, and what to look at, are
+[`console-tests.md`](console-tests.md).
+
 Numbers: the master clock is 21.477 MHz (6 x the NTSC colour carrier, 3.579545 MHz). The console's pixel, processor
 and sound clocks are divisions of it. They appear here because the rules are stated in them; nothing native counts
 them (principle 5). Voices, sprites and palettes are numbered as the documents number them.
@@ -243,6 +247,14 @@ against lowering the clock while video memory is being read or written. **OPEN (
 **C-8. The colour burst.** Bit 7 removes the colour burst: the television shows grey.
 Docs: [MAC-PCE] 6; [AP-6260] control. Beetle: `pce/vce.cpp:697-705, 746` (its grey). **UNSOURCED:** the greys shown,
 and any primary source.
+**The engine's provisional rule (not from a source):** a colour shown grey is its brightness by ITU-R BT.601's weights,
+Y = 0.299 R + 0.587 G + 0.114 B, of the colour as the window shows it (C-1's levels), rounded to 0-255: the brightness
+signal a composite television shows when no colour comes with it. Chosen by the maintainer's ruling of 2026-11-30 ("a
+standard brightness formula, marked provisional until a real source turns up"); it is the engine's, not the console's.
+Beside it, Beetle PCE's own greys (the `grey` and `line-grey` WITNESS scenes, recorded with no verdict): over the
+`grey` scene's 68,040 pixels, the engine's level is the same as Beetle PCE's at 3,824 and above it by 1 to 3 at the
+rest (a mean of 1.55 on 0-255); by line, Beetle PCE greys the picture's lines 100 to 138 whole, and line 139 differs
+between its last two pictures, where the engine greys 100 to 139 as asked.
 
 **C-9. Bit 2.** Either a 263-line picture in place of 262 ([AP-6260] control; Beetle `pce/vce.cpp:707, 611`), or a
 half-pixel shift on alternate lines that blurs edges and alternates by picture ([MAC-PCE] 6; [AP-6260] notes describe
@@ -568,8 +580,8 @@ silent, not the hardware) are in [`api.md`](api.md) section 13.
   ([`checks.md`](checks.md) section 3).
 - **C-6:** with `aspect` 0 the pixel's shape is taken from the general figures for the pixel clocks (no PC Engine
   source).
-- **C-8:** grey is not drawn, for a layer, a draw list or by line, because no rule is settled; a picture or a line that
-  asks for it is reported.
+- **C-8:** grey is drawn by the provisional rule above (BT.601's brightness of the colour as shown), for a layer, the
+  sprites, an image, a draw list, the backdrop and the border, by the picture or by line; the overlays stay in colour.
 
 **The sound generator.**
 

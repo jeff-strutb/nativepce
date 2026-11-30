@@ -6,13 +6,16 @@
  *   scene --headless --updates 40 --inspect FILE --inspect-at 30 [--plant NAME]
  *
  * PORT_RESDIR: a folder holding tone.wav (inspect.py writes it). --plant NAME sets one value other than the one stated,
- * for inspect.py --prove: each plant must fail the field it changes. */
+ * for inspect.py --prove: each plant must fail the field it changes. --keys prints, each update, what the game is given
+ * of the inspection key (F12) and of A: held, gone down, come up (inspect.py's part 3, the inspection key). */
 #include <stdio.h>
 #include <string.h>
 
 #include "npce/npce.h"
 
 static const char *plant = "";
+static int keys;                /* --keys */
+static unsigned long long updates;
 static npce_tiles layer_tiles, sprite_tiles;
 static npce_map map;
 static npce_image indexed, rgba;
@@ -94,7 +97,19 @@ static void init(void)
     npce_save_limit_set(2048);
 }
 
-static void update(const npce_input *in) { (void)in; }
+static int bit(const uint32_t *k, int vk) { return (int)((k[vk >> 5] >> (vk & 31)) & 1u); }
+
+static void update(const npce_input *in)
+{
+    static const int vk[2] = { 0x7B, 0x41 };
+    int i;
+    /* numbered as --input numbers them: the first update is 0 */
+    for (i = 0; keys && i < 2; i++)
+        if (bit(in->keys, vk[i]) || bit(in->keys_pressed, vk[i]) || bit(in->keys_released, vk[i]))
+            printf("keys %llu %02X held %d down %d up %d\n", updates, vk[i], bit(in->keys, vk[i]),
+                   bit(in->keys_pressed, vk[i]), bit(in->keys_released, vk[i]));
+    updates++;
+}
 
 static void draw(float between)
 {
@@ -241,6 +256,8 @@ static void tick(void)
     static const uint8_t wave[32] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
                                       31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16 };
     npce_voice vo;
+    if (keys)
+        npce_sound_mute(1);     /* the key's check in a window plays nothing aloud (an audio-thread call) */
     if (done)
         return;
     done = 1;
@@ -275,6 +292,11 @@ int main(int argc, char **argv)
     for (i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--plant"))
             plant = argv[i + 1];
+    for (i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--keys")) {
+            keys = 1;
+            setvbuf(stdout, NULL, _IOLBF, 0);
+        }
     game.title = "inspect";
     game.id = "npce-inspect";
     game.update_hz = 60;

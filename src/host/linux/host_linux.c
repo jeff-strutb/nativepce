@@ -12,6 +12,7 @@
  * (host_window_set_full_screen).
  */
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/inotify.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <sys/ioctl.h>
@@ -401,7 +403,79 @@ void host_window_set_full_screen(int on)
 void host_message_box(const char *text, const char *caption) { fprintf(stderr, "%s: %s\n", caption ? caption : "message", text ? text : ""); }
 void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b = 0; }
 void host_text_input(int on) { (void)on; }
-int host_keyboard_attached(void) { return 1; }
+/* ---- the keyboards attached: the kernel's input devices that udev's own rule calls a keyboard (its input_id: every
+   key from Esc to D, bits 1 to 31 of the device's key capabilities), read from sysfs, which needs no permission on the
+   nodes. Counted at the first call and again 300 ms after /dev/input changes (inotify, as pad_evdev.c's controllers;
+   every 2 s when it cannot be watched). The game thread's alone (npce_display_info) */
+static int kb_count = -1, kb_ino = -2;
+static long long kb_next;           /* when the devices are next counted; -1 not until a change */
+
+static long long kb_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* the device's key capabilities: hex words, the most significant first, the last bits 0 up of its width */
+static int kb_is_keyboard(const char *event)
+{
+    char path[300], line[1024], *last;
+    FILE *f;
+    unsigned long long w;
+    if (snprintf(path, sizeof path, "/sys/class/input/%s/device/capabilities/key", event) >= (int)sizeof path ||
+        !(f = fopen(path, "r")))
+        return 0;
+    if (!fgets(line, sizeof line, f)) {
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    line[strcspn(line, "\n")] = 0;
+    last = strrchr(line, ' ');
+    w = strtoull(last ? last + 1 : line, NULL, 16);
+    return (w & 0xFFFFFFFEull) == 0xFFFFFFFEull;
+}
+
+static int kb_scan(void)
+{
+    DIR *d = opendir("/sys/class/input");
+    struct dirent *e;
+    int n = 0;
+    if (!d)
+        return 0;
+    while ((e = readdir(d)))
+        if (!strncmp(e->d_name, "event", 5) && kb_is_keyboard(e->d_name))
+            n++;
+    closedir(d);
+    return n;
+}
+
+int host_keyboard_attached(void)
+{
+    long long now = kb_ms();
+    if (kb_ino == -2) {
+        kb_ino = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        if (kb_ino >= 0 && inotify_add_watch(kb_ino, "/dev/input", IN_CREATE | IN_DELETE | IN_ATTRIB) < 0) {
+            close(kb_ino);
+            kb_ino = -1;
+        }
+        kb_next = 0;
+    }
+    if (kb_ino >= 0) {
+        char buf[512];
+        int changed = 0;
+        while (read(kb_ino, buf, sizeof buf) > 0)
+            changed = 1;
+        if (changed)
+            kb_next = now + 300;
+    }
+    if (kb_next >= 0 && now >= kb_next) {
+        kb_count = kb_scan();
+        kb_next = kb_ino >= 0 ? -1 : now + 2000;
+    }
+    return kb_count > 0;
+}
 
 static int vk_of(KeySym k)
 {

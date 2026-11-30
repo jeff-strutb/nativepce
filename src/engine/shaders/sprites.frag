@@ -1,12 +1,13 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-/* sprites: a piece's pixels; a texel 0 is see-through. Pieces and uniforms are sprites.vert's. The cell at the
+/* sprites: a piece's pixels; a texel 0 is see-through. Pieces, records and uniforms are sprites.vert's. The cell at the
    sprite's column c and row r is its first cell + c + (the row's step) r (V-13, api.md 3.4); a cell past the set's
    reads 0. Colour c of palette p is entry 256 + 16 p + c (C-2) */
 #include "common.glsl"
 layout(location = 0) in vec2 v_t;
 layout(location = 1) flat in uvec4 v_s;
 layout(location = 2) flat in ivec4 v_r;
+layout(location = 3) flat in ivec2 v_ver;
 layout(location = 0) out vec4 o;
 void main()
 {
@@ -30,11 +31,11 @@ void main()
             ivec2 at = ivec2(int(cell) % cols * s + q.x % s, int(cell) / cols * s + q.y % s);
             uint c = planes_of(texelFetch(ti0, at, 0).r, planes, true);
             if (c != 0u)
-                acc += vec4(palette(256u + pal * 16u + c) * wt, wt);
+                acc += vec4(palette_of(256u + pal * 16u + c, v_ver.x) * wt, wt);
         }
     int m = cover_mask(acc.a);
     if (m == 0)
         discard;
     gl_SampleMask[0] = m;
-    o = vec4(acc.rgb / acc.a, 1.0);
+    o = vec4(grey_if(acc.rgb / acc.a, v_ver.y != 0), 1.0);
 }

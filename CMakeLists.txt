@@ -78,7 +78,7 @@ elseif(NPCE_HOST STREQUAL "macos")
   target_sources(npce PRIVATE src/host/macos/host_macos.m)
   set_source_files_properties(src/host/macos/host_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(npce PUBLIC "-framework Cocoa" "-framework QuartzCore" "-framework AudioToolbox"
-    "-framework CoreAudio" "-framework GameController")
+    "-framework CoreAudio" "-framework GameController" "-framework IOKit")
 elseif(NPCE_HOST STREQUAL "ios")
   target_sources(npce PRIVATE src/host/ios/host_ios.m)
   set_source_files_properties(src/host/ios/host_ios.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

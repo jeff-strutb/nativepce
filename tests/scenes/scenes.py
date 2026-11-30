@@ -13,7 +13,11 @@
 With --player the engine's own answers are held too (own.py, after stage 16): npce_sprites_events on hand-worked sprite
 lists of both sets, and npce_psg_read along a voice's steps, each against values worked out there (--only own runs
 them alone); with --prove each of own.py's faults is planted in a copy of the engine, built with no renderer, and must
-fail.
+fail. Grey (grey.py: hardware-rules.md C-8, the engine's provisional rule) is held the same way, on pictures: four
+scenes at the console's size, the screen grey, grey by line and from a column, an image and a draw list, each point
+against the grey worked out there from the rule (--only grey runs them, with the WITNESS scene of that name); with --prove a wrong weight is planted,
+built with the player's renderer, and must fail. The `grey` and `line-grey` WITNESS scenes run on the engine too, and
+its greys are recorded beside Beetle PCE's, with no verdict.
 
 Every scene names the rules of docs/hardware-rules.md it exercises. A scene is one of:
 
@@ -35,6 +39,7 @@ sys.path.insert(0, HERE)
 import compare as cmp
 import sound as snd
 import own
+import grey as grey_check
 
 CC65 = os.environ.get("NPCE_CC65", os.path.join(TOP, "tools", "toolchains", "cc65"))
 FRAMES = 60                     # the frame shot: the set-up is long done and the picture has been steady for many
@@ -2140,6 +2145,50 @@ def run_twin(a, s, od, shot, oracle, size):
         f"the oracle equals the engine's twin ({what})"
 
 
+def run_grey_witness(a, s, od, size, oracle, scene):
+    """a C-8 WITNESS on the engine (grey built, provisionally): its greys beside Beetle PCE's, pixel by pixel, recorded
+    with no verdict: which rows each shows grey, and where both are grey how far the engine's level is from Beetle
+    PCE's (the engine's minus Beetle PCE's, on 0-255)"""
+    ed = os.path.join(od, "engine")
+    shot = os.path.join(ed, "000000.ppm")
+    if os.path.exists(shot):
+        os.remove(shot)
+    run([a.player, "--headless", "--updates", "1", "--scene", scene, "--shots", ed],
+        env=dict(os.environ, RR_SIZE=size, SCENE_ASPECT="-1"))
+    e, o = cmp.read_ppm(shot) if os.path.exists(shot) else None, cmp.read_ppm(oracle)
+    if not e or (e[0], e[1]) != (o[0], o[1]):
+        return "the engine made no picture of the oracle's size"
+    w, h = e[0], e[1]
+
+    def grey_rows(p):
+        px = p[2]
+        return [y for y in range(h) if all(px[(y * w + x) * 3] == px[(y * w + x) * 3 + 1] == px[(y * w + x) * 3 + 2]
+                                           for x in range(w))]
+
+    def runs(rows):
+        out, start = [], None
+        for y in rows + [None]:
+            if start is None:
+                start = prev = y
+            elif y is not None and y == prev + 1:
+                prev = y
+            else:
+                out.append(f"{start}-{prev}" if start != prev else f"{start}")
+                start = prev = y
+        return ", ".join(r for r in out if r != "None") or "none"
+    ge, go = grey_rows(e), grey_rows(o)
+    d = []
+    for y in sorted(set(ge) & set(go)):
+        for x in range(w):
+            d.append(e[2][(y * w + x) * 3] - o[2][(y * w + x) * 3])
+    if not d:
+        return f"the engine's grey rows {runs(ge)}, Beetle PCE's {runs(go)}: none grey in both (recorded)"
+    same = sum(1 for v in d if v == 0)
+    return (f"the engine's grey rows {runs(ge)}, Beetle PCE's {runs(go)}; where both are grey, {len(d)} pixels: "
+            f"{same} the same level, the engine's less Beetle PCE's from {min(d)} to {max(d)}, mean {sum(d) / len(d):.2f}, "
+            f"mean size {sum(abs(v) for v in d) / len(d):.2f} (recorded, no verdict: C-8 UNSOURCED)")
+
+
 def run_orders_witness(a, s, od, size, oracle):
     """a WITNESS: the scene on the engine with each of its three orders everywhere, each picture's pixels against the
     oracle's (the picture's own, not its margins): recorded, with no verdict (S-2 OPEN)"""
@@ -2469,6 +2518,8 @@ def main():
         if a.player:
             print("\n-- the engine's own answers, each fault planted in a copy of the engine --")
             ok = own.prove(os.path.join(a.out, "prove", "own")) == 0 and ok
+            print("\n-- grey, a wrong weight planted in a copy of the engine --")
+            ok = grey_check.prove(a.player, os.path.join(a.out, "prove", "grey")) == 0 and ok
         print("(prove: the planted scene must fail" + (", and the clean one on the engine match)" if a.player else ")"))
         return 0 if ok else 1
     bad = 0
@@ -2503,6 +2554,8 @@ def main():
         engine = "engine not run (no --player)" if not a.player else "engine not run (WITNESS)"
         if a.player and s.engine_orders_witness:
             engine = run_orders_witness(a, s, od, f"{ppm[0]}x{ppm[1]}", p1)
+        if a.player and "C-8" in s.rules:
+            engine = run_grey_witness(a, s, od, f"{ppm[0]}x{ppm[1]}", p1, scene)
         if a.player and s.kind != "WITNESS":
             w, h = ppm[0], ppm[1]
             env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
@@ -2546,6 +2599,8 @@ def main():
               f"{engine}{'; ' + reading if reading else ''}{'; ' + '; '.join(status) if status else ''}")
     if a.player and (not only or "own" in only):
         bad += own.run(a.player, os.path.join(a.out, "own"))
+    if a.player and (not only or "grey" in only):
+        bad += grey_check.run(a.player, os.path.join(a.out, "own"))
     return 1 if bad else 0
 
 

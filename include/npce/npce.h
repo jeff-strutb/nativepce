@@ -194,8 +194,8 @@ typedef enum { NPCE_PIXEL_256 = 0, NPCE_PIXEL_341 = 1, NPCE_PIXEL_512 = 2 } npce
 typedef struct npce_screen {
     int32_t width, height;      /* the picture, in its pixels and lines: any size; 0: 256 x 240 */
     uint8_t pixel_width;        /* npce_pixel_width: the shape of a pixel */
-    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off: not built
-                                   (hardware-rules.md C-8 has no settled source): a request is reported, nothing drawn grey */
+    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off, by the
+                                   engine's provisional rule (hardware-rules.md C-8 has no source): BT.601's brightness */
     uint8_t blank;              /* the whole picture the border colour, as the console's with both its layer and
                                    its sprites off when a picture begins */
     int32_t border_left, border_right, border_top, border_bottom;
@@ -323,7 +323,7 @@ typedef enum {
     NPCE_LINE_PLANES = 12,          /* + layer */
     NPCE_LINE_WIDTH = 16,           /* the pixels the line shows from its left; the rest the border colour */
     NPCE_LINE_PIXEL_WIDTH = 17,     /* npce_pixel_width */
-    NPCE_LINE_GREY = 18,            /* not built, as npce_screen.grey: reported, nothing drawn grey */
+    NPCE_LINE_GREY = 18,            /* 1 grey, 0 colour, as npce_screen.grey (its rule provisional) */
     NPCE_LINE_BORDER_LEFT = 19,
     NPCE_LINE_BLANK = 20,           /* the line in the backdrop's colour, as the console's with both off from a line */
     NPCE_LINE_WINDOW_RIGHT = 24,    /* + window */

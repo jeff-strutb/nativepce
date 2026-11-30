@@ -31,13 +31,26 @@
  *                 the picture's, a depth of its own, or under a SuperGrafx
  *                 order that is not the plain one, drawn first into a side
  *                 target of its own and placed as a quad over each strip
+ *   grey          (C-8, the engine's provisional rule) where each colour is
+ *                 written, by the strip's or row's value: a layer's tiles,
+ *                 sprites, an image, the backdrop and the border by their
+ *                 strip's (its record's, a rectangle's), a draw list by row
+ *                 as its palette is (common.glsl grey_if, row_value); the
+ *                 overlays are the game's, over the window, and stay in colour
  *   overlays      the game's images over the window, in its pixels
  *   by line       strips: the rows (and, where a change comes within a line,
  *                 the columns) where a capability's values are the same are
  *                 drawn together, with those values; each capability finds
  *                 its own strips, so the sprites are not cut where only the
  *                 layer's scroll changes. A strip's palette is a version, a
- *                 row of the palette's texture
+ *                 row of the palette's texture. A strip's rectangles are not a
+ *                 draw each: each is a record of its values in the frame's
+ *                 words, and a capability's records are drawn together, one
+ *                 draw for each pass, tile set and region's stencil, each
+ *                 instance finding its record (records, below). The strips
+ *                 are cut as they were, so every rectangle, and so every
+ *                 pixel, is the same; strips never overlap, so only each
+ *                 strip's own order of draws, which is kept, decides any
  *
  * A picture is one pass into the window: a multisampled target with depth
  * and stencil at the window's size, resolved into its drawable; before it, a
@@ -77,7 +90,7 @@ static const float LIST_FAR[2] = { 0.5f, 0.875f };
 
 static rr_frame *F;
 static const eng_picture *P;
-static uint32_t rows_at;        /* each row's palette versions in the frame's words (common.glsl row_palette), or 0 */
+static uint32_t rows_at;        /* each row's palette versions and grey in the frame's words (common.glsl row_value), or 0 */
 
 static void *grow(void *p, size_t *cap, size_t want, size_t size)
 {
@@ -238,7 +251,7 @@ static void strips(eq_fn eq, emit_fn emit)
 static uint32_t *fills;
 static size_t nfills, cap_fills;
 
-static void fill_add(uint32_t entry, int32_t version, int x0, int y0, int x1, int y1)
+static void fill_add(uint32_t entry, int32_t version, int grey, int x0, int y0, int x1, int y1)
 {
     uint32_t *w;
     float r[4];
@@ -251,23 +264,23 @@ static void fill_add(uint32_t entry, int32_t version, int x0, int y0, int x1, in
     r[2] = (float)x1;
     r[3] = (float)y1;
     memcpy(w, r, sizeof r);
-    w[4] = entry;
+    w[4] = entry | (uint32_t)(grey != 0) << 31;      /* grey: fill.frag */
     w[5] = (uint32_t)version;
 }
 
-static int eq_edges(const eng_state *a, const eng_state *b) { return a->pal == b->pal && same_span(a, b); }
+static int eq_edges(const eng_state *a, const eng_state *b) { return a->pal == b->pal && a->grey == b->grey && same_span(a, b); }
 
 static void emit_edges(const eng_state *s, int x0, int y0, int x1, int y1)
 {
     int l, r;
     span_of(s, &l, &r);
     if (l == r) {
-        fill_add(256, s->pal, x0, y0, x1, y1);
+        fill_add(256, s->pal, s->grey, x0, y0, x1, y1);
         return;
     }
-    fill_add(256, s->pal, x0, y0, x1 < l ? x1 : l, y1);
-    fill_add(0, s->pal, x0 > l ? x0 : l, y0, x1 < r ? x1 : r, y1);
-    fill_add(256, s->pal, x0 > r ? x0 : r, y0, x1, y1);
+    fill_add(256, s->pal, s->grey, x0, y0, x1 < l ? x1 : l, y1);
+    fill_add(0, s->pal, s->grey, x0 > l ? x0 : l, y0, x1 < r ? x1 : r, y1);
+    fill_add(256, s->pal, s->grey, x0 > r ? x0 : r, y0, x1, y1);
 }
 
 static void fills_draw(void)
@@ -421,6 +434,35 @@ static void draw_state(rr_cmd *d, int kind, uint8_t reg)
     }
 }
 
+/* ---- records: a strip's rectangle and its values, gathered for one draw of a capability ----
+   Each capability's strips are found (strips()) and each rectangle of them is a record in a group; once the capability's
+   strips are all found its groups are drawn (layer_flush, sprites_flush), a draw for each pass and tile set. A group is
+   the records that share a draw's state: the region's value (its stencil, in MODE_DEPTH unused), and for tiles whether
+   all four planes are read (which passes there are). A record's words are the uniforms its own draw had; its tiles'
+   instances follow on from the records before it in the group (TREC_FIRST), its sprites' are the run's pieces each */
+#define TREC 16                 /* tiles: x0 y0 x1 y1 ox oy sl un (floats), c0 r0 cols planes pal grey first (ints), 0 */
+#define TREC_FIRST 14
+#define SREC 8                  /* sprites: x0 y0 x1 y1 left un (floats), pal grey */
+#define IREC 12                 /* an image: x0 y0 x1 y1 ox oy sl un (floats), pal grey, 0, 0 */
+#define GROUPS 16               /* by the region's value: hide flags | order << 2, at most 11 */
+typedef struct { uint32_t *w; size_t n, cap; uint32_t instances; } Group;
+static Group tgroup[2][GROUPS], sgroup[GROUPS], igroup[GROUPS];     /* tgroup[all planes read][region] */
+
+static uint32_t *group_add(Group *g, size_t words_each)
+{
+    g->w = (uint32_t *)grow(g->w, &g->cap, (g->n + 1) * words_each, 4);
+    return &g->w[g->n++ * words_each];
+}
+
+static void putf(uint32_t *w, float v) { memcpy(w, &v, 4); }
+
+static uint32_t group_words(const Group *g, size_t words_each)
+{
+    uint32_t at = words(g->n * words_each);
+    memcpy(&F->data[at], g->w, g->n * words_each * 4);
+    return at;
+}
+
 /* ---- the layers: tiles and a map, an image, or a draw list (api.md 3.3, 4) ---- */
 enum { K_NONE, K_TILES, K_IMAGE, K_LIST };
 static int layer_valid[2];      /* by layer: its kind, K_NONE when it draws nothing */
@@ -443,60 +485,88 @@ static int eq_layer(const eng_state *a, const eng_state *b)
     if (on && layer_valid[k] == K_IMAGE)
         return a->scroll_x[k] == b->scroll_x[k] && a->row0[k] == b->row0[k] && a->scroll_x_sub[k] == b->scroll_x_sub[k] &&
                a->scroll_y_sub[k] == b->scroll_y_sub[k] && a->pixel_width == b->pixel_width && a->pal == b->pal &&
-               same_span(a, b) && same_windows(a, b);
+               a->grey == b->grey && same_span(a, b) && same_windows(a, b);
     return !on || (a->scroll_x[k] == b->scroll_x[k] && a->row0[k] == b->row0[k] && a->scroll_x_sub[k] == b->scroll_x_sub[k] &&
                    a->scroll_y_sub[k] == b->scroll_y_sub[k] && a->planes[k] == b->planes[k] &&
-                   a->pixel_width == b->pixel_width && a->pal == b->pal && same_span(a, b) && same_windows(a, b));
+                   a->pixel_width == b->pixel_width && a->pal == b->pal && a->grey == b->grey && same_span(a, b) &&
+                   same_windows(a, b));
 }
 
-/* the layer's tiles over one rectangle of a strip, in the frame's units */
+/* the layer's tiles over one rectangle of a strip, in the frame's units: a record of its group (layer_flush) */
 static void layer_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_t reg)
 {
-    const npce_layer *l = &P->layer[SET];
-    const eng_tiles *t = &eng_tiles_of[l->tiles.id];
-    const eng_map *m = &eng_maps_of[l->map.id];
-    int sl, sr, un = units_of(s), c0, c1, r0, r1, pass, k = SET;
+    int sl, sr, un = units_of(s), c0, c1, r0, r1, k = SET;
     double ox = (double)s->scroll_x[k] + (double)s->scroll_x_sub[k] / 256.0;
     double oy = (double)s->row0[k] + (double)s->scroll_y_sub[k] / 256.0;
+    Group *g = &tgroup[s->planes[k] == NPCE_PLANES_ALL][reg & (GROUPS - 1)];
+    uint32_t *w;
     span_of(s, &sl, &sr);
     /* the map's tiles over the rectangle: the layer's pixel at its corners, in its own pixels and rows */
     c0 = (int)floor((ox + (double)(x0 - sl) / un) / 8.0);
     c1 = (int)floor((ox + (double)(x1 - sl) / un) / 8.0);
     r0 = (int)floor((oy + (double)(y0 - P->top)) / 8.0);
     r1 = (int)floor((oy + (double)(y1 - P->top)) / 8.0);
-    for (pass = 0; pass < 2; pass++) {
-        rr_uniform *u;
-        rr_cmd *d;
-        int all = s->planes[k] == NPCE_PLANES_ALL;
-        if (pass == 0 && !all)
-            continue;           /* two planes: no tile is solid for certain, all drawn by tiles */
-        d = draw(pass == 0 ? P_TILES_SOLID : P_TILES, &u);
-        rect_of(u, (float)x0, (float)y0, (float)x1, (float)y1);
-        u->f[3][0] = DEPTH_LAYER[GENERAL][k];
-        u->f[4][0] = (float)ox;
-        u->f[4][1] = (float)oy;
-        u->f[4][2] = (float)sl;
-        u->f[4][3] = (float)P->top;
-        u->f[5][0] = (float)un;
-        u->i[0][0] = c0;
-        u->i[0][1] = r0;
-        u->i[0][2] = c1 - c0 + 1;
-        u->i[0][3] = r1 - r0 + 1;
-        u->i[1][0] = (int32_t)m->w;
-        u->i[1][1] = (int32_t)m->h;
-        u->i[1][2] = l->outside != 0;
-        u->i[1][3] = s->planes[k];
-        u->i[2][0] = (int32_t)t->tpp;
-        u->i[2][1] = (int32_t)t->cols;
-        u->i[2][2] = (int32_t)t->count;
-        u->i[2][3] = pass == 0 ? 1 << ENG_TILE_SOLID : all ? 1 << ENG_TILE_MIXED : 1 << ENG_TILE_SOLID | 1 << ENG_TILE_MIXED;
-        u->i[7][0] = s->pal;
-        d->tex[3] = (int32_t)t->tex;
-        d->tex[4] = (int32_t)m->tex;
-        d->tex[5] = (int32_t)t->cls_tex;
-        d->instances = (uint32_t)((c1 - c0 + 1) * (r1 - r0 + 1));
-        draw_state(d, 1, reg);
-    }
+    w = group_add(g, TREC);
+    putf(&w[0], (float)x0);
+    putf(&w[1], (float)y0);
+    putf(&w[2], (float)x1);
+    putf(&w[3], (float)y1);
+    putf(&w[4], (float)ox);
+    putf(&w[5], (float)oy);
+    putf(&w[6], (float)sl);
+    putf(&w[7], (float)un);
+    w[8] = (uint32_t)c0;
+    w[9] = (uint32_t)r0;
+    w[10] = (uint32_t)(c1 - c0 + 1);
+    w[11] = s->planes[k];
+    w[12] = (uint32_t)s->pal;
+    w[13] = s->grey;
+    w[TREC_FIRST] = g->instances;
+    w[15] = 0;
+    g->instances += (uint32_t)((c1 - c0 + 1) * (r1 - r0 + 1));
+}
+
+/* the layer's tiles: each group's records in one draw a pass, the solid tiles then the mixed where all four planes are
+   read (as a strip's own two draws were), else one of every tile */
+static void tiles_flush(void)
+{
+    const npce_layer *l = &P->layer[SET];
+    const eng_tiles *t = &eng_tiles_of[l->tiles.id];
+    const eng_map *m = &eng_maps_of[l->map.id];
+    int all, r, pass;
+    for (all = 0; all < 2; all++)
+        for (r = 0; r < GROUPS; r++) {
+            Group *g = &tgroup[all][r];
+            uint32_t at;
+            if (!g->n)
+                continue;
+            at = group_words(g, TREC);
+            for (pass = 0; pass < 2; pass++) {
+                rr_uniform *u;
+                rr_cmd *d;
+                if (pass == 0 && !all)
+                    continue;           /* two planes: no tile is solid for certain, all drawn by tiles */
+                d = draw(pass == 0 ? P_TILES_SOLID : P_TILES, &u);
+                u->f[3][0] = DEPTH_LAYER[GENERAL][SET];
+                u->f[4][3] = (float)P->top;
+                u->i[0][0] = (int32_t)at;
+                u->i[0][1] = (int32_t)g->n;
+                u->i[1][0] = (int32_t)m->w;
+                u->i[1][1] = (int32_t)m->h;
+                u->i[1][2] = l->outside != 0;
+                u->i[2][0] = (int32_t)t->tpp;
+                u->i[2][1] = (int32_t)t->cols;
+                u->i[2][2] = (int32_t)t->count;
+                u->i[2][3] = pass == 0 ? 1 << ENG_TILE_SOLID : all ? 1 << ENG_TILE_MIXED : 1 << ENG_TILE_SOLID | 1 << ENG_TILE_MIXED;
+                d->tex[3] = (int32_t)t->tex;
+                d->tex[4] = (int32_t)m->tex;
+                d->tex[5] = (int32_t)t->cls_tex;
+                d->instances = g->instances;
+                draw_state(d, 1, (uint8_t)r);
+            }
+            g->n = 0;
+            g->instances = 0;
+        }
 }
 
 static void image_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_t reg);
@@ -524,32 +594,53 @@ static void emit_layer(const eng_state *s, int x0, int y0, int x1, int y1)
         }
 }
 
-/* ---- an image in a layer's place: a quad over a rectangle of a strip, its texels placed as a map's ---- */
+/* ---- an image in a layer's place: a quad over a rectangle of a strip, its texels placed as a map's: a record of its
+   group (image_flush), a quad each ---- */
 static void image_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_t reg)
+{
+    int sl, sr, k = SET;
+    uint32_t *w = group_add(&igroup[reg & (GROUPS - 1)], IREC);
+    span_of(s, &sl, &sr);
+    putf(&w[0], (float)x0);
+    putf(&w[1], (float)y0);
+    putf(&w[2], (float)x1);
+    putf(&w[3], (float)y1);
+    putf(&w[4], (float)((double)s->scroll_x[k] + (double)s->scroll_x_sub[k] / 256.0));
+    putf(&w[5], (float)((double)s->row0[k] + (double)s->scroll_y_sub[k] / 256.0));
+    putf(&w[6], (float)sl);
+    putf(&w[7], (float)units_of(s));
+    w[8] = (uint32_t)s->pal;
+    w[9] = s->grey;
+    w[10] = w[11] = 0;
+}
+
+static void image_flush(void)
 {
     const npce_layer *l = &P->layer[SET];
     const eng_image *im = &eng_images_of[l->image.id];
-    int sl, sr, k = SET, rgba = im->format == NPCE_IMAGE_RGBA;
-    rr_uniform *u;
-    rr_cmd *d = draw(P_IMAGE, &u);
-    span_of(s, &sl, &sr);
-    rect_of(u, (float)x0, (float)y0, (float)x1, (float)y1);
-    u->f[3][0] = DEPTH_LAYER[GENERAL][k];
-    u->f[4][0] = (float)((double)s->scroll_x[k] + (double)s->scroll_x_sub[k] / 256.0);
-    u->f[4][1] = (float)((double)s->row0[k] + (double)s->scroll_y_sub[k] / 256.0);
-    u->f[4][2] = (float)sl;
-    u->f[4][3] = (float)P->top;
-    u->f[5][0] = (float)units_of(s);
-    /* the image over the picture as the screen gives it: its texels a layer pixel */
-    u->f[5][1] = (float)im->w / (float)P->w;
-    u->f[5][2] = (float)im->h / (float)P->h;
-    u->i[0][0] = (int32_t)im->w;
-    u->i[0][1] = (int32_t)im->h;
-    u->i[0][2] = rgba;
-    u->i[0][3] = l->outside != 0;
-    u->i[7][0] = s->pal;
-    d->tex[rgba ? 1 : 3] = (int32_t)im->tex;
-    draw_state(d, 1, reg);
+    int r, rgba = im->format == NPCE_IMAGE_RGBA;
+    for (r = 0; r < GROUPS; r++) {
+        Group *g = &igroup[r];
+        rr_uniform *u;
+        rr_cmd *d;
+        if (!g->n)
+            continue;
+        d = draw(P_IMAGE, &u);
+        u->f[3][0] = DEPTH_LAYER[GENERAL][SET];
+        u->f[4][3] = (float)P->top;
+        /* the image over the picture as the screen gives it: its texels a layer pixel */
+        u->f[5][1] = (float)im->w / (float)P->w;
+        u->f[5][2] = (float)im->h / (float)P->h;
+        u->i[0][0] = (int32_t)im->w;
+        u->i[0][1] = (int32_t)im->h;
+        u->i[0][2] = rgba;
+        u->i[0][3] = l->outside != 0;
+        u->i[1][0] = (int32_t)group_words(g, IREC);
+        d->tex[rgba ? 1 : 3] = (int32_t)im->tex;
+        d->instances = (uint32_t)g->n;
+        draw_state(d, 1, (uint8_t)r);
+        g->n = 0;
+    }
 }
 
 /* ---- draw lists (api.md 4) ---- */
@@ -624,7 +715,8 @@ static void side_lists(void)
     }
 }
 
-/* the palette version every unit of the rectangle shows, as its rows have it; -1 where more than one */
+/* the palette version and grey (version | grey << 30) every unit of the rectangle shows, as its rows have it; -1 where
+   more than one */
 static int pal_over(float fx0, float fy0, float fx1, float fy1)
 {
     int r, pal = -1, x0 = (int)floorf(fx0), x1 = (int)ceilf(fx1), y0 = (int)floorf(fy0), y1 = (int)ceilf(fy1);
@@ -638,7 +730,7 @@ static int pal_over(float fx0, float fy0, float fx1, float fy1)
             int p;
             if ((i + 1 < row->count && P->parts[row->first + i + 1].x0 <= x0) || (i > 0 && pt->x0 >= x1))
                 continue;
-            p = P->states[pt->state].pal;
+            p = P->states[pt->state].pal | P->states[pt->state].grey << 30;   /* common.glsl row_value */
             if (pal >= 0 && p != pal)
                 return -1;
             pal = p;
@@ -972,14 +1064,14 @@ static int eq_sprites(const eng_state *a, const eng_state *b)
         return 0;
     if (!on)
         return 1;
-    if (a->pixel_width != b->pixel_width || a->border_left != b->border_left || a->pal != b->pal || !same_windows(a, b))
+    if (a->pixel_width != b->pixel_width || a->border_left != b->border_left || a->pal != b->pal || a->grey != b->grey ||
+        !same_windows(a, b))
         return 0;
     return !P->limits.sprites_clip || same_span(a, b);
 }
 
 static void emit_sprites(const eng_state *s, int x0, int y0, int x1, int y1)
 {
-    size_t k;
     int sl, sr, a[4], b[4], n, j;
     uint8_t reg[4];
     if (!sprites_on(s))
@@ -995,27 +1087,57 @@ static void emit_sprites(const eng_state *s, int x0, int y0, int x1, int y1)
             return;
     }
     n = shown_parts(s, x0, x1, a, b, reg);
-    for (j = 0; j < n; j++)
+    for (j = 0; j < n; j++) {
+        uint32_t *w = group_add(&sgroup[reg[j] & (GROUPS - 1)], SREC);
+        putf(&w[0], (float)a[j]);
+        putf(&w[1], (float)y0);
+        putf(&w[2], (float)b[j]);
+        putf(&w[3], (float)y1);
+        putf(&w[4], (float)(s->border_left * units_of(s)));
+        putf(&w[5], (float)units_of(s));
+        w[6] = (uint32_t)s->pal;
+        w[7] = s->grey;
+    }
+}
+
+/* the set's sprites: each group's records, a draw for each run of one tile set, an instance for each record and piece,
+   a record's pieces after another's (as a strip's own draws were, a run after another) */
+static void sprites_flush(void)
+{
+    int r;
+    size_t k;
+    for (r = 0; r < GROUPS; r++) {
+        Group *g = &sgroup[r];
+        uint32_t at;
+        if (!g->n)
+            continue;
+        at = group_words(g, SREC);
         for (k = 0; k < nruns[SET]; k++) {
             const eng_tiles *t = &eng_tiles_of[runs[SET][k].tiles];
             rr_uniform *u;
             rr_cmd *d = draw(P_SPRITES, &u);
-            rect_of(u, (float)a[j], (float)y0, (float)b[j], (float)y1);
             u->f[3][0] = DEPTH_FRONT[GENERAL][SET];
             u->f[3][1] = DEPTH_BEHIND[GENERAL][SET];
-            u->f[4][0] = (float)(s->border_left * units_of(s));
             u->f[4][1] = (float)P->top;
-            u->f[4][2] = (float)units_of(s);
             u->i[0][0] = (int32_t)(pieces_at + runs[SET][k].first * PIECE_WORDS);
             u->i[0][1] = (int32_t)t->cols;
             u->i[0][2] = (int32_t)t->tpp;
             u->i[0][3] = (int32_t)t->count;
-            u->i[7][0] = s->pal;
+            u->i[1][0] = (int32_t)at;
+            u->i[1][1] = (int32_t)runs[SET][k].count;
             d->tex[3] = (int32_t)t->tex;
-            d->instances = (uint32_t)runs[SET][k].count;
+            d->instances = (uint32_t)(g->n * runs[SET][k].count);
             /* the first sprite of the set to show a pixel keeps it, in front of the layer or behind it */
-            draw_state(d, 0, reg[j]);
+            draw_state(d, 0, (uint8_t)r);
         }
+        g->n = 0;
+    }
+}
+
+static void sprite_strips(void)
+{
+    strips(eq_sprites, emit_sprites);
+    sprites_flush();
 }
 
 /* a stencil-only rectangle over the whole frame: where (stencil & read) == (ref & read), the bits under `mask` set to
@@ -1042,7 +1164,7 @@ static void stencil_rect(uint8_t ref, uint8_t read, uint8_t mask)
 
 /* ---- the picture ---- */
 
-/* each row's palette versions, by the unit each starts at (common.glsl row_palette): what a draw list reads its
+/* each row's palette versions and grey, by the unit each starts at (common.glsl row_value): what a draw list reads its
    colours through, its draws not being kept to one strip's values */
 static void rows_table(void)
 {
@@ -1055,7 +1177,7 @@ static void rows_table(void)
         int last = -1;
         for (i = 0; i < row->count; i++) {
             const eng_part *pt = &P->parts[row->first + i];
-            int pal = P->states[pt->state].pal;
+            int pal = P->states[pt->state].pal | P->states[pt->state].grey << 30;   /* common.glsl row_value */
             uint32_t e;
             if (pal == last)
                 continue;
@@ -1076,6 +1198,10 @@ static void layer_strips(void)
     if (!layer_valid[SET])
         return;
     strips(eq_layer, emit_layer);
+    if (layer_valid[SET] == K_TILES)
+        tiles_flush();
+    else if (layer_valid[SET] == K_IMAGE)
+        image_flush();
     list_group();
 }
 
@@ -1141,13 +1267,13 @@ void eng_compose(rr_frame *f, const eng_picture *p)
            own within a set, which the stencil keeps: set 1's sprites take the bit afresh, once set 0's have been drawn */
         MODE = MODE_DEPTH;
         SET = 0;
-        strips(eq_sprites, emit_sprites);
+        sprite_strips();
         layer_strips();
         if (pieces_set[1]) {
             if (pieces_set[0])
                 stencil_rect(0, 0, SB_SPRITE);
             SET = 1;
-            strips(eq_sprites, emit_sprites);
+            sprite_strips();
         }
         SET = 1;
         layer_strips();
@@ -1157,7 +1283,7 @@ void eng_compose(rr_frame *f, const eng_picture *p)
         MODE = MODE_RESOLVE;
         for (k = 0; k < 2; k++) {
             SET = k;
-            strips(eq_sprites, emit_sprites);
+            sprite_strips();
             layer_strips();
             if (pieces_set[k]) {
                 stencil_rect(SB_SPRITE | SB_SPRITE_WON(k), SB_SPRITE | SB_LAYER(k), SB_SPRITE_WON(k));
@@ -1169,11 +1295,11 @@ void eng_compose(rr_frame *f, const eng_picture *p)
         MODE = MODE_COLOUR;
         SET = 0;
         layer_strips();
-        strips(eq_sprites, emit_sprites);
+        sprite_strips();
         if (pieces_set[0] && pieces_set[1])
             stencil_rect(0, 0, SB_SPRITE);
         SET = 1;
-        strips(eq_sprites, emit_sprites);
+        sprite_strips();
         layer_strips();
     }
     strips(eq_edges, emit_edges);

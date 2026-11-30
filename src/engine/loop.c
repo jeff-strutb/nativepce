@@ -111,7 +111,7 @@ npce_display npce_display_info(void)
     d.scale = host_display_scale();
     if (!(d.scale > 0))
         d.scale = 1;
-    d.keyboard = host_keyboard_attached() != 0;
+    d.keyboard = !headless && host_keyboard_attached() != 0;    /* headless: none, the same every run (api.md 5) */
     d.full_screen_switch = host_full_screen_switch() != 0;
     {
         int asked = atomic_load(&full_screen_asked);
@@ -641,11 +641,13 @@ int npce_run(const npce_game *g, int argc, char **argv)
             if (host_poll_event(&e, 4)) {
                 if (e.type == HOST_EV_CLOSE)
                     ask_quit();
-                else {
-                    if (e.type == HOST_EV_KEY && e.down && e.vk == 0x7B)
+                else if (e.type == HOST_EV_KEY && e.vk == ENG_INSPECT_KEY && eng_inspecting()) {
+                    /* the inspection's key while the run inspects: its press asks for one, and neither its press nor
+                       its release reaches the game */
+                    if (e.down)
                         eng_inspect_ask();
+                } else
                     eng_input_event(&e);
-                }
             }
         }
     }

@@ -108,7 +108,14 @@ side by side, shown at the screen's shape.
 - **Changes by line** are strips: the rows (and, where a change comes within a line, the columns) where a capability's
   values are the same are drawn together with those values. Each capability finds its own strips, so the sprites are
   not cut where only the layer's scroll changes. A pixel at a strip's edge takes, for the part the strip covers, only
-  texels the strip shows.
+  texels the strip shows. A strip's rectangle is not a draw of its own: its values (the rectangle, the scroll, the
+  palette's version, grey) are a record in the frame's words, and each capability draws all its records together, one
+  draw for each pass, sprite tile set and region's stencil, each instance finding its record (a binary search over the
+  records' first instances for tiles; a record's pieces after another's for sprites). The strips are cut exactly as
+  before, so each pixel is the same; strips never overlap, so only each strip's own order of draws, which is kept, can
+  decide a sample (after stage 16: Glowjar's 928 draws a picture became about 14, the heavy scene's 2,646 13).
+- **Grey** (C-8, the engine's provisional rule) is applied where each colour is written, by the strip's or row's value:
+  the brightness 0.299 red + 0.587 green + 0.114 blue of the colour as shown. The overlays stay in colour.
 - **The SuperGrafx's second set** is layer 1 and sprite set 1, with everything set 0 has. In the plain order,
   `NPCE_ORDER_FIRST_FRONT`, set 1 is a band of depth behind set 0's, so a PC Engine picture draws as before. The other
   two orders cannot be drawn by depth: each makes a cycle of what is in front of what. A picture using one is drawn by

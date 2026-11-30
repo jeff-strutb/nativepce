@@ -19,6 +19,11 @@
  *   layer N ENABLED TILES MAP SX SY OUTSIDE PLANES [SX_SUB SY_SUB]
  *   sprite SET X Y W H TILES CELL PALETTE IN_FRONT HFLIP VFLIP PLANES [X_SUB Y_SUB]
  *   sprites_show SET ON
+ *   image ID W H FORMAT HEX                 an image (npce_image_format: 0 indexed, a byte a texel; 1 full colour,
+ *                                           0xAARRGGBB words), made in init
+ *   layer_image N ID                        layer N shows image ID, enabled, scroll 0
+ *   layer_list N W H X0 Y0 X1 Y1 X2 Y2 COLOUR   layer N shows a draw list W x H, one triangle of that colour
+ *                                           (0xAARRGGBB, hex), filled each picture
  *   windows RIGHT1 RIGHT2 R0 R1 R2 R3       npce_windows_set: each region (NPCE_REGION_* order) packed as
  *                                           NPCE_LINE_REGION's value, hide_first | hide_second << 1 | order << 2
  *   line LINE FIELD VALUE                   npce_line: FIELD as npce_line_field numbers it
@@ -47,6 +52,8 @@
 #define MAX_SPRITES 1024
 static npce_tiles tiles[MAX_SETS];
 static npce_map maps[MAX_SETS];
+static npce_image images[MAX_SETS];
+static npce_draw_list lists[2];
 static char *lines_of[MAX_LINES], *sound_of[MAX_LINES];
 static uint32_t sound_tick[MAX_LINES];
 static int nlines, nsound;
@@ -155,6 +162,15 @@ static void init(void)
                 fail("map");
             maps[id] = npce_map_create((uint32_t)w, (uint32_t)h);
             npce_map_write_pce(maps[id], 0, 0, (uint32_t)w, (uint32_t)h, d);
+            free(d);
+        } else if (!strcmp(c, "image")) {
+            int id = atoi(strtok(NULL, " ")), w = atoi(strtok(NULL, " ")), h = atoi(strtok(NULL, " "));
+            int f = atoi(strtok(NULL, " "));
+            uint8_t *d = hex(strtok(NULL, " \n"), &n);
+            if (id < 0 || id >= MAX_SETS || n != (size_t)w * (size_t)h * (f ? 4u : 1u))
+                fail("image");
+            images[id] = npce_image_create((uint32_t)w, (uint32_t)h, (npce_image_format)f);
+            npce_image_write(images[id], d);
             free(d);
         } else if (!strcmp(c, "sample")) {
             int id = atoi(strtok(NULL, " ")), fmt = atoi(strtok(NULL, " "));
@@ -285,6 +301,31 @@ static void draw(float between)
             s->planes = (uint8_t)v[11];
             s->x_sub = (int16_t)v[12];
             s->y_sub = (int16_t)v[13];
+        } else if (!strcmp(cmd, "layer_image")) {
+            npce_layer a;
+            memset(&a, 0, sizeof a);
+            a.enabled = 1;
+            a.image = images[v[1] & (MAX_SETS - 1)];
+            npce_layer_set((uint8_t)v[0], &a);
+        } else if (!strcmp(cmd, "layer_list")) {
+            npce_layer a;
+            npce_vertex t[3];
+            int k = v[0] & 1, j;
+            uint32_t colour = (uint32_t)strtoul(strrchr(lines_of[i], ' ') + 1, NULL, 16);
+            memset(&a, 0, sizeof a);
+            memset(t, 0, sizeof t);
+            if (!lists[k].id)
+                lists[k] = npce_draw_list_create();
+            npce_draw_list_clear(lists[k], (uint32_t)v[1], (uint32_t)v[2]);
+            for (j = 0; j < 3; j++) {
+                t[j].x = (float)v[3 + 2 * j];
+                t[j].y = (float)v[4 + 2 * j];
+                t[j].colour = colour;
+            }
+            npce_draw_tris(lists[k], t, 3, NULL);
+            a.enabled = 1;
+            a.draw_list = lists[k];
+            npce_layer_set((uint8_t)v[0], &a);
         } else if (!strcmp(cmd, "sprites_show")) {
             npce_sprites_show((uint8_t)v[0], (uint8_t)v[1]);
         } else if (!strcmp(cmd, "windows")) {

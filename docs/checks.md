@@ -164,6 +164,17 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
   overflow at 17 cells, a hit on cells the limit left out, a hit on the first sprite's texel 0, a flip ignored, set 1
   answered from set 0's list, an off voice's output its wave, a direct voice's output its wave, and a period taking
   effect at once.
+- **Grey** (2026-11-30, `tests/scenes/grey.py`, run with `--player`; `--only grey` with the WITNESS scene of that name):
+  the engine's provisional rule (C-8: BT.601's brightness, 0.299 R + 0.587 G + 0.114 B, of the colour as shown) held on
+  pictures at the console's size, each point against the grey worked out in `grey.py` from the rule and C-1's levels
+  (a whole level within 0.6 of the exact value, the most a GPU's conversion to 8 bits may differ by, Direct3D's stated
+  tolerance; Direct3D 12 gives 133 for 133.57 where Metal gives 134):
+  the whole screen grey (sixteen layer colours and the backdrop, fifteen sprite colours, the border above and beside
+  the picture), grey by line (lines 60 to 119) and from a column (line 200 from column 128, holding on the lines after
+  as `npce_line_from` does) with the lines outside in their colours, an image in a layer's place in full colour, and a
+  draw list's triangle, both grey from line 120. `--prove` with `--player` builds the player from a copy of the engine
+  with red's and green's weights exchanged (its shaders made again in the copy), which must fail. The `grey` and
+  `line-grey` WITNESS scenes also run on the engine, and its greys are recorded beside Beetle PCE's with no verdict.
 
 
 ## 4. Sample voices, ADPCM and the music player
@@ -508,6 +519,15 @@ example's replay is run twice with every picture and the sound kept, once plain 
 the two must be the same byte for byte, with the same state hash. `--prove` runs the first half with each of eleven
 plants in `scene.c` (a value set other than stated), each of which must fail its field and the fields that follow from it
 and no other, and the second against a replay with one key moved an update later, which must differ.
+
+The inspection key (the maintainer's ruling of 2026-11-30: hidden from the game whenever inspection is on): `scene.c`
+with `--keys` prints, each update, what the game is given of F12 and of A, under a replay that holds F12 from update 5
+to 8 and A from 9 to 11. Without `--inspect` the game is given both as written; with it, never F12, one inspection is
+taken, at update 6 (the picture after the update the press came in), and A is given as before. `--prove` builds the
+engine from a copy of the tree with the replay's F12 let through, which must fail it. `--window BUILD` (a build with the
+macOS host) runs the same in a window on this Mac: F12 and then A pressed through System Events (the terminal needs
+Accessibility), F12 the game's without `--inspect`, and with it one inspection and A alone given; the engine with the
+window's F12 let through (built by hand) fails it.
 
 ```bash
 python3 tests/inspect/inspect.py --build build/s16-metal --out build/s16-inspect --prove

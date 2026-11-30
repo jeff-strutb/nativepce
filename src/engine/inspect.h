@@ -9,6 +9,9 @@
 void eng_inspect_start(const char *path, const char *at);
 /* 1 when the run inspects (--inspect FILE): objects keep a copy of what the game wrote to them, so it can be written */
 int eng_inspecting(void);
+/* the inspection key, F12: while the run inspects it is the inspection's and never the game's, in a window (loop.c) and
+   in a replay (input.c); without --inspect it is the game's like any other key (the maintainer, 2026-11-30) */
+#define ENG_INSPECT_KEY 0x7B
 /* the inspection key (any thread): one inspection, at the end of the next picture */
 void eng_inspect_ask(void);
 /* the game thread, at the end of the picture drawn after update `update`: the file when an inspection is due (asked

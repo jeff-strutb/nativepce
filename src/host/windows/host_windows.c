@@ -48,6 +48,30 @@ void host_set_app_name(const char *dir, const char *title)
         s_app_title = title;
 }
 
+/* ---- the keyboards attached: Windows' raw-input device list, its keyboards counted at start and again when the
+   window is told the system's devices changed (WM_DEVICECHANGE, DBT_DEVNODES_CHANGED). A device that presents a
+   keyboard to Windows counts: what Windows reports, not a guess at what is in front of the player --------------- */
+static volatile LONG s_keyboards;
+
+static void keyboards_count(void)
+{
+    UINT n = 0, i, k = 0;
+    RAWINPUTDEVICELIST *list;
+    if (GetRawInputDeviceList(NULL, &n, sizeof *list) != 0 || n == 0) {
+        InterlockedExchange(&s_keyboards, 0);
+        return;
+    }
+    if (!(list = (RAWINPUTDEVICELIST *)malloc(n * sizeof *list)))
+        return;
+    n = GetRawInputDeviceList(list, &n, sizeof *list);
+    for (i = 0; n != (UINT)-1 && i < n; i++)
+        if (list[i].dwType == RIM_TYPEKEYBOARD)
+            k++;
+    free(list);
+    if (n != (UINT)-1)
+        InterlockedExchange(&s_keyboards, (LONG)k);
+}
+
 /* ---- process -------------------------------------------------------------------- */
 static void exe_dir(char *out, size_t n)
 {
@@ -100,6 +124,7 @@ void host_init(int argc, char **argv)
     if (note[0])
         fprintf(stderr, "%s\n", note);
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    keyboards_count();
 }
 
 void host_shutdown(void)
@@ -292,6 +317,10 @@ static LRESULT CALLBACK wnd_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_SIZE:                     /* a new size, minimised or back: the renderer told */
         if (s_watch)
             s_watch();
+        break;
+    case WM_DEVICECHANGE:             /* a device came or went: the keyboards counted again */
+        if (wp == 0x0007)             /* DBT_DEVNODES_CHANGED */
+            keyboards_count();
         break;
     case WM_CLOSE:
         e.type = HOST_EV_CLOSE;
@@ -670,4 +699,4 @@ void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b 
 
 void host_text_input(int on) { (void)on; }
 
-int host_keyboard_attached(void) { return 1; }
+int host_keyboard_attached(void) { return InterlockedCompareExchange(&s_keyboards, 0, 0) > 0; }

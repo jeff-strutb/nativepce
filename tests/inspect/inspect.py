@@ -16,9 +16,18 @@
    inspected at every update (--inspect to a file, --inspect-at 1-N). The pictures, the sound and the state hash must
    be the same byte for byte.
 
+3. The inspection key (the maintainer, 2026-11-30: hidden from the game whenever inspection is on). scene.c run under a
+   replay that holds F12 from update 5 to 8 and A from 9 to 11, printing what the game is given of each (--keys): without
+   --inspect the game is given F12 as any key; with --inspect it is never given F12, the replay's press asks for one
+   inspection at the end of the picture after that update (update 6), and A reaches the game as before. In a window
+   the same rule is loop.c's, not reached headless: --window BUILD (a macOS host build, -DNPCE_HOST=macos) runs scene.c
+   in a window, with and without --inspect, presses F12 and then A through System Events (the terminal needs
+   Accessibility), and holds the same: F12 the game's without --inspect, and with it one inspection and never the game's.
+
 --prove: 1 with each of scene.c's plants (a value set other than stated: the screen, a sprite, the windows, a change by
 line, the palette, the map, the draw list, the overlay, a PSG voice, a sample voice, the music player), each of which
-must fail the field it changes and those that follow from it, and no other; and 2 against a run whose replay has one line changed, which must differ.
+must fail the field it changes and those that follow from it, and no other; and 2 against a run whose replay has one line changed, which must differ; and 3 against the engine with the key let
+through to the game under a replay (built from a copy of the tree), which must fail.
 """
 import argparse, filecmp, math, os, re, shutil, struct, subprocess, sys, wave
 
@@ -324,6 +333,119 @@ def part2(a, prove=False):
     return failed
 
 
+# ---- 3. the inspection key ------------------------------------------------------------------------------------------
+
+KEY_REPLAY = "5 key=7B\n9 key=41\n12\n"
+# what the game is given (update, key, held, down, up), as --input numbers updates: F12 held from 5 to 8, A from 9 to 11
+KEYS_GIVEN = [(5, "7B", 1, 1, 0), (6, "7B", 1, 0, 0), (7, "7B", 1, 0, 0), (8, "7B", 1, 0, 0), (9, "7B", 0, 0, 1),
+              (9, "41", 1, 1, 0), (10, "41", 1, 0, 0), (11, "41", 1, 0, 0), (12, "41", 0, 0, 1)]
+
+
+def part3(a, exe):
+    """[] when the key is the game's without --inspect and the inspection's with it; else what is wrong"""
+    out = os.path.join(a.out, "key")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    with wave.open(os.path.join(out, "tone.wav"), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(b"\0" * 44100 * 4)
+    open(os.path.join(out, "replay.txt"), "w").write(KEY_REPLAY)
+    env = dict(os.environ, PORT_RESDIR=out)
+    bad = []
+    for inspected in (0, 1):
+        cmd = [exe, "--headless", "--updates", "16", "--input", "replay.txt", "--keys"]
+        if inspected:
+            cmd += ["--inspect", "inspect.txt"]
+        rc, so, se = run(cmd, env=env, cwd=out)
+        if rc:
+            bad.append("exit %d: %s" % (rc, se.strip()[-200:]))
+            continue
+        got = [(int(m[0]), m[1], int(m[2]), int(m[3]), int(m[4]))
+               for m in re.findall(r"^keys (\d+) (\w+) held (\d) down (\d) up (\d)$", so, re.M)]
+        want = [k for k in KEYS_GIVEN if not (inspected and k[1] == "7B")]
+        if got != want:
+            bad.append("%s: the game was given %s, expected %s" % ("inspected" if inspected else "not inspected", got, want))
+        if inspected:
+            ins = parse(os.path.join(out, "inspect.txt"))
+            ups = [i.get("update") for i in ins]
+            if ups != ["6"]:
+                bad.append("inspected: inspections at updates %s, expected one at 6" % ups)
+    return bad
+
+
+def plant_key(a):
+    """scene.c built from a copy of the tree in which a replayed F12 reaches the game while the run inspects"""
+    base = os.path.join(a.out, "plant-key")
+    tree = os.path.join(base, "tree")
+    shutil.rmtree(base, ignore_errors=True)
+    os.makedirs(tree)
+    for d in ("src", "include", "third_party", "tests", "cmake", "tools"):
+        shutil.copytree(os.path.join(ROOT, d), os.path.join(tree, d), ignore=shutil.ignore_patterns("__pycache__", "build"))
+    shutil.copy(os.path.join(ROOT, "CMakeLists.txt"), tree)
+    p = os.path.join(tree, "src", "engine", "input.c")
+    s = open(p).read()
+    old = "        in->keys[ENG_INSPECT_KEY >> 5] &= ~bit;\n"
+    if s.count(old) != 1:
+        raise SystemExit("plant key: the line is not in input.c once")
+    open(p, "w").write(s.replace(old, ""))
+    cache = open(os.path.join(a.build, "CMakeCache.txt")).read()
+    opts = ["-D%s=%s" % (k, re.search(r"^%s:\w+=(.*)$" % k, cache, re.M).group(1)) for k in ("NPCE_HOST", "NPCE_RENDER")]
+    b = os.path.join(base, "build")
+    for cmd in (["cmake", "-S", tree, "-B", b, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DNPCE_TESTS=ON"] + opts,
+                ["cmake", "--build", b, "--target", "inspect_scene"]):
+        rc, so, se = run(cmd)
+        if rc:
+            raise SystemExit("plant key: %s failed\n%s%s" % (cmd[1], so[-1500:], se[-1500:]))
+    return os.path.join(b, "tests", "inspect_scene")
+
+
+def window_run(exe, inspected, out):
+    """scene.c in a window, F12 and then A pressed through System Events: (the game's key lines, inspections' updates)"""
+    import time
+    for f in ("inspect.txt",):
+        if os.path.exists(os.path.join(out, f)):
+            os.remove(os.path.join(out, f))
+    cmd = [exe, "--keys"] + (["--inspect", "inspect.txt"] if inspected else [])
+    p = subprocess.Popen(cmd, cwd=out, env=dict(os.environ, PORT_RESDIR=out), stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True)
+    try:
+        time.sleep(3)
+        for code in (111, 0):           # F12, then A
+            subprocess.run(["osascript", "-e", 'tell application "System Events" to key code %d' % code], check=True,
+                           timeout=30)
+            time.sleep(1)
+    finally:
+        p.terminate()
+        so = p.communicate(timeout=30)[0]
+    keys = sorted(set(re.findall(r"^keys \d+ (\w+) ", so, re.M)))
+    ins = [i.get("update") for i in parse(os.path.join(out, "inspect.txt"))] if inspected else []
+    return keys, ins
+
+
+def part3_window(a):
+    exe = os.path.join(a.window, "tests", "inspect_scene")
+    out = os.path.join(a.out, "key-window")
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out)
+    with wave.open(os.path.join(out, "tone.wav"), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(b"\0" * 44100 * 4)
+    bad = []
+    keys, _ = window_run(exe, False, out)
+    if keys != ["41", "7B"]:
+        bad.append("not inspected: the game was given %s, expected F12 and A" % keys)
+    keys, ins = window_run(exe, True, out)
+    if keys != ["41"]:
+        bad.append("inspected: the game was given %s, expected A alone" % keys)
+    if len(ins) != 1:
+        bad.append("inspected: %d inspections, expected 1" % len(ins))
+    return bad
+
+
 # each plant, and every field it must fail: the field it sets, and what follows from it (a border one line taller
 # makes the screen drawn and its rows one taller; a scroll by line changes the state of the line it is on)
 PLANTS = {"screen": ["screen.border", "screen.drawn", "rows.count"], "sprite": ["sprites.0.1"],
@@ -338,8 +460,11 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--prove", action="store_true")
     ap.add_argument("--no-examples", action="store_true")
+    ap.add_argument("--window", help="a macOS host build: the inspection key in a window as well (part 3)")
     a = ap.parse_args()
     a.build, a.out = os.path.abspath(a.build), os.path.abspath(a.out)
+    if a.window:
+        a.window = os.path.abspath(a.window)
     os.makedirs(a.out, exist_ok=True)
     failed = 0
     if a.prove:
@@ -351,6 +476,10 @@ def main():
             failed += not ok
         if not a.no_examples:
             failed += part2(a, prove=True)
+        bad = part3(a, plant_key(a))
+        print("%s plant key: the key let through to the game %s" % ("ok" if bad else "FAIL",
+                                                                    "fails: " + bad[0][:200] if bad else "was not seen"))
+        failed += not bad
     else:
         bad = part1(a)
         for k, v, g in bad:
@@ -358,6 +487,19 @@ def main():
         print("%s known content: %d fields held%s" % ("FAIL" if bad else "ok", len(expected()) + 11,
                                                        ", %d differ" % len(bad) if bad else ""))
         failed += bool(bad)
+        bad = part3(a, os.path.join(a.build, "tests", "inspect_scene"))
+        for b in bad:
+            print("FAIL the inspection key: %s" % b)
+        print("%s the inspection key: the game's without --inspect, the inspection's with it (one inspection, at update 6)"
+              % ("FAIL" if bad else "ok"))
+        failed += bool(bad)
+        if a.window:
+            bad = part3_window(a)
+            for b in bad:
+                print("FAIL the inspection key in a window: %s" % b)
+            print("%s the inspection key in a window: F12 the game's without --inspect; with it one inspection, A alone "
+                  "given" % ("FAIL" if bad else "ok"))
+            failed += bool(bad)
         if not a.no_examples:
             failed += part2(a)
     print("inspect: %s" % ("FAILED" if failed else "passed"))

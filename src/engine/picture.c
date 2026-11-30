@@ -366,9 +366,6 @@ void npce_screen_set(const npce_screen *s)
                    s->border_left, s->border_right, s->border_top, s->border_bottom);
         return;
     }
-    if (s->grey)
-        /* the greys are UNSOURCED (hardware-rules.md C-8): no rule has been settled for the engine to draw */
-        eng_report("npce_screen_set", "grey: not drawn until its rule is settled (hardware-rules.md C-8)");
     screen = *s;
 }
 
@@ -502,9 +499,7 @@ static int line_field_ok(const char *call, uint32_t line, int field, int32_t v)
     case NPCE_LINE_BLANK:
         return 1;
     case NPCE_LINE_GREY:
-        /* as npce_screen_set's grey: the greys are UNSOURCED (hardware-rules.md C-8) */
-        eng_report(call, "line %u: grey is not drawn until its rule is settled (hardware-rules.md C-8)", line);
-        return 0;
+        return 1;
     case NPCE_LINE_PALETTE:
         if (field - NPCE_LINE_PALETTE < 512)
             return 1;
@@ -830,6 +825,7 @@ static void apply(eng_state *n, const Change *c, int *pal_changed)
     case NPCE_LINE_PIXEL_WIDTH: n->pixel_width = (uint8_t)v; break;
     case NPCE_LINE_BORDER_LEFT: n->border_left = v; break;
     case NPCE_LINE_BLANK: n->blank = v != 0; break;
+    case NPCE_LINE_GREY: n->grey = v != 0; break;
     default: break;             /* refused when it was made (line_field_ok) */
     }
 }
@@ -860,6 +856,7 @@ static uint32_t build(int top, int h, int sh)
     for (r = 0; r < 4; r++)
         n.region[r] = region_pack(&windows.region[r]);
     n.pixel_width = screen.pixel_width;
+    n.grey = screen.grey != 0;
     n.width = pic_w();
     n.border_left = screen.border_left;
     npchg = 0;
@@ -1075,12 +1072,12 @@ static void map_put(FILE *f, uint32_t id)
 
 static void state_put(FILE *f, uint32_t k, const eng_state *st)
 {
-    fprintf(f, "states.%u %d %d %d %d %d %d %d %d %u %u %u %u %u %u %u %u %d %d %d %d %u %u %u %u %d\n", k,
+    fprintf(f, "states.%u %d %d %d %d %d %d %d %d %u %u %u %u %u %u %u %u %d %d %d %d %u %u %u %u %d %u\n", k,
             (int)st->scroll_x[0], (int)st->scroll_x[1], (int)st->row0[0], (int)st->row0[1], st->scroll_x_sub[0],
             st->scroll_x_sub[1], st->scroll_y_sub[0], st->scroll_y_sub[1], st->layer_on[0], st->layer_on[1], st->planes[0],
             st->planes[1], st->sprites_on[0], st->sprites_on[1], st->blank, st->pixel_width, (int)st->width,
             (int)st->border_left, (int)st->win[0], (int)st->win[1], st->region[0], st->region[1], st->region[2],
-            st->region[3], (int)st->pal);
+            st->region[3], (int)st->pal, st->grey);
 }
 
 static void inspect(FILE *f, int sh, uint32_t npal)
@@ -1162,7 +1159,7 @@ static void inspect(FILE *f, int sh, uint32_t npal)
     fprintf(f, "states.count %zu\n", nstates);
     fprintf(f, "states.columns scroll_x.0 scroll_x.1 row0.0 row0.1 scroll_x_sub.0 scroll_x_sub.1 scroll_y_sub.0 "
                "scroll_y_sub.1 layer_on.0 layer_on.1 planes.0 planes.1 sprites_on.0 sprites_on.1 blank pixel_width width "
-               "border_left window_right.0 window_right.1 region.0 region.1 region.2 region.3 palette_version\n");
+               "border_left window_right.0 window_right.1 region.0 region.1 region.2 region.3 palette_version grey\n");
     for (c = 0; c < nstates; c++)
         state_put(f, (uint32_t)c, &states[c]);
     fprintf(f, "rows.count %d\nrows.columns unit:state ... (from the frame's unit on, a pixel of 256 being 4 units)\n", sh);

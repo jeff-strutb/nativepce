@@ -186,4 +186,8 @@ assembly. After drafting, the C is read back against the assembly. Then the imag
    01, 03, 04, 16 and 17 (hexadecimal, as the record numbers banks), so card code is card specific.
 
 The cards the plan names to follow: CD-ROM² System 1.0, 2.0 and 2.1, the USA Super System Card 3.0, and the Arcade
-Card's if its image differs from 3.0's. None has been begun.
+Card's if its image differs from 3.0's. None has been begun, and none needs to be (the maintainer, 2026-11-30): System
+Card 3.0 ran the earlier cards' games, the later cards add and do not replace, the Arcade Card is a 3.0 with more
+memory, and the native equivalents are the engine's capabilities. Adding another card is optional preservation, done
+by the steps above if it is ever wanted; no game's conversion waits on it ([`system-card.md`](system-card.md), the
+other System Cards).

@@ -107,7 +107,7 @@ natively on the GPU, at the window's own resolution, with nothing emulated and n
 | The SuperGrafx's windows and regions | Rectangles made from the window edges: each row's strip is cut at them into its regions, and each draw is kept to the regions where its set is shown, with that region's order |
 | The backdrop and the border | A rectangle of entry 0 over the picture at the farthest depth, and rectangles of entry 256 outside each line's picture |
 | Pixel widths | The quads' width: a pixel of `NPCE_PIXEL_341` is three quarters as wide on the window as one of `_256` |
-| Grey | Not built: a request for it is reported and nothing is drawn grey, because `hardware-rules.md` C-8 has no settled source |
+| Grey | Built, provisionally (`hardware-rules.md` C-8 has no source): where each colour is written, by its strip's or row's value, as the brightness 0.299 red + 0.587 green + 0.114 blue of the colour as the window shows it (ITU-R BT.601): a layer's tiles, the sprites and an image layer by their strip's, the backdrop and border by their rectangles', a draw list by row as its palette is. Overlays, the game's images over the window, stay in colour |
 | Changes by line | Strips: the rows (and columns) where a capability's values are the same are drawn together, with those values |
 
 Texels are drawn sharp: a pixel a texel covers takes its colour whole, and only the pixel an edge between texels falls in
@@ -121,7 +121,7 @@ typedef enum { NPCE_PIXEL_256 = 0, NPCE_PIXEL_341 = 1, NPCE_PIXEL_512 = 2 } npce
 typedef struct npce_screen {
     int32_t width, height;      /* the picture, in its pixels and lines: any size; 0: 256 x 240 */
     uint8_t pixel_width;        /* npce_pixel_width: the shape of a pixel */
-    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off: not built (below) */
+    uint8_t grey;               /* the picture in shades of grey, as the console's with its colour burst off: provisional (below) */
     uint8_t blank;              /* the whole picture the border colour */
     int32_t border_left, border_right, border_top, border_bottom;   /* the border shown around the picture; 0 none */
     float   aspect;             /* shown shape, width over height: 0 the console's pixels; NPCE_ASPECT_FILL fills the window */
@@ -149,9 +149,14 @@ void npce_limits_set(const npce_limits *l);   /* the default is no limits */
   begins (V-16). The margins are the console's display start and end, in pixels and lines; all 0, the default, shows
   none. Under the sprites where the layer is off the backdrop shows (V-6, SETTLED); on a line with both off, the
   backdrop or the border is OPEN (V-16).
-- **Grey is not built.** `grey` (and `NPCE_LINE_GREY`, 3.6) asks for the picture in shades of grey, as the console's
-  with its colour burst off (C-8). The rule has no settled source (`hardware-rules.md` C-8, UNSOURCED), so the engine
-  reports a request for it and draws the picture in colour; the field stays, for when the rule is settled.
+- **Grey is built, provisionally.** `grey` (and `NPCE_LINE_GREY`, 3.6, by line or from a column) shows the picture in
+  shades of grey, as the console's with its colour burst off (C-8). No source gives the console's greys
+  (`hardware-rules.md` C-8, UNSOURCED), so the engine follows a standard brightness rule, marked provisional until a
+  real source turns up (the maintainer, 2026-11-30): each colour as the window shows it becomes its brightness, 0.299
+  red + 0.587 green + 0.114 blue (ITU-R BT.601, the weights of the brightness signal a composite television shows with
+  no colour). It applies to everything of the console's picture on a grey line: the layers (tiles, an image or a draw
+  list in a layer's place), the sprites, the backdrop and the border. Overlays are the game's images over the window and
+  stay in colour. A game that sets grey may see its greys change if a source is found.
 - **The line limit** (V-18): with `sprite_cells_per_line` 16, a line shows the sprites first in the list until their
   widths make 16 cells (a 32-wide sprite two), and no more, as the console's. Any other number is that many; 0, the
   default, none. The console's own count also fell with a narrow display or a short blank (V-18, SETTLED, its
@@ -679,6 +684,12 @@ npce_track_state npce_track_read(void);
   is no disc, track number, sector, seek or subcode: a game's tracks are its files, ripped by its own build.
 - `npce_track_read` gives the frame being heard and the file's rate, for a game that times anything to its music
   (plan, section 11).
+- **Warning: a game that uses `npce_track_read` in its logic gives up exact replay.** In a window the frame it reads
+  is the audio thread's, as far as the mix has gone at the moment of the call, so it differs from run to run and from
+  machine to machine: a game state that depends on it (an event timed to the music, a choice made on its frame) does
+  not come out the same from the same replay, and the replay's state hash differs. Headless it is the same every run.
+  Use it for what is drawn or heard (a meter, a beat-matched effect that changes nothing kept), or count the music in
+  updates for anything the game keeps. Kept as it is by the maintainer's ruling of 2026-11-30 (section 13).
 - One track plays at a time, as the CD drive played one.
 
 ## 7. Input
@@ -882,8 +893,12 @@ end of the picture drawn after the update named; its sound part, which the audio
 at its next piece without a lock or a wait (headless, where the sound runs in order on the game thread, at the same
 update) and says the output sample it was taken at. An inspection reads and never writes: a run inspected at every
 update gives the same pictures, sound and state as one not inspected (`tests/inspect/inspect.py`). While a run inspects,
-maps, images and meshes keep a copy of what the game wrote to them, for the inspection. In a window, F12 still reaches the
-game as a key (`docs/audit.md`, a decision for the maintainer).
+maps, images and meshes keep a copy of what the game wrote to them, for the inspection. While a run inspects
+(`--inspect` given), F12 is the inspection's and is never given to the game: in a window its press asks for an
+inspection and neither its press nor its release reaches the game's input; in a replay, F12 held in the file is taken
+out of the keys the game is given and asks for an inspection as it goes down. Without `--inspect`, F12 is the game's
+like any other key (the maintainer, 2026-11-30). A replay that holds F12 therefore gives the game other input when
+inspected; every other key and device is the same.
 
 ## 11. Stability rules
 
@@ -1028,8 +1043,9 @@ Each was chosen so the engine could be built and checked, and is the maintainer'
   first pixel (negative into the border).
 - `NPCE_LINE_BLANK` shows the backdrop over the line's picture and leaves its margins the border (`npce.h`'s "the
   backdrop's colour"; V-16 OPEN, and Beetle PCE agrees).
-- A change at line 0 of `NPCE_LINE_SCROLL_Y` is value + 1, as at any line; changes past the picture's last line draw
-  nothing; the rows below the picture take the palette as the picture ended.
+- A change at line 0 of `NPCE_LINE_SCROLL_Y` is value + 1, as at any line (the console's rule, kept by the maintainer,
+  2026-11-30); changes past the picture's last line draw nothing; the rows below the picture take the palette as the
+  picture ended.
 - In a SuperGrafx order, a set's sprites are its sprites that win in it (a sprite behind its own layer's texel is that
   layer); `NPCE_ORDER_FIRST_SPRITES_BEHIND` moves only set 0's sprites behind set 1's layer, set 0's sprites staying in
   front of set 1's (Beetle PCE agrees); columns outside the picture are in neither window; the border stays entry 256
@@ -1050,7 +1066,7 @@ Each was chosen so the engine could be built and checked, and is the maintainer'
    border keeps the list where it is and is cut to its own picture (`place.c` scenario 11 holds this).
 5. **An indexed image's texel n is palette entry n**, 0 to 255: the layers' sixteen palettes. The sprites' (256 to 511)
    cannot be reached from an indexed image.
-6. **Grey** (3.1) applies to a list as to its layer, and like the layer's is not drawn until C-8 has a rule.
+6. **Grey** (3.1) applies to a list as to its layer, by row as its palette is (built 2026-11-30, provisionally: C-8).
 
 Settled (the maintainer, 2026-11-30: "Blended, as built"): **overlays are blended**, as nativeshvc's: the overlay's
 alpha and its image's, filtered, over the picture, any alpha from 0 to 1. They are the one blended drawing; the
@@ -1089,7 +1105,8 @@ picture and every draw list keep a see-through share as a whole number of the pi
   be a host's.
 - **`npce_track_read`** (1.0) gives the game the mix's state as it is now, from the audio thread: in a window it
   differs from run to run, against section 2's "the engine never hands the game anything from the render or audio
-  threads". Headless it is the same every run, the mix running in order.
+  threads". Headless it is the same every run, the mix running in order. Ruled (the maintainer, 2026-11-30): it stays
+  as it is, with a clear warning (6.6) that a game using it in its logic gives up exact replay.
 - **The engine's own file names as saves:** a save named with a leading dot, `log.txt` or a name ending `.new` is
   accepted, counted and listed for the rest of the run, but is not one the next run reads at start (those are the
   engine's own names), so the limit, the room and the list differ after a restart. Refusing such names in

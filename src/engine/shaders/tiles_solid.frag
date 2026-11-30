@@ -7,6 +7,7 @@ layout(location = 0) in vec2 v_t;
 layout(location = 1) flat in uint v_pal;
 layout(location = 2) flat in ivec2 v_o;
 layout(location = 3) flat in ivec4 v_r;
+layout(location = 4) flat in ivec3 v_vp;   /* the strip's palette version, the planes read, grey */
 layout(location = 0) out vec4 o;
 void main()
 {
@@ -20,7 +21,7 @@ void main()
             if (wt <= 0.0)
                 continue;
             ivec2 q = clamp(k - 1 + ivec2(i, j), v_r.xy, v_r.zw);
-            acc += vec4(palette(v_pal * 16u + texelFetch(ti0, v_o + q, 0).r) * wt, wt);
+            acc += vec4(palette_of(v_pal * 16u + texelFetch(ti0, v_o + q, 0).r, v_vp.x) * wt, wt);
         }
-    o = vec4(acc.rgb / acc.a, 1.0);
+    o = vec4(grey_if(acc.rgb / acc.a, v_vp.z != 0), 1.0);
 }

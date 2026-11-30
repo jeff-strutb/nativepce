@@ -21,24 +21,26 @@ engine's `files.c`; nativeshvc's SNES picture left in the renderer; three senten
 timing or the machine; the audio thread's reports; and the cost of a palette entry changed by line, with this
 engine's target set at nativeshvc's (at most 30 microseconds of the engine's own work a picture on the game thread at
 the console's size, on the machine measured). Each row below that they close says **closed** and what was done;
-section 9 is the record. Everything else stands as stage 16 found it.
+section 9 is the record. **On 2026-11-30 he then ruled on every decision left** (each asked one at a time): each row
+below that he ruled says **ruled** with the ruling, and section 10 is the record of the rulings and of the work they
+asked for.
 
 ## 1. The principles
 
 | # | Principle | How it was checked | What was found | Verdict |
 |---|---|---|---|---|
 | 1 | The engine does what the console did; the game what the card or disc did | Read `src/engine` whole against `api.md` 3 to 8; `modules` (the modules' includes and tables) | The engine's calls are the console's capabilities. The modules are the card's shared code as plain calls, linked only by a game that uses them (`CMakeLists.txt` `npce_songs`, `npce_font`, `npce_canvas`) | holds |
-| 2 | The game never names a register, address or port | `leftovers` over `src` and `include` for registers' names; read `npce.h` whole | `npce.h` names none. The modules' public headers name the card's entries and its registers in their comments, mapping each call to what it replaces: `include/npce/canvas.h:37` (28 names: `grp_bios`, `_AX`, `_DL`...), `font.h:8` (`ex_getfnt`, `_AX`, `_BX`, `_DH`), `songs.h:8` (the card's `psg_*` entries, `_AL`, `_AH`, `_AX`) (`modules`) | DECISION: whether a module's documentation may name the card's entry and registers it replaces (as `system-card.md` does), principle 12 saying no System Card name is in the engine |
+| 2 | The game never names a register, address or port | `leftovers` over `src` and `include` for registers' names; read `npce.h` whole | `npce.h` names none. The modules' public headers name the card's entries and its registers in their comments, mapping each call to what it replaces: `include/npce/canvas.h:37` (28 names: `grp_bios`, `_AX`, `_DL`...), `font.h:8` (`ex_getfnt`, `_AX`, `_BX`, `_DH`), `songs.h:8` (the card's `psg_*` entries, `_AL`, `_AH`, `_AX`) (`modules`) | DECISION: whether a module's documentation may name the card's entry and registers it replaces (as `system-card.md` does), principle 12 saying no System Card name is in the engine. **Ruled** (2026-11-30): the header comments stay |
 | 3 | The engine owns the loop | Read `loop.c` | The game is called only from the game thread's `init`, `update`, `draw`, `shutdown` and the music code's tick (`loop.c` `one_update`, `one_draw`; `sound.c` `make`) | holds |
 | 4 | No platform code in a game | `platform` over `examples`, `src/modules`, `src/engine`, `src/dsp`, `include` | None in the examples or modules. In the engine, `src/engine/files.c:324, 375, 386`: `#ifdef __ANDROID__` reads Android's package through the host | holds for games; the engine's own: principle 10, **closed** (none in the engine now) |
 | 5 | Zero emulation | Read every file of `src/engine`; `leftovers` for clocks, buses and chips | No bus, mapper, processor, chip, interrupt or clock: the PSG's 3.58 MHz count is a unit of time (`sound.c:1-10`), nothing ticks; changes by line are a table of values (`picture.c` `build`). Leftovers of nativeshvc's SNES picture in the renderers (section 3 below) are dead, not emulation | holds |
 | 6 | No console speed | Read `loop.c`, `sound.c`, `music.c` | Updates by real time at the game's rate; no frame timing. The sound's time is exact arithmetic, not a clock | holds |
 | 7 | No modes; limits are settings | Read `npce.h` | Sprite cells, clipping, voices, ADPCM bytes and save bytes are settings, none by default. The engine's own capacities when no limit is set (256 PSG voices `sound.c:56`, 256 sample voices, 64 tracks `music.c:55`, 4,096 objects of a kind `picture.h:9`, 256 lists, 8 side targets) are reported when passed (`api.md` 13, Sound 3) | holds |
 | 8 | Threads by design | `audio`, `determinism`; read `loop.c`, `music.c`, `files.c`, `inspect.c` | (a) The audio thread can reach `fprintf` and, in a debug build, `exit`: a game's misuse of an audio-thread call is reported by `eng_report` (`src/engine/report.c:37`), from the audio thread (e.g. `sound.c:891`, a voice past its limit). (b) What a game-thread call reads that depends on timing or the machine (section 4). (c) The old inspection's request flag was a plain `int` written by the system thread and read by the game thread (stage 0's `inspect.c`): a data race; the rebuilt one is atomic (`inspect.c` `asked`) | (a) VIOLATION of api.md 6.5's rule: **closed** (section 9: queued without a lock, printed and a Debug build ended by another thread; `audio` finds nothing); (b) see section 4; (c) fixed in the rebuild, with no check that fails on the race itself (no thread sanitizer was run) |
-| 9 | The GPU makes every pixel | `pixels`: every loop over x and y, or a tile's or image's texels, in `src`; read `compose.c` and the shaders | No picture pixel is made on the CPU. The seven loops found are texture data the game gave (`picture.c:161` `planar`, `:187` `npce_tiles_write`, `rr_d3d12.c:1105` `record_texops`), the line limit's bookkeeping (`picture.c:584`), the sprite status (`picture.c:664` `npce_sprites_events`: per-texel CPU work on the game thread, when asked, `api.md` 13 item 3), a read-back picture written by `--shots` (`loop.c:165`) and the inspection's writing of a map (`picture.c:1033`). The canvas module (`src/modules/canvas.c`) draws dots into a bitmap on the CPU: see section 5 | holds for the engine; the canvas: DECISION |
-| 10 | A new platform is one host and one renderer | `hosts`: every function of `host.h` defined by every host; `platform` | Every host defines all 46 functions. The engine's `files.c:324-395` reads game data under `#ifdef __ANDROID__`, so a new platform with packaged data would change the engine. Functions a host leaves doing nothing: the null host's window and audio (its purpose), the phones' window and save folder (the system's), and on the desktops `host_window_give`, `host_text_input`; `host_keyboard_attached` answers 1 always on macOS, Windows and Linux (`host_macos.m`, `host_windows.c`, `host_linux.c`), so a desktop with no keyboard (a Steam Deck in Gaming Mode) reads as having one; `host_shutdown` lets nothing go on Linux and Android | `files.c`: VIOLATION, **closed** (section 9: `host.h` `host_asset_file`, each host's own); `host_keyboard_attached`: GAP |
-| 11 | Low specs first | `tests/speed` (the plan's stage 16 record): the engine's work per thread on this Mac and on two virtual machines | Core picture with no compute; one core works (jobs run inline). Out of proportion: a palette entry changed by line makes a whole 512-entry version of the palette for each line, converted and uploaded on every picture (`picture.c:890`, `:1211`): Glowjar's backdrop by line (`examples/glowjar/glowjar.c:999`) costs it 0.16 to 0.24 ms a picture on the game thread (this Mac), 5 to 8 times nativeshvc's 30 us target; the heavy scene 0.13 of its 0.21 ms, and most of its render thread's time | GAP: the target set (30 us) and the change made, **closed as a change**, the target not met by it (section 9: the figures and what remains) |
-| 12 | No BIOS | `leftovers` for card entries, `syscard`, `bios`; read `include` | No card entry, name or version in `src/engine` or `npce.h`. The modules' public headers name the card's entries (principle 2 above). `canvas.c` keeps the card routines' quirks dot for dot, the planar layout of the console's tiles and a 256-byte seed stack as the routine kept it (`canvas.h:28-33`, `canvas.c:252`) | DECISION (section 5) |
+| 9 | The GPU makes every pixel | `pixels`: every loop over x and y, or a tile's or image's texels, in `src`; read `compose.c` and the shaders | No picture pixel is made on the CPU. The seven loops found are texture data the game gave (`picture.c:161` `planar`, `:187` `npce_tiles_write`, `rr_d3d12.c:1105` `record_texops`), the line limit's bookkeeping (`picture.c:584`), the sprite status (`picture.c:664` `npce_sprites_events`: per-texel CPU work on the game thread, when asked, `api.md` 13 item 3), a read-back picture written by `--shots` (`loop.c:165`) and the inspection's writing of a map (`picture.c:1033`). The canvas module (`src/modules/canvas.c`) draws dots into a bitmap on the CPU: see section 5 | holds for the engine; the canvas: DECISION, **ruled** (2026-11-30): it keeps the card routines' quirks |
+| 10 | A new platform is one host and one renderer | `hosts`: every function of `host.h` defined by every host; `platform` | Every host defines all 46 functions. The engine's `files.c:324-395` reads game data under `#ifdef __ANDROID__`, so a new platform with packaged data would change the engine. Functions a host leaves doing nothing: the null host's window and audio (its purpose), the phones' window and save folder (the system's), and on the desktops `host_window_give`, `host_text_input`; `host_keyboard_attached` answers 1 always on macOS, Windows and Linux (`host_macos.m`, `host_windows.c`, `host_linux.c`), so a desktop with no keyboard (a Steam Deck in Gaming Mode) reads as having one; `host_shutdown` lets nothing go on Linux and Android | `files.c`: VIOLATION, **closed** (section 9: `host.h` `host_asset_file`, each host's own); `host_keyboard_attached`: GAP, **ruled** and **closed** (section 10: each desktop host answers from the keyboards the system reports) |
+| 11 | Low specs first | `tests/speed` (the plan's stage 16 record): the engine's work per thread on this Mac and on two virtual machines | Core picture with no compute; one core works (jobs run inline). Out of proportion: a palette entry changed by line makes a whole 512-entry version of the palette for each line, converted and uploaded on every picture (`picture.c:890`, `:1211`): Glowjar's backdrop by line (`examples/glowjar/glowjar.c:999`) costs it 0.16 to 0.24 ms a picture on the game thread (this Mac), 5 to 8 times nativeshvc's 30 us target; the heavy scene 0.13 of its 0.21 ms, and most of its render thread's time | GAP: the target set (30 us) and the change made, **closed as a change**, the target not met by it (section 9: the figures and what remains); **ruled** (2026-11-30): a second change, to the strips, made; the target still met by idle alone (section 10) |
+| 12 | No BIOS | `leftovers` for card entries, `syscard`, `bios`; read `include` | No card entry, name or version in `src/engine` or `npce.h`. The modules' public headers name the card's entries (principle 2 above). `canvas.c` keeps the card routines' quirks dot for dot, the planar layout of the console's tiles and a 256-byte seed stack as the routine kept it (`canvas.h:28-33`, `canvas.c:252`) | DECISION (section 5), **ruled** (2026-11-30): the canvas keeps the quirks, and the modules' header comments stay |
 
 ## 2. The settled decisions
 
@@ -100,7 +102,8 @@ with what it cannot see added by hand):
 The inspection itself reads and never writes; `tests/inspect/inspect.py` holds that a replay inspected at every update
 gives the same pictures, sound and state as one not inspected. **DECISION:** the inspection key, F12, is also given to
 the game as a key (`loop.c:641`): in a window, inspecting changes the input a game sees. The other choice, keeping F12
-from games while `--inspect` is given, takes a key from them.
+from games while `--inspect` is given, takes a key from them. **Ruled** (2026-11-30): hide it from the game whenever
+inspection is switched on; built (section 10).
 
 ## 5. The modules (`modules`)
 
@@ -110,7 +113,8 @@ planar tiles, drawn into dot by dot on the CPU and written to a tile set the GPU
 quirks (the held word, the seed stack). Against principle 9 it makes no picture pixel: it makes a game's tile data, as
 a game's own C could. Against principles 5 and 12 it keeps how the card's code behaved, which is preservation of what a
 game saw, not of the card's interface. **DECISION** whether that is consistent with the principles as he means them,
-or whether the module should be a plain bitmap with the quirks a game-side option.
+or whether the module should be a plain bitmap with the quirks a game-side option. **Ruled** (2026-11-30):
+`npce_canvas` keeps the card routines' quirks.
 
 ## 6. Every call declared, defined and held (`api`)
 
@@ -135,7 +139,7 @@ the feature check's calls part; `api` lists none unheld. As stage 16 found it, n
 | 0 Conventions: errors reported, a debug build ending | yes | `music.py`'s limit checks (a Debug build ends with 70) |
 | 1 The game and the loop | yes | `link`, `feature.py` (pause, quit, timing) |
 | 2 Threads and jobs | yes | `feature.py` (jobs under a loaded machine; after stage 16 `npce_jobs_begin`/`_wait` and `npce_cores` too, its calls part) |
-| 3.1 Screen and settings | yes; grey not built (C-8, known) | `scenes.py`, `look.py`, `inspect.py` |
+| 3.1 Screen and settings | yes; grey built after stage 16, provisionally (C-8, section 10) | `scenes.py` (grey: `grey.py`), `look.py`, `inspect.py` |
 | 3.2 Tiles, maps, palette | yes | `scenes.py`, `inspect.py` |
 | 3.3 Layers | yes | `scenes.py`, `draw.py` (`place`) |
 | 3.4 Sprites | yes | `scenes.py`; the events: none at stage 16, now `scenes.py`'s own cases (`own.py`) |
@@ -178,8 +182,9 @@ Each claim of `README.md`'s table and the paragraph after it, as stage 16 found 
 ## 9. After stage 16: the six findings closed
 
 The maintainer approved closing these, each on the approach proposed (2026-11-30). For each, what was done and how it
-is shown; what is not approved (principle 2's and 12's DECISIONs, the canvas, grey, the iOS Simulator's black screen,
-the inspection key reaching the game, `host_keyboard_attached`) stands as above.
+is shown; what was not approved then (principle 2's and 12's DECISIONs, the canvas, grey, the iOS Simulator's black
+screen, the inspection key reaching the game, `host_keyboard_attached`) was ruled later the same day (section 10),
+except the iOS Simulator's black screen, which is another session's work.
 
 1. **Every call held by a check.** `npce_sprites_events` and `npce_psg_read` are held by the scene player's own cases
    (`tests/scenes/own.py`, run by `scenes.py --player`): nine hand-worked sprite lists of both sets, at the console's
@@ -259,3 +264,70 @@ not kept).
 - `npce_sound_mute` takes effect for the whole piece of sound being made when its tick runs, up to 2,048 samples
   before the tick (headless an update's 800); api.md says nothing of when mute is heard.
 - The renderer's bindings 4 and 8 to 12 read nothing (section 3).
+
+## 10. The maintainer's rulings (2026-11-30), and the work they asked for
+
+Each decision this audit left was put to the maintainer one at a time. His rulings, as given, with what was done; the
+plan's section 10 keeps the same list.
+
+1. **Speed** (principle 11): make a second change to cut the cost of cutting a picture into strips where values change
+   by line; the target stays nativeshvc's, at most 30 us of the engine's own work a picture on the game thread at the
+   console's size. Done: a strip's rectangle is a record of its values in the frame's words and not a draw of its own,
+   and each capability draws its records together (`compose.c`, records; the shaders `tiles.vert`, `sprites.vert`,
+   `image.vert` read them). The strips are cut exactly as before. Every picture is the same byte for byte: on Metal
+   (this Mac) and Direct3D 12 (the Windows virtual machine), the 62 pictures `scenes.py` makes on the engine, `draw.py`'s
+   102, `look.py`'s 8 and every picture of both examples' replays (1,600 and 2,400, at their recorded state hashes),
+   the tree before against the tree after. Speed, this Mac (an Apple M4 Pro, macOS 27.0.1, Metal,
+   Release, `tests/speed` at the screen's size, the engine's work a picture on the game thread; the two trees run
+   alternately). Draws a picture: Glowjar 928 before, about 14 after; the heavy scene 2,646 before, 13 after. The parts
+   of `compose` that changed (one timer a phase, a timed copy not kept): Glowjar's 34 us became 25, the heavy scene's 85
+   became 56. Whole pictures, medians of two alternating runs while the machine was quiet: idle 0.003 ms before and
+   after; Glowjar 0.045-0.046 before, 0.038 after; the heavy scene 0.100-0.109 before, 0.082 after. Five alternating runs
+   later, with the machine loaded by a system service (load average 7), spread too widely to tell the trees apart on the
+   game thread (Glowjar 0.046-0.070 before and 0.043-0.073 after; heavy 0.096-0.105 and 0.078-0.124). The render
+   thread fell clearly in both sets: Glowjar 1.70 ms to 0.40, heavy 3.94 to 1.19, heavy without its palette by line
+   0.78 to 0.23 (medians of the five). **The target, 30 us, is still met by idle alone.** What remains on the game
+   thread, from the same phase timings: in Glowjar `build` (making the rows from the changes by line, 11 to 12 us,
+   mostly sorting the changes) and walking the strips and writing their records (about 13 us); in the heavy scene the
+   sprites' pieces under the line limit (20 us for 512 sprites), `build` (21 us) and the walk (19 us). The heavy scene
+   without its palette by line is 0.063 ms itself, so no change to the strips alone can bring the heavy scene to 30 us.
+   As the ruling said, no third change was started.
+2. **Grey** (C-8, UNSOURCED): build it with a standard brightness formula, marked provisional until a real source turns
+   up. Done: BT.601's brightness, 0.299 R + 0.587 G + 0.114 B, of the colour as shown, where each colour is written, by
+   the picture or by line, for the layers (tiles, an image or a draw list in a layer's place), the sprites, the backdrop
+   and the border; overlays stay in colour ([`hardware-rules.md`](hardware-rules.md) C-8). Held by `tests/scenes/grey.py`
+   (four scenes against greys worked out from the rule; a weight planted wrong fails all four), and every picture
+   that does not ask for grey the same as before, on Metal and Direct3D 12. The `grey` and `line-grey` WITNESS scenes
+   record the engine's greys beside Beetle PCE's, with no verdict.
+3. **The inspection key** (section 4): hide it from the game whenever inspection is switched on. Done: with `--inspect`,
+   F12 asks for an inspection and never reaches the game, in a window (`loop.c`) and in a replay (`input.c`, its
+   press asking for one at that update); without, it is the game's. Held by `tests/inspect/inspect.py` (part 3, under a
+   replay, and `--window` in a window on this Mac); the key let through fails each.
+4. **Keyboard detection** (principle 10, `host_keyboard_attached`): fix it now. Done: each desktop host answers from
+   what the system reports, and follows a keyboard connected or removed: macOS, IOKit's HID devices of the keyboard
+   usage, counted at start and kept by the registry's notifications; Windows, the raw-input list's keyboards, counted at
+   start and on `WM_DEVICECHANGE`; Linux, the input devices udev's rule calls a keyboard (Esc to D in their key
+   capabilities), read from sysfs, counted again when `/dev/input` changes. Headless, `npce_display_info` gives no
+   keyboard, as `api.md` 5 says (it asked the host before). Seen: this Mac in a window answers 1; the Linux machine's
+   host answers 1 from its "AT Translated Set 2 keyboard" and does not count its mouse; on the Windows machine, inside
+   its ssh session, the system's list holds no keyboard and the host answers 0. Not tried: a machine with no keyboard,
+   a keyboard connected or removed while a game runs, and the Windows machine's desktop session. The `hosts` part no
+   longer records the three as doing nothing.
+5. **The canvas** (section 5): `npce_canvas` keeps the card routines' quirks.
+6. **`npce_track_read`** (section 4): it stays as it is, with a clear warning in the documentation that a game using it
+   in its logic gives up exact replay ([`api.md`](api.md) 6.6).
+7. **The hardware rules still OPEN or UNSOURCED** stay as documented guesses for now; he has a real PC Engine and will
+   test later. The test ROMs most worth running first: [`console-tests.md`](console-tests.md).
+8. **`NPCE_LINE_SCROLL_Y`** keeps the console's value + 1 rule.
+9. **The modules' header comments** naming the card entry each call replaces stay (principles 2 and 12).
+10. **The other System Cards** do not need decompiling: System Card 3.0 ran the earlier cards' games, the later cards
+    add and do not replace, the Arcade Card is a 3.0 with more memory, and the native equivalents are capabilities. The
+    plan's stage 11 is optional preservation only.
+11. **Converting a game** is not NativePCE's domain: "I'll start the conversion as its own branch int hat repo when
+    nativepce says it's fully ready to go. It's not nativepce's domain to do it". NativePCE's job ends at being ready and
+    saying so plainly.
+12. **Listening and devices:** he listened to both example games and it sounded good. Real devices are not being tested
+    now; simulators are fine for now.
+
+Not ruled here and not touched: the iOS Simulator's black screen and Linux on a real graphics card (another session's
+work), and the renderer's bindings 4 and 8 to 12 (section 3).

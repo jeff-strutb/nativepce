@@ -68,11 +68,12 @@ int fdiv(int a, int m) { return (a - imod(a, m)) / m; }
 uint word(int k) { return data.w[k]; }
 float wordf(int k) { return uintBitsToFloat(data.w[k]); }
 
-/* the palette version at point p of the frame (its units), for the draws that are not kept to one strip's values (an
-   image layer, a draw list): the draw's own, u.i[7].z - 1, where every row and column it covers has one (u.i[7].z 0
-   where not); else as its row has it: the frame's words from u.i[7].w hold two a row (its
-   first entry's word, its entries), an entry the unit of the frame the version starts at and the version (compose.c) */
-int row_palette(vec2 p)
+/* the palette version and grey at point p of the frame (its units), for the draws that are not kept to one strip's
+   values (a draw list; a layer's tiles, sprites and an image take their strip's from its record, compose.c), as
+   version | grey << 30: the draw's own, u.i[7].z - 1, where every row and column it covers has one (u.i[7].z 0 where
+   not); else as its row has it: the frame's words from u.i[7].w hold two a row (its first entry's word, its entries),
+   an entry the unit of the frame the value starts at and the value (compose.c) */
+int row_value(vec2 p)
 {
     if (u.i[7].z > 0)
         return u.i[7].z - 1;
@@ -84,16 +85,22 @@ int row_palette(vec2 p)
     return pal;
 }
 
+int row_palette(vec2 p) { return row_value(p) & 0x3FFFFFFF; }
+bool row_grey(vec2 p) { return ((row_value(p) >> 30) & 1) != 0; }
+
+/* C-8, the engine's provisional rule (no source gives the console's greys): with the colour burst off, a colour is shown
+   as its brightness by ITU-R BT.601's weights, 0.299 red + 0.587 green + 0.114 blue, of the colour as the window shows
+   it (C-1's levels) */
+const vec3 GREY_WEIGHTS = vec3(0.299, 0.587, 0.114);
+vec3 grey_if(vec3 c, bool grey)
+{
+    return grey ? vec3(dot(c, GREY_WEIGHTS)) : c;
+}
+
 /* palette entry e (0-511) of version v, the palette's row by line changes (picture.c), as the window shows it */
 vec3 palette_of(uint e, int v)
 {
     return texelFetch(tc0, ivec2(int(e), v), 0).rgb;
-}
-
-/* entry e of the draw's version, u.i[7].x */
-vec3 palette(uint e)
-{
-    return palette_of(e, u.i[7].x);
 }
 
 /* The texels a quad shows, as a range for the sharp texels' 2 x 2 (sharp()):

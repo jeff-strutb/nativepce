@@ -106,6 +106,14 @@ for what each entry meant: the assembly that rebuilds the ROM, the C that does w
 the card's code from the image, and the image gate. No ownership of it is claimed and none of it is linked into the
 engine or a module ([cards/NOTICE](../cards/NOTICE)).
 
+### The other System Cards
+
+The other cards do not need decompiling (the maintainer, 2026-11-30). System Card 3.0 ran the earlier cards' games; the
+later cards add to what came before and do not replace it; the Arcade Card is a 3.0 with more memory; and what a game
+needed of any of them, the engine gives as its own capabilities. So this guide, written from 3.0's record, covers a game
+written for any card. Recording the others (the plan's stage 11) would be preservation only, optional and not required
+for any game to be converted ([`cards.md`](cards.md)).
+
 ## 2. Reading the tables
 
 - **Addresses** are the jump table's, in bank 0 at $E000: a game called `JSR $E009` for `cd_read`. The PSG player's
@@ -1417,7 +1425,9 @@ module does the same work natively: a library of its own that a game links only 
 engine's API, as a game does, and taking every byte of data it needs from the game, as the engine takes a game's art and
 sound files. None needs a card image. Each header says, above each call, which of the card's routines it stands for,
 what the game gave that routine and read back, and what it gives and gets now. Each is held to the card's own code
-([checks.md](checks.md) section 6).
+([checks.md](checks.md) section 6). Those header comments naming the card's entry and registers each call replaces stay
+(the maintainer, 2026-11-30): they are documentation for the person converting a game, as this guide is; no code names
+them.
 
 ### 8.1 The PSG song player (`npce/songs.h`, library `npce_songs`)
 
@@ -1537,6 +1547,8 @@ are arithmetic. Glyphs for characters come from the font module, or the game's o
 last drawn are reused for a dot in that word, and are not renewed by a horizontal line or a clear; the flood fill keeps
 128 seeds at most and scans the row below a span from the column equal to that row's number. **Not kept:** a fill
 reaching row 0 made the card return through bytes left on its stack (it would crash); the module returns, and says so.
+The canvas keeps the card routines' quirks (the maintainer, 2026-11-30): a game's drawn pictures are what those routines
+drew, quirks included.
 
 **Not provided, and why.** grp_set_base, grp_get_base and grp_dot_address: places in video memory, which there is not.
 grp_show_text: the card's own message, from its own ROM.

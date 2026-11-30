@@ -16,6 +16,8 @@
 #import <Metal/Metal.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <GameController/GameController.h>
+#import <IOKit/IOKitLib.h>
+#import <IOKit/hid/IOHIDKeys.h>
 #include <stdatomic.h>
 #include <sys/stat.h>
 
@@ -34,6 +36,65 @@ void host_set_app_name(const char *dir, const char *title)
         s_app_dir = dir;
     if (title)
         s_app_title = title;
+}
+
+/* ---- the keyboards attached: IOKit's HID devices whose primary usage is a keyboard (generic desktop, usage 6),
+   counted at start and kept by the registry's notifications of one matched or gone, on the main thread's run loop,
+   which host_poll_event turns. GameController's GCKeyboard answers only once the run loop has turned, so a game
+   asking in its init would be told none; the registry answers at once ---------------------------------------------- */
+static _Atomic int s_keyboards;
+static IONotificationPortRef s_kb_port;
+
+static void keyboards_came(void *ctx, io_iterator_t it)
+{
+    io_object_t o;
+    (void)ctx;
+    while ((o = IOIteratorNext(it))) {
+        atomic_fetch_add(&s_keyboards, 1);
+        IOObjectRelease(o);
+    }
+}
+
+static void keyboards_went(void *ctx, io_iterator_t it)
+{
+    io_object_t o;
+    (void)ctx;
+    while ((o = IOIteratorNext(it))) {
+        atomic_fetch_sub(&s_keyboards, 1);
+        IOObjectRelease(o);
+    }
+}
+
+static CFMutableDictionaryRef keyboard_matching(void)
+{
+    CFMutableDictionaryRef m = IOServiceMatching(kIOHIDDeviceKey);
+    int page = 1, usage = 6;    /* kHIDPage_GenericDesktop, kHIDUsage_GD_Keyboard */
+    CFNumberRef p = CFNumberCreate(NULL, kCFNumberIntType, &page), u = CFNumberCreate(NULL, kCFNumberIntType, &usage);
+    if (m) {
+        CFDictionarySetValue(m, CFSTR(kIOHIDPrimaryUsagePageKey), p);
+        CFDictionarySetValue(m, CFSTR(kIOHIDPrimaryUsageKey), u);
+    }
+    CFRelease(p);
+    CFRelease(u);
+    return m;
+}
+
+static void keyboards_watch(void)
+{
+    io_iterator_t came = 0, went = 0;
+    CFMutableDictionaryRef a = keyboard_matching(), b = keyboard_matching();
+    if (!(s_kb_port = IONotificationPortCreate(kIOMainPortDefault)) || !a || !b) {
+        if (a) CFRelease(a);
+        if (b) CFRelease(b);
+        return;
+    }
+    CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(s_kb_port), kCFRunLoopDefaultMode);
+    /* each call takes its dictionary; the first iterator holds those attached now, the second none yet: both read
+       through to arm them */
+    if (IOServiceAddMatchingNotification(s_kb_port, kIOFirstMatchNotification, a, keyboards_came, NULL, &came) == KERN_SUCCESS)
+        keyboards_came(NULL, came);
+    if (IOServiceAddMatchingNotification(s_kb_port, kIOTerminatedNotification, b, keyboards_went, NULL, &went) == KERN_SUCCESS)
+        keyboards_went(NULL, went);
 }
 
 /* ---- process -------------------------------------------------------------------- */
@@ -62,6 +123,7 @@ void host_init(int argc, char **argv)
             [NSApp setMainMenu:bar];
         }
         [NSApp finishLaunching];
+        keyboards_watch();
 
         e = getenv("PORT_SAVEDIR");
         if (e) {
@@ -752,4 +814,4 @@ void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b 
 
 void host_text_input(int on) { (void)on; }
 
-int host_keyboard_attached(void) { return 1; }
+int host_keyboard_attached(void) { return atomic_load(&s_keyboards) > 0; }

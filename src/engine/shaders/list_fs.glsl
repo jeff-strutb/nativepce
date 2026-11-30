@@ -36,5 +36,5 @@ void main()
     if (m == 0)
         discard;
     gl_SampleMask[0] = m;
-    o = vec4(c.rgb, u.f[3].x);
+    o = vec4(grey_if(c.rgb, row_grey(v_p)), u.f[3].x);
 }
