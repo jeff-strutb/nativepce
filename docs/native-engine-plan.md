@@ -4,7 +4,8 @@
 are met on Metal and Vulkan (MoltenVK), not on Direct3D 12; stage 6 is built and its checks are met; stage 7 is built
 and its checks are met; stage 8 is built and its checks are met on macOS and headless, and at stage 9 on Windows and
 Linux; stage 9 has built every platform and run each where this Mac and two test machines allow, with what was not
-run listed (section 9); stage 10's three modules are built and checked on macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
+run listed (section 9); stage 10's three modules are built and checked on macOS headless; stage 12's integration kit is built and checked
+on macOS headless. Decisions 1 to 4 (section 2) and A to C and E to I
 (section 10) are settled. Decision D is settled too. No decision is open.**
 
 ## 1. What NativePCE is
@@ -464,6 +465,17 @@ conversion guide and `api.md`:
 record's own list, so none is missed), every row names a call that exists in `npce.h` or a module's header (checked
 the same way), each area's example compiles against the engine, and `npce-find-hardware` prints, for each card call
 it finds in a game's C, the row of this guide that replaces it.
+
+*Where it stands (2026-11-30):* built and checked on macOS headless (README, Checks, the integration kit). The System
+Card guide has a row for each of the record's 81 jump table entries, 21 `psg_bios` and 17 `grp_bios` commands (119),
+each with its replacement: an engine call, a module call, ordinary C or nothing, with the reason; eleven areas before and
+after; what a game must bring; the differences. The conversion guide follows nativeshvc's, its hardware table one row
+for each name `npce-find-hardware` prints. `npce-check` is decision G's part that needs no game: it turns a recording
+of PSG register writes into voice events, compares two recordings tick by tick and plays one through the engine; a
+game's two recorders are its own conversion's. `tests/kit/kit.py` holds the rows to the record and the headers,
+compiles and links the 13 examples, holds the math example to the record's own routines, runs both tools, and fails on
+each of 13 plants. For the maintainer: entries with no equivalent (`cd_pcmrd`, `bm_free`, `bm_files`, and `ad_stat`
+or the song player's playing mask read from the game thread), listed in the guide's section 6.
 
 **13. Checks on every backend,** on approved runs, with what was not run listed.
 

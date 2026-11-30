@@ -79,6 +79,10 @@ What is here is stages 0 to 9 of the plan:
   and instruments; pitch and tempo are computed); `npce_font` (a font the game supplies, in the module's own format);
   `npce_canvas` (the card's drawing on a bitmap of the module's own). Each is held to the card's own C, run as it is
   (Checks, the modules). For converting a game: The modules, below.
+- **The integration kit (stage 12):** [docs/conversion-guide.md](docs/conversion-guide.md),
+  [docs/system-card.md](docs/system-card.md) (why there is no System Card, and every one of its 119 entries and
+  commands with what replaces it), `tools/npce-find-hardware` and `tools/npce-check`, held to the record and the
+  engine by `tests/kit/kit.py` (Checks).
 - **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
   build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
   calls; `tests/scenes/compare.py` compares two captures byte for byte, or in 9-bit colour (see Checks).
@@ -103,6 +107,31 @@ In scope for the first complete engine: HuCard, CD-ROM² and Super CD-ROM², Arc
 
 The PC Engine's limits are settings a game chooses. By default there are none.
 
+## Using it
+
+Read [docs/api.md](docs/api.md) for the contract and [docs/conversion-guide.md](docs/conversion-guide.md) to bring a
+game to the engine. A game written for a System Card also needs [docs/system-card.md](docs/system-card.md): why
+NativePCE has no System Card, every one of the card's 119 entries and commands with what replaces it, and each area of a
+card game (reading data, CD audio, ADPCM, backup memory, the pad, video set-up, the PSG player, text, the canvas, math,
+the boot and interrupts) converted before and after. There is no worked example of a whole game here until one is
+converted (the plan, stage 15).
+
+| Tool | What it does |
+|---|---|
+| `tools/npce-find-hardware` | Lists what a game's C must change: each hardware touch with its row of the conversion guide's table, each System Card call with its row of the System Card guide |
+| `tools/npce-build PLATFORM GAME_DIR` | Builds and packages a game |
+| `tools/npce-shaders SRC OUT [RENDER]` | Compiles a game's shaders for every backend (`npce_game` runs it) |
+| `tools/npce-icons IMAGE OUT PLATFORM` | Makes a platform's icon from one square PNG (`npce_game` runs it for `ICON`) |
+| `tools/npce-check` | Holds a converted game's sound to its original's by voice events: turns a recording of the PSG's register writes into voice events, compares two recordings tick by tick, and plays one through the engine (the conversion guide, section 8) |
+
+```bash
+tools/npce-find-hardware path/to/game/src
+```
+
+```bash
+tools/npce-build macos path/to/game
+```
+
 ## No emulation, and no BIOS
 
 No bus, memory mapper, emulated processor, chip model, interrupt or console clock. The engine follows the PC
@@ -112,7 +141,7 @@ A CD game reached the machine through a System Card. NativePCE keeps no card's i
 behind its old entry points is an emulator's technique, and its calls name sectors, tracks and banks. A converted
 game calls the engine's own capabilities, as a converted SNES game stopped writing registers. Only the cards' real
 shared code, such as Hudson's PSG music player and the font, is converted, as optional modules a game links if it
-used them.
+used them. Why, and what replaces each of the card's entries: [docs/system-card.md](docs/system-card.md).
 
 Beetle PCE is the reference for the console's rules. It is not cycle exact, so it is a witness and not the truth,
 and nothing of it enters the engine (the plan, stage 2).
@@ -159,10 +188,13 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     include/npce             the API's header, 1.0, and one header for each module
     tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes, look,
                              music (the sample voices, ADPCM and the music player), feature (input and saves),
-                             modules (the song player, the font and the canvas, against the card's own C)
+                             modules (the song player, the font and the canvas, against the card's own C),
+                             kit (the guides against the record and the headers, their examples, the two tools)
     cards/                   the System Card records, one folder per card, and their tools
-    docs/                    the plan, the hardware's rules, the API and its contract
-    tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
+    docs/                    the plan, the hardware's rules, the API and its contract, the conversion guide and the
+                             System Card guide
+    tools/                   npce-build, npce-shaders, npce-icons, npce-padmap, npce-find-hardware, npce-check, and
+                             npcekit.py, which reads the two guides' tables for them and for tests/kit
     references/              your card images (not tracked)
 
 ## Sound
@@ -686,6 +718,40 @@ a byte that is no level counting as a difference (`compare.py` `compare_9bit`).
     tempo heard a period sooner (the hand-worked song), an envelope's segment a step longer and the sub track not
     playing over the main (the record song check); and `rd8` planted in a module's source (the scan). Without the
     image the record's half of each is skipped and says so.
+- **The integration kit** (stage 12): `tests/kit/kit.py` holds the two guides and their tools to the record and the
+  engine, headless:
+
+  ```bash
+  python3 tests/kit/kit.py --prove
+  ```
+
+  - **The entries:** the jump table's 81 entries are `cardmap.py`'s (`TABLE`, `TABLE_COUNT`), each named by the
+    record's `@card 00:XXXX` tag; `psg_bios`'s 21 and `grp_bios`'s 17 commands are the record's own dispatch, and with
+    the card's image in `references/` their numbers are read from the card's tables at $FE2D and $FE70. Each has exactly
+    one row of `docs/system-card.md`, by address or number and record name, and no row names one the record lacks.
+  - **The names:** every `npce_` or `NPCE_` name in a row's replacement, and in the conversion guide's hardware table,
+    is declared in `npce.h` or a module's header; a row naming none says Nothing or Ordinary C; the hardware table's
+    rows are exactly the names `npce-find-hardware` prints.
+  - **The examples:** every C block of either guide whose first line is `/* after: ... */` (13 of them) is extracted
+    and compiled (C11, `-Wall -Wextra -Werror`) and linked against the engine and its three modules, built headless.
+  - **The math:** the System Card guide's math (4.10) against the record's own `math.c` and `system.c`, run on a flat
+    machine of their own (`tests/kit/math_check.c`): every pair for the byte multiplies and divide, 300,000 pairs for
+    the word ones with divisors of 0, every word's square root, every byte's BCD, 256,000 random bytes from 4,000
+    states, and with the image `ma_sin`, `ma_cos` and `ma_atni` against the card's tables (without it the tables are
+    held to their formulas).
+  - **The finder:** `npce-find-hardware` on the record's C finds each kind of hardware touch the record makes; on
+    `tests/kit/every_entry.c` (each entry and command called once, by its name, its `vec_` name, its `abi_` wrapper or
+    its address) it prints the guide's row of all 119; on the engine's `src` and on the extracted examples it finds
+    nothing.
+  - **`npce-check`:** the stage 6 sound scenes that make no timer-driven direct play (16): the PSG register writes each
+    one's ROM makes, recorded from `scenes.py`'s own description, turned into voice events by `npce-check writes`,
+    compare the same as the scene file's own calls at every tick, and play through the engine (`npce-check play`, the
+    scene player) to the same sound byte for byte.
+  - **`--prove`:** a row removed, a row for an entry the record lacks, a command's row removed, a replacement naming an
+    undeclared call, a hardware row the finder never prints, an example calling an undeclared call and one calling a
+    declared function no library defines, the math's sine of 3 degrees one too large and its divide by 0 answered as C
+    would, a PSG write planted in a copy of the engine's `sound.c`, a call removed from `every_entry.c`, a period write one
+    count off and a wave a write short in `npce-check`'s input: each must fail.
 - **On another machine** (stage 9): `tests/remote.py` runs the engine's check program on another machine while the
   check itself (its oracle, its comparisons, its verdicts) runs here, unchanged. A wrapper stands where the check expects
   the program: it sends the program's inputs over ssh (`--scene`, `--script`, `--input`, the files of `PORT_RESDIR`,
@@ -1043,3 +1109,17 @@ Stage 10, on macOS (Apple clang 21), 2026-11-30, headless:
   Windows, Linux, iOS or Android); listening to the song; Beetle PCE as a witness: the modules' results are what the card's
   own code wrote, which its record's C rebuilds byte for byte and runs here, and making the card run its routines in the
   reference needs a disc image of this project's own to boot a program that calls them, which was not made.
+
+Stage 12, on macOS (Apple clang 21), 2026-11-30, headless:
+
+- `tests/kit/kit.py --prove`: the record's 81 jump table entries, 21 `psg_bios` and 17 `grp_bios` commands (their
+  numbers read from the card's tables), each with one row of `docs/system-card.md` and none other; every name the
+  guides give declared; the 13 examples compile with warnings as errors and link; the math example the same as the
+  record's routines on every case run and the card's sine and arctangent tables; `npce-find-hardware` on the record's C
+  (5,045 lines, 44 kinds), on every entry's call (all 119 rows printed), and nothing on the engine's `src` or the
+  examples; `npce-check` on 16 sound scenes, the same at every tick and the same sound byte for byte. All 13 plants
+  fail.
+- The suites as at stage 10, rebuilt: `scenes.py --player` on Metal (56 COMPARE match), `--prove` and `--prove-sound`,
+  `music.py --prove`, `modules.py --prove` and `feature.py --prove` headless, all passing. Not run: `feature.py`'s half
+  in the macOS app (`--app`), which was not rebuilt.
+- Not run: `npce-check` on a game's recordings (no game is converted), and the tools on any host but macOS.

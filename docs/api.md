@@ -4,6 +4,8 @@
 saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run headless as nativeshvc's do; the picture and
 sound (sections 3, 4 and 6) are declared and do nothing yet. `docs/contract.md` holds the stability rules,
 `docs/hardware-rules.md` the console's rules each call carries, and `native-engine-plan.md` how the engine is planned.
+To bring a game to it: [`conversion-guide.md`](conversion-guide.md), and for a game written for a System Card,
+[`system-card.md`](system-card.md), which gives every one of the card's entries with the call here that replaces it.
 
 ## 0. Conventions
 
@@ -898,7 +900,7 @@ mapped as well.
 | B-1's lock and unlock | Hardware protection of a memory there is not |
 | Plan, section 6: MPR registers, `TAM`/`TMA`, RAM banks, Super System Card RAM, the Arcade Card's RAM and four ports | Ordinary C memory (decision 6): the engine provides nothing, and the conversion guide says how |
 | Plan, section 6: subcode, seek, drive status | No disc (plan, section 4) |
-| Every System Card entry (`ex_*`, `cd_*`, `ad_*`, `bm_*`, `ma_*`, `psg_*`, `gr_*`) | No BIOS (principle 12): each is mapped to an engine call or module by the conversion guide, never kept by its name |
+| Every System Card entry (`ex_*`, `cd_*`, `ad_*`, `bm_*`, `ma_*`, `psg_*`, `grp_*`) | No BIOS (principle 12): each is mapped to an engine call, a module's call, ordinary C or nothing by [`system-card.md`](system-card.md), never kept by its name |
 | The processor, its clock, speed switch, wait states and timer counter | No emulated processor or console speed (principles 5, 6) |
 | The SuperGrafx's register select for which controller the processor talks to | There are no registers: set 1 is named in the call |
 

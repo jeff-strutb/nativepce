@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""npce-check: holds a converted game's sound to its original's by voice events, recorded and replayed (the plan's
+decision G). A converted game's timing does not line up with its original's, so its sound is not compared sample for
+sample: what each voice was asked to do, tick by tick, is.
+
+A recording of voice events is the scene player's format (tests/scenes/player.c): a `music HZ` line, the music code's
+rate, and a line a call, `@T psg_...`, the call made at tick T (psg_balance L R, psg_wave V HEX, psg_period V P,
+psg_volume V LEVEL L R, psg_mode V MODE, psg_direct V STEP, psg_noise V ON RATE, psg_lfo DEPTH RATE HOLD, mute ON).
+Other lines are ignored.
+
+  npce-check writes FILE [--hz HZ]
+      FILE is a recording of the PSG's register writes as the original's driver made them: a line a write, `TICK REG
+      VALUE` (REG 0-9, the PSG's registers $0800-$0809; numbers decimal or 0x hex; `#` a comment; an optional `music HZ`
+      line, else --hz, else 60). Prints the voice events those writes meant, by hardware-rules.md P-1 to P-9: the
+      select, the balances, the period, the control's on, direct and level, a wave's 32 writes from a reset (P-3), a
+      direct value (P-4), noise, the modulation. A write to the wave while the voice plays is OPEN (P-3): it is left
+      out and counted on stderr, as is a wave left part-written.
+
+  npce-check compare A B [--offset N]
+      Compares two recordings by the state of every voice after each tick: its mode, wave, period, level, balance,
+      direct value and noise, and the PSG's balance, modulation and mute. B's ticks are shifted by N. Both start from
+      the same state (every value 0). Prints the first tick and voice where they differ, and exits 1; 0 when the same
+      at every tick. The two must have the same music rate.
+
+  npce-check play FILE OUT.raw [--player PATH] [--seconds S]
+      Plays a recording through the engine, headless, with the scene player (built by -DNPCE_TESTS=ON: default
+      build/kit/lib/tests/scene_player), and writes its sound (16-bit stereo, 48,000 Hz) for listening and for
+      tests/scenes/sound.py's measures. Plays to the last event and one second more, or S seconds.
+
+What it does not do: record anything from a game. A game's conversion records its original's register writes (its
+decompiled driver run as tests/modules/record.c runs the card's) and its converted music code's calls, each in these
+formats, and npce-check turns, compares and plays them.
+"""
+import argparse
+import math
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PSG_OFF, PSG_WAVE, PSG_DIRECT = 0, 1, 2
+
+
+def number(s):
+    return int(s, 0)
+
+
+def writes_to_events(lines, hz=None):
+    """(hz, [event line], {what: count} left out)"""
+    events, left_out = [], {}
+    sel = 0
+    voice = [dict(ctrl=None, mode=None, level=None, left=0, right=0, freq=0, wave=[0] * 32, index=0, written=0)
+             for _ in range(8)]
+    lfo = dict(rate=0, depth=0, hold=0)
+    for raw in lines:
+        s = raw.split("#")[0].strip()
+        if not s:
+            continue
+        w = s.split()
+        if w[0] == "music":
+            hz = int(w[1])
+            continue
+        t, reg, v = number(w[0]), number(w[1]), number(w[2]) & 0xFF
+        at = f"@{t} "
+        if reg == 0:
+            sel = v & 7
+            continue
+        if reg == 1:
+            events.append(at + f"psg_balance {v >> 4} {v & 15}")
+            continue
+        if reg in (8, 9):
+            if reg == 8:
+                lfo["rate"] = v
+            else:
+                lfo["depth"], lfo["hold"] = v & 3, v >> 7
+            events.append(at + f"psg_lfo {lfo['depth']} {lfo['rate']} {lfo['hold']}")
+            continue
+        if sel > 5:
+            left_out["a write to voice 6 or 7"] = left_out.get("a write to voice 6 or 7", 0) + 1
+            continue
+        c = voice[sel]
+        if reg == 2:
+            c["freq"] = (c["freq"] & 0xF00) | v
+            events.append(at + f"psg_period {sel} {c['freq']}")
+        elif reg == 3:
+            c["freq"] = (c["freq"] & 0xFF) | (v & 15) << 8
+            events.append(at + f"psg_period {sel} {c['freq']}")
+        elif reg == 4:
+            on, direct, level = v >> 7, v >> 6 & 1, v & 31
+            was_direct = c["ctrl"] is not None and c["ctrl"] >> 6 & 1
+            if (not on and direct) or (was_direct and not direct):
+                if c["written"]:
+                    left_out["a wave left part-written"] = left_out.get("a wave left part-written", 0) + 1
+                c["index"], c["written"] = 0, 0        # P-3: off and direct resets the counter, as direct going off does
+            mode = PSG_OFF if not on else (PSG_DIRECT if direct else PSG_WAVE)
+            c["ctrl"] = v
+            if mode != c["mode"]:
+                c["mode"] = mode
+                events.append(at + f"psg_mode {sel} {mode}")
+            if level != c["level"]:
+                c["level"] = level
+                events.append(at + f"psg_volume {sel} {level} {c['left']} {c['right']}")
+        elif reg == 5:
+            c["left"], c["right"] = v >> 4, v & 15
+            events.append(at + f"psg_volume {sel} {c['level'] or 0} {c['left']} {c['right']}")
+        elif reg == 6:
+            ctrl = c["ctrl"] or 0
+            on, direct = ctrl >> 7, ctrl >> 6 & 1
+            if on and direct:
+                events.append(at + f"psg_direct {sel} {v & 31}")
+            elif not on and not direct:
+                c["wave"][c["index"]] = v & 31
+                c["index"] = (c["index"] + 1) & 31
+                c["written"] += 1
+                if c["index"] == 0:
+                    events.append(at + f"psg_wave {sel} {bytes(c['wave']).hex()}")
+                    c["written"] = 0
+            elif on:
+                left_out["a wave write while the voice plays (P-3, OPEN)"] = \
+                    left_out.get("a wave write while the voice plays (P-3, OPEN)", 0) + 1
+            else:
+                left_out["a wave write while the counter is held at its reset"] = \
+                    left_out.get("a wave write while the counter is held at its reset", 0) + 1
+        elif reg == 7:
+            events.append(at + f"psg_noise {sel} {v >> 7} {v & 31}")
+        else:
+            left_out[f"register {reg}"] = left_out.get(f"register {reg}", 0) + 1
+    for c in voice:
+        if c["written"]:
+            left_out["a wave left part-written"] = left_out.get("a wave left part-written", 0) + 1
+    return hz or 60, events, left_out
+
+
+def read_events(path):
+    """(hz, {tick: [(call, args)]}, the last tick)"""
+    hz, by_tick, last = None, {}, 0
+    with open(path) as f:
+        for raw in f:
+            s = raw.split("#")[0].strip()
+            if not s:
+                continue
+            w = s.split()
+            if w[0] == "music":
+                hz = int(w[1])
+                continue
+            t = 0
+            if w[0].startswith("@"):
+                t = int(w[0][1:])
+                w = w[1:]
+            if not w or not (w[0].startswith("psg_") or w[0] == "mute"):
+                continue
+            by_tick.setdefault(t, []).append((w[0], w[1:]))
+            last = max(last, t)
+    return hz or 60, by_tick, last
+
+
+def fresh():
+    return dict(voices={}, balance=(0, 0), lfo=(0, 0, 0), mute=0)
+
+
+def voice_of(state, v):
+    return state["voices"].setdefault(v, dict(mode=0, wave="00" * 32, period=0, level=0, left=0, right=0, direct=0,
+                                              noise=(0, 0)))
+
+
+def apply(state, call, args):
+    a = args
+    if call == "psg_balance":
+        state["balance"] = (int(a[0]), int(a[1]))
+    elif call == "psg_lfo":
+        state["lfo"] = (int(a[0]), int(a[1]), int(a[2]))
+    elif call == "mute":
+        state["mute"] = int(a[0])
+    elif call == "psg_wave":
+        voice_of(state, int(a[0]))["wave"] = a[1].lower()
+    elif call == "psg_period":
+        voice_of(state, int(a[0]))["period"] = int(a[1]) or 4096
+    elif call == "psg_volume":
+        c = voice_of(state, int(a[0]))
+        c["level"], c["left"], c["right"] = int(a[1]), int(a[2]), int(a[3])
+    elif call == "psg_mode":
+        voice_of(state, int(a[0]))["mode"] = int(a[1])
+    elif call == "psg_direct":
+        voice_of(state, int(a[0]))["direct"] = int(a[1])
+    elif call == "psg_noise":
+        voice_of(state, int(a[0]))["noise"] = (int(a[1]), int(a[2]))
+    elif call == "psg_play":
+        voice_of(state, int(a[0]))["play"] = (a[1], a[2])
+
+
+def differ(x, y):
+    """the first difference between two states, as text, or None"""
+    for k in ("balance", "lfo", "mute"):
+        if x[k] != y[k]:
+            return f"the PSG's {k}: {x[k]} against {y[k]}"
+    for v in sorted(set(x["voices"]) | set(y["voices"])):
+        p, q = voice_of(x, v), voice_of(y, v)
+        for k in sorted(set(p) | set(q)):
+            if p.get(k) != q.get(k):
+                return f"voice {v}'s {k}: {p.get(k)} against {q.get(k)}"
+    return None
+
+
+def compare(a, b, offset=0):
+    """(0 the same | 1, the message)"""
+    hz_a, ev_a, last_a = read_events(a)
+    hz_b, ev_b, last_b = read_events(b)
+    if hz_a != hz_b:
+        return 1, f"the music rates differ: {hz_a} against {hz_b}"
+    sa, sb = fresh(), fresh()
+    end = max(last_a, last_b + offset)
+    for t in range(0, end + 1):
+        for call, args in ev_a.get(t, []):
+            apply(sa, call, args)
+        for call, args in ev_b.get(t - offset, []):
+            apply(sb, call, args)
+        d = differ(sa, sb)
+        if d:
+            return 1, f"tick {t} ({t / hz_a:.4f} s): {d}"
+    return 0, f"the same at every tick, 0 to {end} ({end / hz_a:.3f} s)"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="what", required=True)
+    w = sub.add_parser("writes")
+    w.add_argument("file")
+    w.add_argument("--hz", type=int)
+    c = sub.add_parser("compare")
+    c.add_argument("a")
+    c.add_argument("b")
+    c.add_argument("--offset", type=int, default=0)
+    p = sub.add_parser("play")
+    p.add_argument("file")
+    p.add_argument("out")
+    p.add_argument("--player", default=os.path.join(ROOT, "build", "kit", "lib", "tests", "scene_player"))
+    p.add_argument("--seconds", type=float)
+    a = ap.parse_args()
+
+    if a.what == "writes":
+        with open(a.file) as f:
+            hz, events, left_out = writes_to_events(f, a.hz)
+        print(f"music {hz}")
+        print("\n".join(events))
+        for what, n in sorted(left_out.items()):
+            print(f"npce-check: left out: {n} x {what}", file=sys.stderr)
+        return 0
+    if a.what == "compare":
+        rc, text = compare(a.a, a.b, a.offset)
+        print(("same " if rc == 0 else "DIFFERENT ") + text)
+        return rc
+    hz, _, last = read_events(a.file)
+    seconds = a.seconds if a.seconds is not None else last / hz + 1.0
+    updates = max(1, math.ceil(seconds * 60))
+    if not os.path.exists(a.player):
+        print(f"npce-check: no scene player at {a.player} (build the checks: tests/kit/kit.py, or cmake -DNPCE_TESTS=ON)",
+              file=sys.stderr)
+        return 2
+    r = subprocess.run([a.player, "--headless", "--updates", str(updates), "--scene", a.file, "--sound", a.out],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+    if r.returncode:
+        print(r.stdout[-2000:], file=sys.stderr)
+        return r.returncode
+    print(f"played {updates} updates ({updates / 60:.2f} s) to {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

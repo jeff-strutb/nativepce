@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""npce-find-hardware [DIR or FILE ...]: lists every hardware touch and every System Card call in a decompiled PC
+Engine game's C, with what replaces each.
+
+A hardware touch prints the row of docs/conversion-guide.md's hardware table that replaces it; a card call prints the
+row of docs/system-card.md for that entry, whole. Both are read from the guides (tools/npcekit.py), so this tool says
+what they say. It reads the C as a HuC6280 decompilation writes it, the System Card's record's style included:
+
+  rd8, wr8, RD8, WR8 (and their 16-bit and indexed forms) on the I/O page, $0000-$1FFF (or $1FE000-$1FFFFF)
+  the record's names for the I/O ports (cards/super-3.0-j/config/symbols.csv) and its typed port records (CVDC->...)
+  st0, st1, st2; the video controller's register names (VDC_REG_...)
+  tam, tma, MPRn; csl, csh, sei, cli
+  the register file (cpu.a...), abi_ wrappers, CardExit and the record's stack helpers
+  call_orig and call_original_at; a card entry's address ($E000-$E0F0) on a line that calls or jumps
+  every card entry and command by its name, its vec_ name or its abi_ wrapper
+
+Exits 0. The totals at the end are by kind.
+"""
+import csv
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import npcekit  # noqa: E402
+
+SYMBOLS = os.path.join(npcekit.ROOT, "cards", "super-3.0-j", "config", "symbols.csv")
+
+# the I/O page, by address: the hardware table's names
+IO = [
+    (0x0000, 0x0001, "vdc-select"), (0x0002, 0x0003, "vdc-data"), (0x0008, 0x000F, "sgx-priority"),
+    (0x0010, 0x0013, "sgx-vdc"), (0x0400, 0x0401, "vce-control"), (0x0402, 0x0403, "vce-address"),
+    (0x0404, 0x0405, "vce-data"), (0x0800, 0x0800, "psg-select"), (0x0801, 0x0801, "psg-main-balance"),
+    (0x0802, 0x0803, "psg-frequency"), (0x0804, 0x0804, "psg-control"), (0x0805, 0x0805, "psg-balance"),
+    (0x0806, 0x0806, "psg-wave"), (0x0807, 0x0807, "psg-noise"), (0x0808, 0x0809, "psg-lfo"),
+    (0x0C00, 0x0C01, "timer"), (0x1000, 0x1000, "pad"), (0x1400, 0x1403, "irq"), (0x1800, 0x18BF, "cd"),
+    (0x18C0, 0x18C7, "card-ram"), (0x1A00, 0x1AFF, "arcade"),
+]
+# the record's typed port records: (record, field or None for all) -> name
+RECORDS = {
+    ("CVDC", "addr"): "vdc-select", ("CVDC", "data_lo"): "vdc-data", ("CVDC", "data_hi"): "vdc-data",
+    ("CVCE", "control"): "vce-control", ("CVCE", "addr_lo"): "vce-address", ("CVCE", "addr_hi"): "vce-address",
+    ("CVCE", "data_lo"): "vce-data", ("CVCE", "data_hi"): "vce-data",
+    ("CPSGP", "select"): "psg-select", ("CPSGP", "main_balance"): "psg-main-balance", ("CPSGP", "freq_lo"): "psg-frequency",
+    ("CPSGP", "freq_hi"): "psg-frequency", ("CPSGP", "control"): "psg-control", ("CPSGP", "balance"): "psg-balance",
+    ("CPSGP", "wave"): "psg-wave", ("CPSGP", "noise"): "psg-noise", ("CPSGP", "lfo_freq"): "psg-lfo",
+    ("CPSGP", "lfo_control"): "psg-lfo", ("CTIMER", None): "timer", ("CPADP", None): "pad", ("CIRQP", None): "irq",
+    ("CCDU", None): "cd", ("CBM", None): "backup",
+}
+# the video controller's registers, by number and by the names the record and the documents give them
+VDC_NUMBERS = {0: "vdc-00", 1: "vdc-01", 2: "vdc-02", 5: "vdc-05", 6: "vdc-06", 7: "vdc-07", 8: "vdc-08", 9: "vdc-09",
+               10: "vdc-0a", 11: "vdc-0b", 12: "vdc-0c", 13: "vdc-0d", 14: "vdc-0e", 15: "vdc-0f", 16: "vdc-10",
+               17: "vdc-11", 18: "vdc-12", 19: "vdc-13"}
+VDC_NAMES = {"MAWR": 0, "MARR": 1, "VWR": 2, "VRR": 2, "CR": 5, "RCR": 6, "BXR": 7, "BYR": 8, "MWR": 9, "HSR": 10,
+             "HDR": 11, "VSR": 12, "VPR": 12, "VDR": 13, "VDW": 13, "VCR": 14, "DCR": 15, "SOUR": 16, "DESR": 17,
+             "LENR": 18, "SATB": 19, "DVSSR": 19}
+
+NUMBER = r"(0x[0-9A-Fa-f]+|\d+)"
+ACCESS = re.compile(r"\b(?:rd8|wr8|RD8|WR8|rd16|wr16|RD16|WR16|RD8_IDX|WR8_IDX|rd8_zp_y|wr8_zp_y)\s*\(\s*(?:\(\s*uint16_t\s*\)\s*)?" + NUMBER + r"\b")
+ACCESS_NAMED = re.compile(r"\b(?:rd8|wr8|RD8|WR8|rd16|wr16|RD16|WR16|RD8_IDX|WR8_IDX)\s*\(\s*(?:\(\s*uint16_t\s*\)\s*)?\(?\s*([A-Z_][A-Z0-9_]*)\b")
+CONSTANT = re.compile(r"\b([A-Z_][A-Z0-9_]*)\s*=\s*(0x[0-9A-Fa-f]+|\d+)\b|#define\s+([A-Za-z_]\w*)\s+\(?(0x[0-9A-Fa-f]+|\d+)\)?")
+TYPED = re.compile(r"\b(CVDC|CVCE|CPSGP|CTIMER|CPADP|CIRQP|CCDU|CBM)->(\w+)")
+ST0 = re.compile(r"\bst0\s*\(\s*" + NUMBER + r"\s*\)")
+ST0_ANY = re.compile(r"\bst0\s*\(")
+ST12 = re.compile(r"\bst[12]\s*\(")
+VDC_REG = re.compile(r"\bVDC_REG_([A-Z]+)\b")
+OTHER = [
+    (re.compile(r"\b(?:tam|tma)\s*\(|\bMPR[0-7]\b|\bMPR_\w+"), "mpr"),
+    (re.compile(r"\b(?:csl|csh|sei|cli)\s*\(\s*\)"), "cpu-state"),
+    (re.compile(r"\bcpu\.[apsxy]\b|\babi_\w+\s*\(|\bCardExit\b|\bcard_exit_\w+\s*\(|\bjsr_(?:push|pop)\s*\(|\b(?:push8|pull8)\s*\("),
+     "register-file"),
+    (re.compile(r"\b(?:call_orig|call_original_at)\s*\("), "original-code"),
+    (re.compile(r"\b\w*(?:hsync|raster)\w*\s*\(", re.I), "raster"),
+    (re.compile(r"\b\w*(?:vsync|vblank|irq1)\w*\s*\(", re.I), "vblank"),
+]
+JUMPING = re.compile(r"\b(?:call_orig|call_original_at|jsr|JSR|jmp|JMP)\b")
+ENTRY_ADDRESS = re.compile(r"\b0x([Ee]0[0-9A-Fa-f]{2})\b|\$([Ee]0[0-9A-Fa-f]{2})\b")
+
+
+def port_names():
+    """{a port's name in the record: the hardware table's name}, from the record's symbols below $2000"""
+    out = {}
+    with open(SYMBOLS, encoding="utf-8") as f:
+        for row in csv.reader(f):
+            if len(row) < 3 or row[1] != "abs":
+                continue
+            try:
+                a = int(row[0], 16)
+            except ValueError:
+                continue
+            if a < 0x2000:
+                key = io_name(a)
+                if row[2] == "BackupUnlock":
+                    key = "backup"
+                if key:
+                    out[row[2]] = key
+    return out
+
+
+def io_name(a):
+    if 0x1FE000 <= a <= 0x1FFFFF:
+        a &= 0x1FFF
+    for lo, hi, name in IO:
+        if lo <= a <= hi:
+            return name
+    return None
+
+
+def card_index():
+    """(the names regex, {name: row}, {address: row})"""
+    by_name, by_address = {}, {}
+    for r in npcekit.card_rows():
+        for n in r["names"]:
+            by_name[n] = r
+            if n.startswith("vec_"):
+                by_name.setdefault(n[4:], r)
+        if r["table"] == "jump":
+            by_address[int(r["key"].lstrip("$"), 16)] = r
+            # the record files each entry as vec_ and its name
+            for n in r["names"]:
+                by_name.setdefault("vec_" + n, r)
+    names = sorted(by_name, key=len, reverse=True)
+    rx = re.compile(r"\b(?:abi_)?(" + "|".join(map(re.escape, names)) + r")\s*\(")
+    return rx, by_name, by_address
+
+
+# every name this tool can print: the hardware table must have a row for each, and none other (tests/kit/kit.py)
+KEYS = sorted({n for _, _, n in IO} | set(RECORDS.values()) | set(VDC_NUMBERS.values()) | {n for _, n in OTHER})
+
+
+def constants(code):
+    """{NAME: value}: the file's own named numbers (enum members and #defines), so rd8(PAD_PORT) is read as its address"""
+    out = {}
+    for m in CONSTANT.finditer(code):
+        name, value = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        out[name] = int(value, 0)
+    return out
+
+
+def scan_line(line, ports, port_rx, card_rx, by_name, by_address, named=None):
+    """[(kind, name or row)]: each touch on the line"""
+    hits = []
+    for m in ACCESS.finditer(line):
+        n = io_name(int(m.group(1), 0))
+        if n:
+            hits.append(("hardware", n))
+    for m in ACCESS_NAMED.finditer(line):
+        if named and m.group(1) in named:
+            n = io_name(named[m.group(1)])
+            if n:
+                hits.append(("hardware", n))
+    for m in TYPED.finditer(line):
+        n = RECORDS.get((m.group(1), m.group(2))) or RECORDS.get((m.group(1), None))
+        if n:
+            hits.append(("hardware", n))
+    if port_rx:
+        for m in port_rx.finditer(line):
+            hits.append(("hardware", ports[m.group(1)]))
+    regs = [int(m.group(1), 0) for m in ST0.finditer(line)]
+    regs += [VDC_NAMES[m.group(1)] for m in VDC_REG.finditer(line) if m.group(1) in VDC_NAMES]
+    for r in regs:
+        if r in VDC_NUMBERS:
+            hits.append(("hardware", VDC_NUMBERS[r]))
+    if ST0_ANY.search(line):
+        hits.append(("hardware", "vdc-select"))
+    if ST12.search(line):
+        hits.append(("hardware", "vdc-data"))
+    for rx, n in OTHER:
+        if rx.search(line):
+            hits.append(("hardware", n))
+    for m in card_rx.finditer(line):
+        hits.append(("card", by_name[m.group(1)]))
+    if JUMPING.search(line):
+        for m in ENTRY_ADDRESS.finditer(line):
+            r = by_address.get(int(m.group(1) or m.group(2), 16))
+            if r:
+                hits.append(("card", r))
+    seen, out = set(), []
+    for kind, what in hits:
+        k = (kind, what if kind == "hardware" else what["row"])
+        if k not in seen:
+            seen.add(k)
+            out.append((kind, what))
+    return out
+
+
+def strip_comments(text):
+    """the C with its comments blanked (newlines kept), so a comment naming a call is not a call"""
+    def blank(m):
+        return re.sub(r"[^\n]", " ", m.group(0))
+    return re.sub(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"", blank, text, flags=re.S)
+
+
+def files(roots):
+    for root in roots:
+        if os.path.isfile(root):
+            yield root
+            continue
+        for d, _, names in sorted(os.walk(root)):
+            for n in sorted(names):
+                if n.endswith((".c", ".h", ".cc", ".cpp", ".inc")):
+                    yield os.path.join(d, n)
+
+
+def main():
+    roots = sys.argv[1:] or ["."]
+    hw = npcekit.hardware_rows()
+    ports = port_names()
+    port_rx = re.compile(r"\b(" + "|".join(sorted(map(re.escape, ports), key=len, reverse=True)) + r")\b") if ports else None
+    card_rx, by_name, by_address = card_index()
+    totals = {}
+    for path in files(roots):
+        with open(path, errors="replace") as f:
+            raw = f.read()
+        code = strip_comments(raw)
+        named = constants(code)
+        code = code.split("\n")
+        shown = raw.split("\n")
+        for no, line in enumerate(code, 1):
+            for kind, what in scan_line(line, ports, port_rx, card_rx, by_name, by_address, named):
+                text = shown[no - 1].strip()[:100]
+                if kind == "hardware":
+                    row = hw.get(what)
+                    to = row["engine"] if row else "(no row in docs/conversion-guide.md)"
+                    totals[what] = totals.get(what, 0) + 1
+                    print(f"{path}:{no}: {what}: {text}  -> {to}")
+                else:
+                    name = what["names"][0] if what["names"] else what["key"]
+                    label = "card " + (what["key"] if what["table"] == "jump" else f"{what['table']} {what['key']}") + " " + name
+                    totals["card call"] = totals.get("card call", 0) + 1
+                    print(f"{path}:{no}: {label}: {text}")
+                    print(f"    docs/system-card.md:{what['line']}: {what['row']}")
+    print("\ntotals:")
+    for kind, count in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"  {count:8d}  {kind}")
+    if not totals:
+        print("         0  nothing found")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
