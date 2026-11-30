@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""compare.py: two captures compared byte for byte, at the console's size (a pixel for a pixel, nothing scaled).
+
+  compare.py A B          exit 0 when they are the same, 1 when they differ, 2 when one cannot be read
+
+Pictures are binary PPMs (P6, 255): the first difference is reported as its pixel (x, y from the top left) with
+both colours, and the count of pixels that differ; pictures of different sizes differ by their sizes and are not
+compared further. Any other file (a sound capture) is compared as bytes: the first differing offset, and the count.
+"""
+import sys
+
+
+def read_ppm(path):
+    """(width, height, pixel bytes) of a binary PPM, or None if the file is not one"""
+    with open(path, "rb") as f:
+        data = f.read()
+    if not data.startswith(b"P6"):
+        return None
+    fields, i = [], 2
+    while len(fields) < 3:
+        while data[i:i + 1].isspace():
+            i += 1
+        if data[i:i + 1] == b"#":
+            while data[i:i + 1] not in (b"\n", b""):
+                i += 1
+            continue
+        j = i
+        while not data[j:j + 1].isspace():
+            j += 1
+        fields.append(int(data[i:j]))
+        i = j
+    w, h, maxval = fields
+    if maxval != 255:
+        raise ValueError(f"{path}: only 8-bit PPMs are read")
+    pixels = data[i + 1:]
+    if len(pixels) != w * h * 3:
+        raise ValueError(f"{path}: {len(pixels)} bytes of pixels for {w} x {h}")
+    return w, h, pixels
+
+
+def compare(a, b):
+    """None when the two are the same, byte for byte; else what differs, first difference first"""
+    pa, pb = read_ppm(a), read_ppm(b)
+    if pa and pb:
+        (wa, ha, xa), (wb, hb, xb) = pa, pb
+        if (wa, ha) != (wb, hb):
+            return f"sizes differ: {wa} x {ha} and {wb} x {hb}"
+        if xa == xb:
+            return None
+        first, count = None, 0
+        for k in range(0, len(xa), 3):
+            if xa[k:k + 3] != xb[k:k + 3]:
+                count += 1
+                if first is None:
+                    first = k // 3
+        x, y = first % wa, first // wa
+        ca, cb = xa[first * 3:first * 3 + 3].hex(), xb[first * 3:first * 3 + 3].hex()
+        return f"first difference at pixel ({x}, {y}): #{ca} and #{cb}; {count} of {wa * ha} pixels differ"
+    if bool(pa) != bool(pb):
+        return "one is a picture and the other is not"
+    with open(a, "rb") as f:
+        xa = f.read()
+    with open(b, "rb") as f:
+        xb = f.read()
+    if xa == xb:
+        return None
+    n = min(len(xa), len(xb))
+    first = next((k for k in range(n) if xa[k] != xb[k]), n)
+    count = sum(1 for k in range(n) if xa[k] != xb[k]) + abs(len(xa) - len(xb))
+    return f"first difference at byte {first}; sizes {len(xa)} and {len(xb)}; {count} bytes differ"
+
+
+def main():
+    if len(sys.argv) != 3:
+        print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
+        return 2
+    try:
+        why = compare(sys.argv[1], sys.argv[2])
+    except (OSError, ValueError) as e:
+        print(f"compare: {e}", file=sys.stderr)
+        return 2
+    if why:
+        print(f"DIFFER {sys.argv[1]} {sys.argv[2]}: {why}")
+        return 1
+    print(f"same   {sys.argv[1]} {sys.argv[2]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

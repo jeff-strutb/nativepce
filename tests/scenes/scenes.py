@@ -1,0 +1,740 @@
+#!/usr/bin/env python3
+"""scenes.py: each scene is made twice from one description (docs/native-engine-plan.md, stage 2):
+
+  - a HuCard test ROM (pcetest.s, the steps and data below), assembled with the pinned ca65 and ld65 that
+    ./setup.sh stages, and run on the oracle (tests/oracle, Beetle PCE);
+  - a scene file in the engine's terms: the npce_ calls of docs/api.md that should draw or play the same thing,
+    which the scene player (player.c) feeds to the engine.
+
+  scenes.py --oracle ORACLE --core CORE --out DIR [--only A,B] [--player PLAYER]
+  scenes.py ... --prove            the planted scene, against the scene it was planted in: must differ
+  scenes.py --list                 every scene, its kind and its rules; then the rules with no scene
+
+Every scene names the rules of docs/hardware-rules.md it exercises. A scene is one of:
+
+  COMPARE   its result does not depend on when within a line or a picture anything happens, and the rules it
+            exercises are settled: the engine's picture must equal the oracle's byte for byte.
+  DOCUMENT  the rule is SETTLED by a document against Beetle PCE: the scene is held to the document, so the
+            oracle is expected to differ, and what it shows is recorded.
+  WITNESS   the rule is OPEN (or UNSOURCED): what Beetle PCE shows is recorded, with no verdict.
+
+Each scene's ROM is run on the oracle twice, and the two runs' pictures and sound must be the same. With --player
+each scene file is also played by the engine and its picture compared with the oracle's; until stage 3 the engine
+draws nothing, so without --player no engine picture is made, and none is claimed.
+"""
+import argparse, hashlib, os, random, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOP = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import compare as cmp
+
+CC65 = os.environ.get("NPCE_CC65", os.path.join(TOP, "tools", "toolchains", "cc65"))
+FRAMES = 60                     # the frame shot: the set-up is long done and the picture has been steady for many
+SHOT2 = 59                      # a frame before it, which must be the same (the picture is steady)
+
+# ---- the console's side: the VDC's registers, the VCE's ports, where a scene puts things ----
+
+MAWR, VWR, CR, BXR, BYR, MWR, HSR, HDR, VPR, VDW, VCR, DCR, SATB = 0, 2, 5, 7, 8, 9, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x13
+VCE_CONTROL, VCE_ADDR_LO, VCE_ADDR_HI = 0x0400, 0x0402, 0x0403
+PSG = 0x0800
+BAT_AT = 0x0000                 # the map: always at video memory's start (V-2)
+BG_TILE0 = 512                  # the first background tile: word 16 x 512 = $2000 (V-1)
+SPR_CELL0 = 256                 # the first sprite pattern: word 64 x 256 = $4000 (V-12)
+SAT_AT = 0x7F00                 # the sprite table's copy source (V-21)
+
+# The display settings: the System Card 3.0 record's for 32 columns at the slowest pixel clock and 44 at the middle
+# (cards/super-3.0-j/asm/video.s, ex_scrmod and set_screen_rows: HSR, HDR, VCE control with bit 2 as the card leaves
+# it), and for 30 and 28 rows; at the fastest clock, which the card never sets, 64 columns with the four horizontal
+# periods summing to the line (1365 / 2 / 8 = 85 columns), this project's choice.
+CLOCKS = {
+    0: dict(hsr=0x0202, hdr=0x041F, vce=0x04, width=256, pixel_width=0),
+    1: dict(hsr=0x0203, hdr=0x062B, vce=0x05, width=352, pixel_width=1),
+    2: dict(hsr=0x0805, hdr=0x063F, vce=0x06, width=512, pixel_width=2),
+}
+HEIGHTS = {240: dict(vpr=0x0F02, vdw=0x00EF, vcr=0x00F6), 224: dict(vpr=0x1702, vdw=0x00DF, vcr=0x00EE)}
+
+# Where Beetle PCE puts the picture in its capture, with the options tests/oracle fixes: (capture width, height,
+# left, top) by pixel clock and height. Measured from the backdrop-border scenes (their reading, 2026-11-29),
+# not taken from a document: the display's place within the television's line and picture is timing (V-9, S-4), so
+# the margins are Beetle PCE's witness, and in a COMPARE scene only their colour (entry 256) is held.
+PLACE = {
+    (0, 240): (280, 243, 12, 3),
+    (1, 240): (375, 243, 2, 3),
+    (2, 240): (560, 243, 0, 3),
+    (0, 224): (280, 243, 12, 11),
+}
+
+# ---- the engine's side: npce_line_field and npce_planes, as include/npce/npce.h numbers them ----
+PLANES_ALL, PLANES_01, PLANES_23 = 0, 1, 2
+
+
+def grb9_hex(words):
+    return b"".join(w.to_bytes(2, "little") for w in words).hex()
+
+
+class Scene:
+    """One scene: the test ROM's steps and data, and the engine's scene file, built side by side"""
+
+    def __init__(self, name, kind, rules, clock=0, height=240, seed=None, note=""):
+        self.name, self.kind, self.rules, self.note = name, kind, rules, note
+        self.r = random.Random(seed if seed is not None else name)
+        self.clock, self.height = clock, height
+        self.steps = bytearray()
+        self.data = bytearray()
+        self.lines = []                 # the engine's scene file
+        self.vram = {}                  # what the ROM loads: word address -> bytes (for the plant)
+        self.cr = 0x0008                # CR bit 3: the vertical blank status, for the ROM's waits (interrupts masked)
+        self.mwr = 0
+        self.palette = [0] * 512
+        self.bg_on = self.spr_on = False
+        self.layer = None
+        self.sprites = []
+        self.sound = []                 # the engine's PSG calls, made once by the music code
+        self.analyse = None             # a WITNESS or DOCUMENT scene's reading of the oracle's picture
+
+    # -- the ROM's steps --
+    def vdc(self, reg, v):
+        self.steps += bytes([1, reg, v & 255, v >> 8 & 255])
+
+    def poke(self, addr, v):
+        self.steps += bytes([4, addr & 255, addr >> 8, v & 255])
+
+    def wait(self, n):
+        self.steps += bytes([5, n])
+
+    def fill(self, count, v, target):
+        self.steps += bytes([3, count & 255, count >> 8, v & 255, v >> 8, target])
+
+    def stream(self, blob, target):
+        if len(self.data) % 2:
+            self.data += b"\0"
+        off = len(self.data)
+        self.data += blob
+        bank, at = 1 + off // 0x2000, off % 0x2000
+        words = len(blob) // 2
+        self.steps += bytes([2, bank, at & 255, at >> 8, words & 255, words >> 8, target])
+
+    def vram_write(self, word_addr, blob):
+        self.vram[word_addr] = bytes(blob)
+
+    # -- the description, in the console's terms, each with its engine call --
+    def random_palette(self):
+        self.palette = [self.r.getrandbits(9) for _ in range(512)]
+
+    def bg_tiles(self, count, zero=0.0, data=None):
+        """count random tiles in the console's planar format (V-1) at BG_TILE0, a share `zero` of texels 0"""
+        if data is None:
+            data = bytearray()
+            for _ in range(count):
+                tex = [[0 if self.r.random() < zero else self.r.randrange(1, 16) for _ in range(8)] for _ in range(8)]
+                data += planar8(tex)
+        self.bg_count = count
+        self.vram_write(BG_TILE0 * 16, data)
+        self.lines.append(f"tiles 1 8 {BG_TILE0 + count} {BG_TILE0} {count} {bytes(data).hex()}")
+        return data
+
+    def bg_map(self, w, h, entries=None, palettes=range(16), wcode=None):
+        """a map w x h tiles (V-2, V-3) of the scene's tiles, random palettes from `palettes`"""
+        if entries is None:
+            entries = [(BG_TILE0 + self.r.randrange(self.bg_count)) | self.r.choice(list(palettes)) << 12
+                       for _ in range(w * h)]
+        codes = {32: 0, 64: 1, 128: 2}
+        wc = codes[w] if wcode is None else wcode
+        self.mwr = (self.mwr & ~0x70) | wc << 4 | (1 if h == 64 else 0) << 6
+        self.vram_write(BAT_AT, b"".join(e.to_bytes(2, "little") for e in entries))
+        self.lines.append(f"map 1 {w} {h} {grb9_hex(entries)}")
+        self.map_size = (w, h)
+        return entries
+
+    def bg(self, scroll=(0, 0), planes=PLANES_ALL):
+        self.bg_on = True
+        self.scroll = scroll
+        self.layer = (scroll, planes)
+
+    def spr_cells(self, count, zero=0.3, cells=None):
+        """count random 16 x 16 cells in the console's planar format (V-12) at SPR_CELL0"""
+        if cells is None:
+            cells = bytearray()
+            for _ in range(count):
+                tex = [[0 if self.r.random() < zero else self.r.randrange(1, 16) for _ in range(16)] for _ in range(16)]
+                cells += planar16(tex)
+        self.vram_write(SPR_CELL0 * 64, cells)
+        self.lines.append(f"tiles 2 16 {SPR_CELL0 + count} {SPR_CELL0} {count} {bytes(cells).hex()}")
+        self.cell_count = count
+
+    def sprite(self, x, y, w=16, h=16, cell=SPR_CELL0, pal=0, front=1, hf=0, vf=0, hcode=None, plane_bit=0):
+        """one entry of the sprite table (V-10) in the console's coordinates (V-11: (32, 64) the picture's top left)"""
+        self.spr_on = True
+        hc = {16: 0, 32: 1, 64: 3}[h] if hcode is None else hcode
+        attr = pal | front << 7 | (1 if w == 32 else 0) << 8 | hf << 11 | hc << 12 | vf << 15
+        self.sprites.append((y & 0x3FF, x & 0x3FF, (cell & 0x3FF) << 1 | plane_bit, attr))
+        eh = {0: 16, 1: 32, 2: 64, 3: 64}[hc]          # V-10 SETTLED: the third height shows 64
+        self.lines.append(f"sprite 0 {x - 32} {y - 64} {w} {eh} 2 {cell} {pal} {front} {hf} {vf} {self.spr_planes}")
+
+    spr_planes = PLANES_ALL
+
+    def line_cells(self):
+        """sprite cells on each display line, as the console counts them (V-18: a 32-wide sprite two)"""
+        n = [0] * self.height
+        for (y, x, p, a) in self.sprites:
+            h = {0: 16, 1: 32, 2: 64, 3: 64}[a >> 12 & 3]
+            for line in range(y - 64, y - 64 + h):
+                if 0 <= line < self.height:
+                    n[line] += 2 if a & 0x100 else 1
+        return n
+
+    def random_sprites(self, count, sizes, front=None, edge=False, flips=False, cell_bits=False, limit=16):
+        """count sprites of random sizes and places, no display line past `limit` cells (V-18 untouched)"""
+        placed = 0
+        width = CLOCKS[self.clock]["width"]
+        while placed < count:
+            w, h = self.r.choice(sizes)
+            if edge:
+                x = self.r.choice([self.r.randrange(32 - w + 1, 33), self.r.randrange(32 + width - w, 32 + width + 1),
+                                   self.r.randrange(1024 - w, 1024)])
+                y = self.r.choice([self.r.randrange(64 - h + 1, 65), self.r.randrange(64 + self.height - h, 64 + self.height + 1),
+                                   self.r.randrange(32, 64 + self.height)])
+            else:
+                x, y = self.r.randrange(32 - 8, 32 + width - w + 8), self.r.randrange(64 - 8, 64 + self.height - h + 8)
+            cols, rows = w // 16, h // 16
+            step = {(1, 1): 1, (2, 1): 2, (1, 2): 4, (2, 2): 4, (1, 4): 8, (2, 4): 8}[(cols, rows)]
+            base = SPR_CELL0 + self.r.randrange(0, self.cell_count - 8, step)
+            cell = base | (self.r.randrange(step) if cell_bits else 0)
+            trial = list(self.sprites)
+            self.sprites.append((y, x, 0, (0x100 if w == 32 else 0) | {16: 0, 32: 1, 64: 3}[h] << 12))
+            if max(self.line_cells()) > limit:
+                self.sprites = trial
+                continue
+            self.sprites = trial
+            self.sprite(x, y, w, h, cell, pal=self.r.randrange(16), front=self.r.getrandbits(1) if front is None else front,
+                        hf=self.r.getrandbits(1) if flips else 0, vf=self.r.getrandbits(1) if flips else 0)
+            placed += 1
+
+    def psg(self, reg, v):
+        self.poke(PSG + reg, v)
+
+    # -- the ROM and the scene file --
+    def build(self, outdir, plant=False):
+        """steps.inc, data.bin, the ROM, and NAME.scene in outdir; returns (rom, scene)"""
+        own_steps, own_data = bytes(self.steps), bytes(self.data)
+        try:
+            return self._build(outdir, plant, own_steps)
+        finally:
+            self.steps, self.data = bytearray(own_steps), bytearray(own_data)   # a scene builds the same every time
+
+    def _build(self, outdir, plant, s):
+        clk, ht = CLOCKS[self.clock], HEIGHTS[self.height]
+        self.steps = bytearray()
+        # the set-up: display off (both off: burst, so video memory is free, V-16), then the settings
+        self.vdc(CR, 0x0008)
+        self.vdc(MWR, self.mwr)
+        self.vdc(HSR, clk["hsr"]); self.vdc(HDR, clk["hdr"])
+        self.vdc(VPR, ht["vpr"]); self.vdc(VDW, ht["vdw"]); self.vdc(VCR, ht["vcr"])
+        self.poke(VCE_CONTROL, (clk["vce"] | (0x80 if getattr(self, "grey", 0) else 0)) ^ getattr(self, "vce_xor", 0))
+        self.wait(2)                    # MWR's access settings are taken at a vertical blank (V-7)
+        self.vdc(MAWR, 0); self.fill(0x8000, 0, 0)                          # all of video memory 0
+        self.poke(VCE_ADDR_LO, 0); self.poke(VCE_ADDR_HI, 0); self.fill(512, 0, 1)   # every colour 0
+        vram = dict(self.vram)
+        if self.sprites:
+            vram[SAT_AT] = b"".join(v.to_bytes(2, "little") for e in self.sprites for v in e)
+        if plant:
+            # one texel of the tile at the picture's top left: plane 0 of its first row, leftmost texel
+            first = vram[BAT_AT][0] | vram[BAT_AT][1] << 8
+            at = (first & 0xFFF) * 16 - BG_TILE0 * 16
+            tiles = bytearray(vram[BG_TILE0 * 16])
+            tiles[at * 2] ^= 0x80
+            vram[BG_TILE0 * 16] = bytes(tiles)
+        for addr in sorted(vram):
+            self.vdc(MAWR, addr)
+            self.stream(vram[addr], 0)
+        self.poke(VCE_ADDR_LO, 0); self.poke(VCE_ADDR_HI, 0)
+        self.stream(b"".join(c.to_bytes(2, "little") for c in self.palette), 1)
+        scroll = getattr(self, "scroll", (0, 0))
+        self.vdc(BXR, scroll[0]); self.vdc(BYR, scroll[1])
+        self.vdc(DCR, 0x0010)           # the sprite table copied at every vertical blank (V-21, SETTLED bit 4)
+        self.vdc(SATB, SAT_AT)
+        self.steps += s                 # the scene's own steps (sound)
+        self.vdc(CR, self.cr | (0x80 if self.bg_on else 0) | (0x40 if self.spr_on else 0))
+        self.steps += b"\0"
+        os.makedirs(outdir, exist_ok=True)
+        with open(os.path.join(outdir, "steps.inc"), "w") as f:
+            for k in range(0, len(self.steps), 16):
+                f.write("    .byte " + ", ".join(f"${b:02X}" for b in self.steps[k:k + 16]) + "\n")
+        data = bytes(self.data) + b"\xFF" * (-len(self.data) % 0x2000)
+        with open(os.path.join(outdir, "data.bin"), "wb") as f:
+            f.write(data)
+        rom = os.path.join(outdir, self.name + ".pce")
+        obj = os.path.join(outdir, "pcetest.o")
+        run([os.path.join(CC65, "ca65"), "-I", outdir, "--bin-include-dir", outdir, "-o", obj, os.path.join(HERE, "pcetest.s")])
+        run([os.path.join(CC65, "ld65"), "-C", os.path.join(HERE, "pcetest.cfg"), "-o", rom, obj])
+        if len(self.steps) > 0x2000 - 0x400:
+            raise RuntimeError(f"{self.name}: {len(self.steps)} bytes of steps do not fit in bank 0")
+        # the engine's scene file
+        w, h, left, top = PLACE.get((self.clock, self.height), (clk["width"], self.height, 0, 0))
+        out = [f"# {self.name}: {self.kind} {' '.join(self.rules)}",
+               f"screen {clk['width']} {self.height} {clk['pixel_width']} {getattr(self, 'grey', 0)} "
+               f"{0 if (self.bg_on or self.spr_on) else 1} {left} {w - clk['width'] - left} {top} {h - self.height - top}",
+               "limits 16 1",
+               f"palette 0 {grb9_hex(self.palette)}"]
+        out += self.lines
+        if self.layer:
+            (sx, sy), planes = self.layer
+            out.append(f"layer 0 1 1 1 {sx} {sy} 0 {planes}")
+        out.append(f"sprites_show 0 {int(self.spr_on)}")
+        out += self.sound
+        scene = os.path.join(outdir, self.name + ".scene")
+        with open(scene, "w") as f:
+            f.write("\n".join(out) + "\n")
+        return rom, scene
+
+
+def planar8(tex):
+    """an 8 x 8 tile's texels (rows of 0-15) in the console's planar format (V-1): 16 little-endian words"""
+    out = bytearray()
+    for pair in (0, 1):
+        for row in tex:
+            lo = sum((t >> (2 * pair) & 1) << (7 - x) for x, t in enumerate(row))
+            hi = sum((t >> (2 * pair + 1) & 1) << (7 - x) for x, t in enumerate(row))
+            out += bytes([lo, hi])
+    return bytes(out)
+
+
+def planar16(tex):
+    """a 16 x 16 cell's texels in the console's planar format (V-12): 16 rows of plane 0, then 1, 2 and 3"""
+    out = bytearray()
+    for plane in range(4):
+        for row in tex:
+            v = sum((t >> plane & 1) << (15 - x) for x, t in enumerate(row))
+            out += v.to_bytes(2, "little")
+    return bytes(out)
+
+
+def run(cmd, env=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=env)
+    if r.returncode:
+        raise RuntimeError(f"{' '.join(cmd)}: {r.stdout}{r.stderr}")
+    return r.stdout
+
+
+# ---- reading the oracle's picture, for WITNESS and DOCUMENT scenes ----
+
+def level(n):
+    """the 8-bit level Beetle PCE gives a colour's 3-bit value n (hardware-rules.md C-1: its own, 36 a step)"""
+    return 36 * n
+
+
+def rgb(grb9):
+    return bytes([level(grb9 >> 3 & 7), level(grb9 >> 6 & 7), level(grb9 & 7)])
+
+
+def pixel(ppm, x, y):
+    w, h, px = ppm
+    return px[(y * w + x) * 3:(y * w + x) * 3 + 3]
+
+
+def entry_of(scene, c):
+    """the palette entries whose colour is c, as a short text"""
+    found = [i for i in range(512) if rgb(scene.palette[i]) == c]
+    return ",".join(str(i) for i in found[:4]) if found else f"none (#{c.hex()})"
+
+
+# ---- the scenes ----
+
+def base(name, kind, rules, **k):
+    s = Scene(name, kind, rules, **k)
+    s.random_palette()
+    return s
+
+
+def scenes():
+    out = []
+
+    s = base("tiles-map", "COMPARE", ["V-1", "V-2", "C-1", "C-2", "C-3"])
+    s.bg_tiles(256, zero=0.2); s.bg_map(32, 32); s.bg()
+    out.append(s)
+
+    for (w, h) in [(32, 32), (64, 32), (128, 32), (32, 64), (64, 64), (128, 64)]:
+        s = base(f"map-{w}x{h}", "COMPARE", ["V-3", "V-4"], note="scrolled across both of the map's edges")
+        s.bg_tiles(128, zero=0.2); s.bg_map(w, h)
+        s.bg(scroll=((w * 8 - 100) & 0x3FF, (h * 8 - 90) & 0x1FF))
+        out.append(s)
+
+    s = base("map-width-code-3", "COMPARE", ["V-3"], note="the fourth width setting, 128 again")
+    s.bg_tiles(128, zero=0.2); s.bg_map(128, 32, wcode=3); s.bg(scroll=(1024 - 100, 0))
+    out.append(s)
+
+    s = base("scroll-max", "COMPARE", ["V-4"], note="the scroll at its 10 and 9 bits' ends, on a 32 x 32 map")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg(scroll=(1023, 511))
+    out.append(s)
+
+    s = base("colour-0", "COMPARE", ["C-3", "C-2"], note="every palette's colour 0 set and unlike entry 0")
+    s.bg_tiles(128, zero=0.7); s.bg_map(32, 32); s.bg(scroll=(13, 7))
+    for p in range(1, 32):
+        s.palette[16 * p] = (s.palette[0] + 37 * p) & 0x1FF
+    s.spr_cells(32, zero=0.6)
+    s.random_sprites(24, [(16, 16), (32, 32)])
+    out.append(s)
+
+    for clock, height in [(0, 240), (1, 240), (2, 240), (0, 224)]:
+        s = base(f"backdrop-border-c{clock}-{height}", "COMPARE", ["C-3", "V-8", "V-9"],
+                 clock=clock, height=height, note="the layer on, every texel 0: the backdrop, in the border")
+        s.palette[0], s.palette[256] = 0o070, 0o707      # green backdrop, magenta-ish border (GRB: g 7, r 0, b 7)
+        s.bg_tiles(1, data=bytes(32)); s.bg_map(32, 32, entries=[BG_TILE0] * 1024); s.bg()
+        s.analyse = analyse_placement
+        out.append(s)
+
+    s = base("blank", "COMPARE", ["V-16"], note="both off for the whole picture: the border colour throughout")
+    s.bg_tiles(64, zero=0.2); s.bg_map(32, 32)
+    out.append(s)
+
+    s = base("sprite-sizes", "COMPARE", ["V-10", "V-11", "V-12", "V-13"], note="each of the six sizes, and the third height")
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(64)
+    x = 40
+    for (w, h) in [(16, 16), (32, 16), (16, 32), (32, 32), (16, 64), (32, 64)]:
+        s.sprite(x, 90, w, h, SPR_CELL0 + 8, pal=x % 16)
+        x += w + 4
+    s.sprite(60, 190, 32, 64, SPR_CELL0 + 16, pal=3, hcode=2)   # V-10 SETTLED: the third height shows 64
+    s.sprite(120, 190, 16, 64, SPR_CELL0 + 24, pal=4, hcode=2)
+    s.random_sprites(10, [(16, 16), (32, 16), (16, 32), (32, 32), (16, 64), (32, 64)])
+    out.append(s)
+
+    s = base("sprite-cells", "COMPARE", ["V-13"], note="large sprites whose pattern numbers have the size's bits set")
+    s.bg_tiles(64, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(64)
+    s.random_sprites(20, [(32, 16), (16, 32), (32, 32), (16, 64), (32, 64)], cell_bits=True)
+    out.append(s)
+
+    s = base("sprite-flips", "COMPARE", ["V-14"], note="every flip on every size")
+    s.bg_tiles(64, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(64)
+    s.random_sprites(28, [(16, 16), (32, 16), (16, 32), (32, 32), (16, 64), (32, 64)], flips=True)
+    out.append(s)
+
+    s = base("sprite-priority-layer", "COMPARE", ["V-15"], note="in front and behind, over a layer half its texels 0")
+    s.bg_tiles(128, zero=0.5); s.bg_map(32, 32); s.bg(scroll=(5, 3))
+    s.spr_cells(64, zero=0.2)
+    s.random_sprites(30, [(16, 16), (32, 32), (32, 64)])
+    out.append(s)
+
+    s = base("sprite-priority-sprites", "COMPARE", ["V-15"],
+             note="overlapping sprites, the lower-numbered behind the layer over later ones in front")
+    s.bg_tiles(128, zero=0.5); s.bg_map(32, 32); s.bg()
+    s.spr_cells(64, zero=0.2)
+    for k in range(8):                      # pairs: a behind sprite first, an in-front one under it
+        x, y = 40 + 50 * (k % 4), 80 + 70 * (k // 4)
+        s.sprite(x, y, 32, 32, SPR_CELL0 + 4 * k, pal=k, front=0)
+        s.sprite(x + 8, y + 8, 32, 32, SPR_CELL0 + 32 + 4 * k, pal=8 + k, front=1)
+    s.random_sprites(12, [(16, 16), (32, 32)])
+    out.append(s)
+
+    s = base("sprite-edges", "COMPARE", ["V-11"], note="sprites across each edge of the picture and at 1,023: nothing wraps")
+    s.bg_tiles(64, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(64)
+    s.random_sprites(36, [(16, 16), (32, 32), (32, 64)], edge=True)
+    out.append(s)
+
+    for clock in (0, 1, 2):
+        s = base(f"width-c{clock}", "COMPARE", ["V-8", "C-5", "V-1", "V-15"], clock=clock,
+                 note=f"{CLOCKS[clock]['width']} pixels at pixel clock {clock}")
+        s.bg_tiles(128, zero=0.3); s.bg_map(64, 32); s.bg(scroll=(17, 9))
+        s.spr_cells(64)
+        s.random_sprites(30, [(16, 16), (32, 32), (32, 64)])
+        out.append(s)
+
+    s = base("height-224", "COMPARE", ["V-9"], height=224, note="a picture of 224 lines")
+    s.bg_tiles(128, zero=0.3); s.bg_map(32, 32); s.bg()
+    s.spr_cells(32)
+    s.random_sprites(16, [(16, 16), (32, 32)])
+    out.append(s)
+
+    for cm, planes in ((0, PLANES_01), (1, PLANES_23)):
+        s = base(f"four-colour-{'01' if cm == 0 else '23'}", "COMPARE", ["V-7"],
+                 note="video memory read at its slowest setting: one plane pair of each tile")
+        s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg(planes=planes)
+        s.mwr |= 0x03 | cm << 7
+        out.append(s)
+
+    # -- DOCUMENT: held to the document, Beetle PCE expected to differ --
+    s = base("layer-off-sprites", "DOCUMENT", ["V-6"],
+             note="the layer off, the sprites on: the backdrop shows under them (SETTLED; Beetle PCE: the border)")
+    s.palette[0], s.palette[256] = 0o070, 0o707
+    s.bg_tiles(64, zero=0.2); s.bg_map(32, 32)
+    s.spr_cells(32)
+    for k in range(6):                      # in the middle, away from the top left the reading looks at
+        s.sprite(100 + 40 * (k % 3), 140 + 40 * (k // 3), 32, 32, SPR_CELL0 + 4 * k, pal=k)
+    s.analyse = analyse_under_sprites
+    out.append(s)
+
+    # -- WITNESS: OPEN or UNSOURCED, recorded with no verdict --
+    for sm in (1, 2, 3):
+        s = base(f"two-plane-sm{sm}", "WITNESS", ["V-17"],
+                 note=f"the sprite reading setting {sm}: which setting gives two-plane sprites is OPEN")
+        s.palette[0] = 0
+        s.spr_cells(16, zero=0.0, cells=b"".join(planar16([[6] * 16] * 16) for _ in range(16)))   # planes 1 and 2: 2 by planes 0-1, 1 by 2-3
+        s.mwr |= sm << 2
+        s.sprite(64, 100, 16, 16, SPR_CELL0, pal=1, plane_bit=0)
+        s.sprite(128, 100, 16, 16, SPR_CELL0 + 1, pal=1, plane_bit=1)
+        s.analyse = analyse_two_plane
+        out.append(s)
+
+    s = base("line-limit", "WITNESS", ["V-18", "V-19"],
+             note="24 sprites of 16 on the same lines: how many Beetle PCE shows (the console's count OPEN in its numbers)")
+    s.palette[0] = 0
+    s.spr_cells(1, cells=planar16([[1] * 16] * 16))
+    for k in range(24):
+        s.sprite(32 + 10 * k, 120, 16, 16, SPR_CELL0, pal=k % 15 + 1)
+    for p in range(16):
+        s.palette[256 + 16 * p + 1] = 0o700 | (p + 1) % 8 << 3 | 1
+    s.analyse = analyse_line_limit
+    out.append(s)
+
+    s = base("grey", "WITNESS", ["C-8"], note="the colour burst off: the greys are UNSOURCED")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg()
+    s.grey = 1
+    s.analyse = analyse_grey
+    out.append(s)
+
+    s = base("vce-bit-2-set", "WITNESS", ["C-9"], seed="vce-bit-2", note="vce-bit-2's picture with bit 2 set, as the card")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg()
+    out.append(s)
+    s = base("vce-bit-2", "WITNESS", ["C-9"], note="the colour encoder's bit 2 cleared (the card sets it): OPEN what it does")
+    s.bg_tiles(128, zero=0.2); s.bg_map(32, 32); s.bg()
+    s.vce_xor = 0x04
+    s.analyse = analyse_against("vce-bit-2-set")
+    out.append(s)
+
+    s = base("psg-tone", "WITNESS", ["P-1", "P-2", "P-3", "P-5"],
+             note="voice 1 playing a 32-step wave at period 256, every volume at its top: what the PSG's standard holds "
+                  "it to is decision D, open")
+    wave = [round(15.5 + 15.5 * __import__("math").sin(2 * 3.141592653589793 * k / 32)) for k in range(32)]
+    s.psg(0, 0); s.psg(1, 0xFF)                     # voice 1 selected; the PSG's balance at its top
+    s.psg(2, 0x00); s.psg(3, 0x01)                  # period 256 (P-2)
+    s.psg(4, 0x40); s.psg(4, 0x00)                  # off and direct, then off: the step counter at the first (P-3)
+    for v in wave:
+        s.psg(6, v)
+    s.psg(5, 0xFF)                                  # the voice's balance at its top (P-5)
+    s.psg(4, 0x9F)                                  # on, level 31
+    s.sound = ["psg_balance 15 15", f"psg_wave 0 {bytes(wave).hex()}", "psg_period 0 256",
+               "psg_volume 0 31 15 15", "psg_mode 0 1"]
+    s.analyse = analyse_sound
+    out.append(s)
+    return out
+
+
+PLANT = "tiles-map"             # --prove plants one texel in this scene's ROM
+
+
+# ---- the readings of WITNESS and DOCUMENT scenes ----
+
+def bbox(ppm, c):
+    w, h, px = ppm
+    xs, ys = [], []
+    for y in range(h):
+        for x in range(w):
+            if px[(y * w + x) * 3:(y * w + x) * 3 + 3] == c:
+                xs.append(x); ys.append(y)
+    return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+
+def analyse_placement(s, ppm, ctx):
+    w, h, px = ppm
+    back, border = rgb(s.palette[0]), rgb(s.palette[256])
+    b = bbox(ppm, back)
+    others = sum(1 for k in range(0, len(px), 3) if px[k:k + 3] not in (back, border))
+    if not b:
+        return "no backdrop seen"
+    x0, y0, x1, y1 = b
+    inside = all(pixel(ppm, x, y) == back for y in range(y0, y1 + 1) for x in range(x0, x1 + 1))
+    return (f"capture {w} x {h}; backdrop {x1 - x0 + 1} x {y1 - y0 + 1} at ({x0}, {y0}), solid {inside}; "
+            f"border elsewhere; {others} pixels of neither")
+
+
+def analyse_under_sprites(s, ppm, ctx):
+    back, border = rgb(s.palette[0]), rgb(s.palette[256])
+    clk = CLOCKS[s.clock]
+    w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    c = pixel(ppm, left + 2, top + 2)
+    what = "the backdrop (entry 0), as the document" if c == back else \
+        "the border (entry 256), against the document" if c == border else f"#{c.hex()}"
+    return f"the picture's top left, where no sprite is: {what}"
+
+
+def analyse_two_plane(s, ppm, ctx):
+    clk = CLOCKS[s.clock]
+    w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    res = []
+    for x, bit in ((64, 0), (128, 1)):
+        c = pixel(ppm, left + x - 32 + 4, top + 100 - 64 + 4)
+        res.append(f"pattern bit 0 = {bit}: texel 6 shows entry {entry_of(s, c)}")
+    res.append("(entry 278: all four planes; 274: planes 0-1; 273: planes 2-3)")
+    return "; ".join(res)
+
+
+def analyse_line_limit(s, ppm, ctx):
+    clk = CLOCKS[s.clock]
+    w, h, left, top = PLACE.get((s.clock, s.height), (clk["width"], s.height, 0, 0))
+    shown = [k for k in range(24) if pixel(ppm, left + 10 * k + 7, top + 120 - 64 + 4) == rgb(s.palette[256 + 16 * (k % 15 + 1) + 1])]
+    return f"{len(shown)} of 24 sprites seen on the line, the first {len(shown)}: {shown == list(range(len(shown)))}"
+
+
+def analyse_grey(s, ppm, ctx):
+    w, h, px = ppm
+    grey = all(px[k] == px[k + 1] == px[k + 2] for k in range(0, len(px), 3))
+    levels = sorted({px[k] for k in range(0, len(px), 3)})
+    return f"every pixel grey: {grey}; {len(levels)} levels seen, from {levels[0]} to {levels[-1]}"
+
+
+def analyse_against(other):
+    def f(s, ppm, ctx):
+        o = ctx.get(other)
+        if not o:
+            return f"(run with {other})"
+        why = cmp.compare(ctx["path"], o)
+        return f"against {other}: {'the same picture' if not why else why}"
+    return f
+
+
+def analyse_sound(s, ppm, ctx):
+    """the tone's period, from the autocorrelation of the last half second of the left channel"""
+    import array
+    with open(ctx["sound"], "rb") as f:
+        a = array.array("h", f.read())
+    left, right = a[0::2], a[1::2]
+    last = left[-22050:]
+    mean = sum(last) / len(last)
+    x = [v - mean for v in last]
+    n = len(x) - 400
+    corr = [sum(x[i] * x[i + lag] for i in range(0, n, 2)) for lag in range(400)]
+    lag = max(range(40, 400), key=lambda k: corr[k])        # 110 Hz to 1,100 Hz
+    d = [abs(p - q) for p, q in zip(left, right)]
+    big = [i for i in range(len(d)) if d[i] > 4]
+    diff = (f"by more than 4 only from sample {big[0]} to {big[-1]} ({(big[-1] - big[0]) * 1000 / 44100:.0f} ms from the "
+            f"tone's start), then by at most {max(d[big[-1] + 1:])}") if big else f"by at most {max(d)}"
+    return (f"{len(left)} stereo samples at 44,100 Hz; the last half second from {min(last)} to {max(last)}, mean "
+            f"{mean:.1f}; period {lag} samples, {44100 / lag:.1f} Hz (P-2: 111,861 / 256 = 437.0 Hz); "
+            f"left and right differ {diff}")
+
+
+# ---- running ----
+
+def rules_with_scenes(all_):
+    seen = set()
+    for s in all_:
+        seen.update(s.rules)
+    return seen
+
+
+NO_SCENE = {
+    "V-5": "scroll by line and its value + 1: a change during the picture (stage 4)",
+    "V-16": "COMPARE covers both off for the whole picture; both off from a line inside a picture is OPEN and by line (stage 4)",
+    "V-19": "overflow is a status read by a game, not a picture; line-limit records Beetle PCE's line count only",
+    "V-20": "collision is a status read by a game; its timing is OPEN",
+    "V-21": "retired (api.md 12); the ROMs set its auto-repeat so every picture has the table",
+    "V-22": "retired: video memory and its copies",
+    "V-23": "raster compare: by line (stage 4)",
+    "V-24": "retired: a picture shorter than the frame",
+    "C-4": "a colour written during the picture: by line and within a line (stage 4)",
+    "C-6": "pixel shape: not in a capture at the console's size",
+    "C-7": "the pixel clock by line (stage 4)",
+    "C-10": "retired: smears from writing colours during the display",
+    "C-11": "retired: composite blending",
+    "S-1..S-5": "SuperGrafx: needs the core in its SuperGrafx mode (a ROM named .sgx); stage 5",
+    "P-4, P-6..P-10": "the PSG beyond one tone: decision D is open (stage 6)",
+    "A-1..A-8": "ADPCM: needs the CD unit, which in Beetle PCE needs a System Card image and a disc image (stage 7)",
+    "I-1..I-6": "input: not a picture (stage 8)",
+    "B-1..B-3": "backup memory (stage 8)",
+    "T-1": "the timer: the music code's tick (stage 6)",
+}
+
+
+def run_oracle(a, rom, od, tag):
+    d = os.path.join(od, tag)
+    os.makedirs(d, exist_ok=True)
+    sound = os.path.join(d, "sound.raw")
+    run([a.oracle, "--core", a.core, "--rom", rom, "--frames", str(FRAMES), "--shot", f"{SHOT2},{FRAMES}",
+         "--out", d, "--sound", sound])
+    return os.path.join(d, f"frame_{FRAMES}.ppm"), os.path.join(d, f"frame_{SHOT2}.ppm"), sound
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--oracle")
+    ap.add_argument("--core")
+    ap.add_argument("--player")
+    ap.add_argument("--out")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--prove", action="store_true")
+    ap.add_argument("--list", action="store_true")
+    a = ap.parse_args()
+    all_ = scenes()
+    if a.list:
+        for s in all_:
+            print(f"{s.kind:8} {s.name:24} {' '.join(s.rules):24} {s.note}")
+        print("\nrules with no scene yet:")
+        for k, why in NO_SCENE.items():
+            print(f"  {k:14} {why}")
+        return 0
+    if not (a.oracle and a.core and a.out):
+        ap.error("--oracle, --core and --out are needed")
+    only = set(filter(None, a.only.split(",")))
+    if a.prove:
+        s = next(x for x in all_ if x.name == PLANT)
+        od = os.path.join(a.out, "prove")
+        rom, _ = s.build(os.path.join(od, "clean"))
+        clean, _, _ = run_oracle(a, rom, od, "clean-run")
+        rom, _ = s.build(os.path.join(od, "planted"), plant=True)
+        planted, _, _ = run_oracle(a, rom, od, "planted-run")
+        why = cmp.compare(clean, planted)
+        print(f"{'FAIL' if why else 'same'} {PLANT}, one texel planted in its ROM: {why or 'no difference found'}")
+        print("(prove: the planted scene must fail)")
+        return 0 if why else 1
+    bad = 0
+    ctx = {}
+    for s in all_:
+        if only and s.name not in only:
+            continue
+        od = os.path.join(a.out, s.name)
+        rom, scene = s.build(od)
+        p1, p1b, snd1 = run_oracle(a, rom, od, "run1")
+        p2, _, snd2 = run_oracle(a, rom, od, "run2")
+        same = cmp.compare(p1, p2) or cmp.compare(snd1, snd2)
+        steady = cmp.compare(p1, p1b)
+        ctx[s.name] = p1
+        ppm = cmp.read_ppm(p1)
+        status = []
+        if same:
+            bad += 1
+            status.append(f"two runs differ: {same}")
+        if steady:
+            status.append(f"frames {SHOT2} and {FRAMES} differ: {steady}")
+        reading = ""
+        if s.analyse:
+            reading = s.analyse(s, ppm, dict(ctx, path=p1, sound=snd1))
+        engine = "engine not run (no picture until stage 3)"
+        if a.player and s.kind != "WITNESS":
+            w, h = ppm[0], ppm[1]
+            env = dict(os.environ, RR_SIZE=f"{w}x{h}", SCENE_ASPECT="-1")
+            run([a.player, "--headless", "--updates", "1", "--scene", scene, "--shots", od], env=env)
+            shot = os.path.join(od, "000000.ppm")
+            if not os.path.exists(shot):
+                engine = "the engine made no picture"
+                if s.kind == "COMPARE":
+                    bad += 1
+            else:
+                why = cmp.compare(p1, shot)
+                if s.kind == "COMPARE":
+                    engine = f"FAIL against the oracle: {why}" if why else "matches the oracle"
+                    bad += 1 if why else 0
+                else:
+                    engine = f"differs from the oracle, as the document says: {why}" if why else \
+                        "matches the oracle, where the document says the oracle differs: look at it"
+        digest = hashlib.sha256(ppm[2]).hexdigest()[:12]
+        print(f"{s.kind:8} {s.name:24} {ppm[0]}x{ppm[1]} {digest} runs {'same' if not same else 'DIFFER'}; "
+              f"{engine}{'; ' + reading if reading else ''}{'; ' + '; '.join(status) if status else ''}")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

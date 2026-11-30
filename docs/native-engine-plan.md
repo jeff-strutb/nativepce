@@ -1,6 +1,7 @@
 # NativePCE: architecture and plan
 
-**Status: approved by the maintainer, 2026-11-29. Nothing is built. Decisions 1 to 4 (section 2) and A to C and
+**Status: approved by the maintainer, 2026-11-29. Stages 0 and 1 are done; stage 2's checks are met, not yet
+committed (section 9). Decisions 1 to 4 (section 2) and A to C and
 E to I (section 10) are settled. Decision D is open and blocks stage 6.**
 
 ## 1. What NativePCE is
@@ -196,6 +197,19 @@ its source, and the maintainer has reviewed it.
 from one description: a HuCard test ROM, assembled with the ca65 the card's record already pins, and a scene the
 engine plays.
 *Done when:* the oracle plays a scene ROM and gives its picture and sound; a scene with a planted difference fails.
+
+*Where it stands (2026-11-29, not committed):* built and run on macOS against Beetle PCE `974fe085` built from source
+(README, Checks). The oracle runs this project's own scene ROMs; 36 scenes, each run twice, gave the same picture and
+sound both times; one texel planted in a ROM fails the comparison (4 pixels, the tile's four places). The scene player
+is written and compiles; it links at stage 3, when the engine defines the picture calls it makes (the maintainer,
+2026-11-29: no do-nothing stand-ins are added for it). No engine picture has been compared: there is none until
+stage 3.
+*What stage 3 inherits:* the 28 COMPARE scenes (`scenes.py --list`), which its picture must match byte for byte with
+`--player`; the DOCUMENT scene `layer-off-sprites`, where it must show the backdrop and Beetle PCE shows the border
+(V-6); the picture's place in a capture as Beetle PCE puts it (`scenes.py` `PLACE`, measured), which a scene gives the
+engine as its border margins; and the colour levels: the oracle's are Beetle PCE's own (36 a step, C-1 UNSOURCED), so
+either the engine's readback uses the same levels or the comparison is made in the console's 9-bit colours, which is
+the maintainer's to settle before stage 3 compares anything.
 
 **What the reference may decide.** Beetle PCE is not cycle exact, so it is held to less than bsnes was:
 

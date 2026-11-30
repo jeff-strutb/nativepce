@@ -15,7 +15,7 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 ## Where it stands (2026-11-29)
 
 **The engine does not exist yet.** Its API is written; nothing of the picture, sound or music player is built. What
-is here is stages 0 and 1 of the plan:
+is here is stages 0 to 2 of the plan:
 
 - **The plan,** approved: [docs/native-engine-plan.md](docs/native-engine-plan.md). It says what is settled, what is
   open, and what each stage is done by.
@@ -33,6 +33,10 @@ is here is stages 0 and 1 of the plan:
   that do nothing (`src/engine/stub.c`). Most of the header's calls are declared and not yet defined. The stand-in
   goes when stages 3 and 6 write the picture and the sound. `tools/npce-shaders` is copied but cannot run until the
   engine has a drawing program of its own.
+- **The oracle and the first scenes (stage 2):** `tests/oracle` runs a HuCard test ROM on Beetle PCE, which you
+  build from source; `tests/scenes/scenes.py` makes each scene as a test ROM and as a scene file of the engine's own
+  calls; `tests/scenes/compare.py` compares two captures byte for byte. The engine side cannot be compared yet: it
+  draws nothing until stage 3 (see Checks).
 - **The System Card 3.0 decompilation,** brought here from
   [rondoofblood](https://github.com/jeff-strutb/rondoofblood) with its history: [cards/super-3.0-j](cards/super-3.0-j).
 
@@ -103,11 +107,68 @@ has the card's standard, what is known of it, and its tools: `cards/tools/image.
     src/render, src/host     the renderer and the hosts, copied from nativeshvc
     src/engine, src/dsp      the loop, jobs, files, input, the temporary stand-in; the resampler
     include/npce             the API's header, 1.0
-    tests/                   the one check so far: the engine links and its loop runs
+    tests/                   the checks: link (the loop runs), oracle (a test ROM on Beetle PCE), scenes
     cards/                   the System Card records, one folder per card, and their tools
     docs/                    the plan, the hardware's rules, the API and its contract
     tools/                   npce-build, npce-shaders, npce-icons, npce-padmap
     references/              your card images (not tracked)
+
+## Checks
+
+The PC Engine's rules are held to Beetle PCE (Mednafen's accurate PC Engine core, not Beetle PCE Fast) at the
+console's size, byte for byte, where a result does not hang on timing within a line or a picture. Beetle PCE is not
+cycle exact: it is a witness, not the truth, and where a primary document settles a rule against it, the scene is held
+to the document (the plan, stage 2). It is only run, outside the engine; nothing of it is in `src`, and no core is
+committed or downloaded.
+
+**Building the core.** From source, into a folder that is not tracked (`build/` is ignored):
+
+```bash
+git clone https://github.com/libretro/beetle-pce-libretro.git references/beetle-pce
+```
+
+```bash
+git -C references/beetle-pce checkout 974fe085a9842be2069afc95beaf469a90e9ae44
+```
+
+```bash
+mkdir -p build/beetle-pce && rsync -a --delete --exclude .git references/beetle-pce/ build/beetle-pce/src/
+```
+
+```bash
+make -C build/beetle-pce/src -j8 platform=osx HAVE_CHD=0 NEED_BPP=32
+```
+
+`NEED_BPP=32`: the core hands over 8-bit levels (its own, 36 a step of the console's 3-bit colours) in place of
+RGB565, so nothing is rounded; the oracle refuses a 16-bit core. `HAVE_CHD=0`: leaves out CHD disc images and the zlib
+1.2.11 they bring, whose `zutil.h` defines `fdopen` away when `TARGET_OS_MAC` is set and so breaks today's macOS
+`stdio.h`; a HuCard needs neither, and no source is changed. On Linux use `platform=unix`. Built here (Apple clang
+21): `mednafen_pce_libretro.dylib`, SHA-256 `95e2fd45...ef3eb`.
+
+**Running.** The test ROMs are assembled with the pinned ca65 and ld65 (`./setup.sh`):
+
+```bash
+cmake -B build/stage2 -DNPCE_TESTS=ON && cmake --build build/stage2 --target oracle
+```
+
+```bash
+python3 tests/scenes/scenes.py --oracle build/stage2/tests/oracle --core build/beetle-pce/src/mednafen_pce_libretro.dylib --out build/scenes
+```
+
+`--prove` plants one texel in one scene's ROM and must fail; `--list` gives every scene, its kind and its rules, and the
+rules with no scene. `--player PLAYER` plays each scene file on the engine and compares; until stage 3 there is no
+engine picture to compare, and the script says so rather than make one.
+
+- **The oracle** (`tests/oracle/oracle.c`) loads the core you name, fixes its options (overscan shown, lines 0 to 242,
+  its RGB colours, no sprite limit lifted, no blending, no overclock), runs a ROM for N frames with no button pressed,
+  and writes `frame_N.ppm` exactly as the core gives it (280 x 243 at the slowest pixel clock, 375 at the middle one,
+  560 at the fastest) and the raw sound (16-bit stereo, 44,100 Hz), and the work RAM if asked.
+- **The test ROMs** are this project's own: `tests/scenes/pcetest.s`, reset code and a small step interpreter written
+  from `docs/hardware-rules.md`, and each scene's steps and data. No BIOS, card image or game is involved.
+- **A scene** is COMPARE (settled, timing-free: the engine must match the oracle), DOCUMENT (settled by a document
+  against Beetle PCE: the oracle is expected to differ, and what it shows is recorded) or WITNESS (OPEN or UNSOURCED:
+  recorded, no verdict). The margins around a picture in a capture are Beetle PCE's placement, measured, so a COMPARE
+  scene holds their colour (the border, entry 256) and not their width.
 
 ## What has been run
 
@@ -124,5 +185,23 @@ On macOS (Apple clang 21), 2026-11-29:
   no renderer links with it, with no warnings, and passes `tests/link --headless --updates 5`. The Metal and window
   builds were not re-run with it.
 
-Not run: the macOS window host; the Vulkan and Direct3D 12 builds, and every host but macOS and headless. Nothing is
-drawn or heard: there is no picture or sound yet.
+Stage 2, on macOS, 2026-11-29, with the core above:
+
+- 36 scenes (28 COMPARE, 1 DOCUMENT, 7 WITNESS), each built and run on the oracle twice for 60 frames: every pair of
+  runs gave the same picture and the same sound, and every picture was the same at frames 59 and 60.
+- `--prove`: one texel planted in `tiles-map`'s ROM. It fails: "first difference at pixel (12, 3): #00fc6c and
+  #b46c24; 4 of 68040 pixels differ", the four places that tile is shown.
+- What Beetle PCE showed: the picture at (12, 3) of 280 x 243 for 256 x 240 at the slowest clock, (2, 3) of 375 for
+  352 at the middle, (0, 3) of 560 for 512 at the fastest, (12, 11) for 224 lines; with the layer off and sprites on,
+  the border under them, where the document says the backdrop (V-6, DOCUMENT); two-plane sprites at the sprite reading
+  setting 1 only, the pattern's bit 0 choosing planes 0-1 or 2-3 as colours 0-3 (V-17); 16 of 24 sprites on a line,
+  the first 16 (V-18); grey with 141 levels (C-8); the same picture with the colour encoder's bit 2 set or clear (C-9);
+  a 32-step wave at period 256 at 436.6 Hz (P-2 gives 437.0), its two sides apart for 21 ms after it starts, by
+  Beetle PCE's staggered volume (P-6).
+- The oracle builds with no warnings. The scene player compiles with no warnings; it links at stage 3, when the
+  engine defines the 15 picture and PSG calls it uses (the stand-in has none, and none are added for it).
+
+Not run: the engine side of any scene (no picture until stage 3, no sound until stage 6); the scene player; the
+oracle on Linux or Windows; SuperGrafx scenes (the core in its SuperGrafx mode, stage 5); any sound standard
+(decision D); ADPCM, which in Beetle PCE needs the CD unit, so a System Card image and a disc image (stage 7). The macOS
+window host; the Vulkan and Direct3D 12 builds, and every host but macOS and headless.
