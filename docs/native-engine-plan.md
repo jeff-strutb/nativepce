@@ -7,6 +7,9 @@ engine's provisional readings of the hardware in its section 12, and the API's o
 
 ## Where the work stands (2026-11-30)
 
+**Ready for a first conversion, with known limits:** [`readiness.md`](readiness.md) says what that rests on and what
+it does not mean.
+
 **API 1.2** (`npce/npce.h`: 1.0, then 1.1's room left and list of saves, then 1.2's base rate for ADPCM, places in the
 picture's pixels in a replay, and two corrections of the engine to its documents; stage 12, below).
 

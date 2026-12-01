@@ -14,6 +14,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 ## Where it stands
 
+**Ready for a first game to be converted onto it, with known limits:** [docs/readiness.md](docs/readiness.md).
+
 The engine is at API 1.2. The picture, sound, music files, input, saves, the drawing pipeline, three optional
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
 Linux, on Linux both on a software driver and on a real graphics card (through dzn, Vulkan over Direct3D 12); a test
