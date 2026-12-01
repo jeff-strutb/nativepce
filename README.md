@@ -16,8 +16,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 The engine is at API 1.2. The picture, sound, music files, input, saves, the drawing pipeline, three optional
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
-Linux; a test game has also been seen on the Android emulator, and run on the iOS Simulator, whose screen showed
-black (open). The inspection tools, the speed measure and the audit of the source against its principles are built
+Linux, on Linux both on a software driver and on a real graphics card (through dzn, Vulkan over Direct3D 12); a test
+game has also been seen on the Android emulator, and the test game and an example seen and played on the iOS Simulator. The inspection tools, the speed measure and the audit of the source against its principles are built
 (stage 16): what the audit found is [docs/audit.md](docs/audit.md), six of its findings since closed (its section 9), and
 everything still open is [docs/open.md](docs/open.md). The maintainer then ruled on every decision the audit left
 (2026-11-30; the plan's section 10): grey is built with a standard brightness rule, marked provisional; the inspection
@@ -208,12 +208,16 @@ Every call the API declares is held by a check, and every check has been shown a
 | macOS, Vulkan (MoltenVK) | yes | the scenes, sound, `look.py`, `draw.py` | not in a window |
 | Windows, Direct3D 12 and Vulkan (AMD, a virtual machine) | yes | the scenes, sound, `look.py`, `music.py`, `feature.py`, `draw.py`; the examples' replays | the test game in a window |
 | Linux, Vulkan (Mesa's lavapipe, a virtual machine) | yes | the scenes, sound, `look.py`, `music.py`, `feature.py`, `draw.py`; the examples' replays | the test game in a window |
-| iOS Simulator | yes | none | the picture drawn right, but the Simulator's screen black (open) |
+| Linux, Vulkan (dzn over Direct3D 12 on an AMD GPU, a virtual machine) | yes | the scenes, sound, `look.py`, `music.py`, `feature.py`, `draw.py`; the examples' replays | not in a window (the machine has no desktop session) |
+| iOS Simulator | yes | none | the test game, upright and turned, and Glowjar played by touch, in every capture after start-up |
 | iOS device | yes | none | no device |
 | Android emulator, Vulkan | yes | none | the test game, upright and turned |
 
-At the console's size every backend's pictures are Metal's byte for byte, and every sound file is the same on every
-machine. The maintainer has listened to both example games, and they sounded good. Not run: listening to the scenes'
+At the console's size every backend's pictures are Metal's byte for byte but grey's (the AMD GPU, through Direct3D 12,
+its own Vulkan and dzn alike, gives some greys a level lower than Apple's, within the 0.6 of a level grey's check
+allows), and every sound
+file is the same on every machine. The maintainer has listened to both example games, and they sounded good. Not run: listening to the scenes'
 sounds (each measured, none heard), a real phone, a real controller, touch or a mouse on a device (real devices are not
-being tested now; simulators are fine for now), a real machine's frame rate, the drawing pipeline in a window, the
+being tested now; simulators are fine for now), Vulkan's validation layers (installed on no machine used), a real
+machine's frame rate, the drawing pipeline in a window, the
 modules and the kit off macOS, a machine with no keyboard, a whole converted game.

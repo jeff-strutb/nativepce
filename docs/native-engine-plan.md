@@ -33,8 +33,9 @@ maintainer's rulings of 2026-11-30 on everything the audit left for him are in s
 | Headless, no renderer (macOS) | yes, no warnings | `music.py`, `feature.py`, `modules.py`, `kit.py`; the examples from their replays | (no picture) | |
 | Windows, Direct3D 12 (an AMD GPU, a virtual machine) | yes, no warnings (cross-built with MinGW) | the scenes, `look.py`, the sound scenes, `music.py`, `feature.py` (not its FIFO write: Windows has none), `draw.py` (14 of its 15 plants); the examples from their replays | the test game; the feature game's replay | the drawing pipeline in a window; any frame rate of a real machine |
 | Windows, Vulkan (the same machine) | yes, no warnings | the scenes, `look.py`, the sound scenes, `draw.py`; the examples from their replays | the test game; the feature game's replay | as above |
-| Linux, Vulkan (Mesa's lavapipe, a virtual machine) | yes, no warnings (built there) | the scenes, `look.py`, the sound scenes, `music.py`, `feature.py`, `draw.py`; the examples from their replays | the test game (Xwayland); the feature game's replay | a hardware GPU: Vulkan on dzn fails in the machine's driver, outside the engine |
-| iOS Simulator, Metal | yes, no warnings | none | the test game runs and its drawable holds the right picture, but the Simulator's screen showed black (cause not found, open) | the examples |
+| Linux, Vulkan (Mesa's lavapipe, a virtual machine) | yes, no warnings (built there) | the scenes, `look.py`, the sound scenes, `music.py`, `feature.py`, `draw.py`; the examples from their replays | the test game (Xwayland); the feature game's replay | |
+| Linux, Vulkan (dzn over Direct3D 12 on an AMD GPU, a second virtual machine) | yes, no warnings (built there) | the scenes with `--prove` and `--prove-sound`, `look.py`, `music.py`, `feature.py` (each `--prove`), `draw.py`; the examples from their replays | no: the machine has no desktop session | a window; Vulkan's validation layers (installed nowhere) |
+| iOS Simulator, Metal | yes, no warnings | none | the test game, upright and turned, after a return from the background, on iOS 27.0 and 26.5; Glowjar played by touch. Stage 9's black screen did not recur (cause not found) | Driftwood |
 | iOS device | yes, no warnings | none | no device | everything |
 | Android emulator, Vulkan (SwiftShader) | yes | none | the test game, upright and turned a quarter | the examples; a real phone |
 
@@ -1037,8 +1038,10 @@ no text kept while off that the old drain did not throw away): Glowjar `8e4d43b6
 on Windows (AMD) and Vulkan on Linux (lavapipe); `music.py --prove` and `feature.py --prove` on macOS, Windows and Linux.
 Each backend's 62 pictures at the console's size are Metal's byte for byte; at other sizes they differ only where a pixel
 is shared, by the samples a pixel (4 on the Mac's GPU, 8 on AMD and lavapipe). The 17 engine sound files are the same
-on every machine. Not run: Vulkan on dzn (the Linux machine's GPU partition fails every hardware queue: outside the
-engine), a real phone, real controllers, listening.
+on every machine. Since then (2026-11-30, the record at the end of stage 16) the same on Linux on a real GPU (dzn over
+Direct3D 12 on an AMD card, a second Linux machine), and the grey added by the maintainer's ruling, whose pictures on
+the AMD card are a level lower than Metal's in places, within grey's check. Not run: a real phone, real controllers,
+listening, Vulkan's validation layers.
 
 **14. Documents,** to nativeshvc's standard: `README.md` (what it provides, using it, tools, running, limits,
 checks, what has and has not been run), `docs/api.md`, `contract.md`, `nativepce.md`, `architecture.svg`,
@@ -1373,6 +1376,12 @@ less: in quiet runs Glowjar 0.045 to 0.038 ms and heavy 0.100-0.109 to 0.082; in
 30 us target is still met by idle alone; what remains is `build`, the line limit's pieces and the walk of the strips
 ([`audit.md`](audit.md) section 10, item 1). Grey, the inspection key and the keyboard were built the same day (the
 same section's items 2 to 4).
+**Ruled 2026-11-30** (the maintainer, asked whether to accept these figures and set this engine's own target for a busy
+picture or keep pushing toward 0.030 ms: "Accept those figures"): the 30 us target, taken from nativeshvc, is met by an
+idle picture; for a busy picture the measured figures are accepted as this engine's own, and no further work on the
+strips' cost is asked for. The figures, the engine's own work a picture on the game thread, on this Mac (an Apple M4
+Pro, Metal, a Release build, at the screen's size): idle 0.003 ms, Glowjar 0.038 ms, the heavy scene 0.082 ms. They are
+not a new numeric target; `tests/speed` stays a measurement, not a pass mark.
 
 Run, 2026-11-30: built with no warnings headless with Metal, with MoltenVK and with no renderer (Release and Debug), the
 Windows checks cross-built here (Direct3D 12 and Vulkan), the Linux ones built there (the same 2 warnings as before the
@@ -1384,6 +1393,60 @@ passing and every plant failing. Every picture of the scene suite and `draw.py` 
 Direct3D 12 and Vulkan on the Windows machine, Vulkan on the Linux machine), `look.py` and both examples' replays on
 Metal and Direct3D 12, byte for byte the same as before the change, the replays at their recorded state hashes. Not run:
 `feature.py --app`, `music.py` and `feature.py` on Windows or Linux, iOS beyond its build, any figure on another machine.
+Correction (found after): the pictures before and after this change were compared on Metal and Direct3D 12 only (its
+runs hold no others); Vulkan was compared in the next record, on MoltenVK and on the Windows machine, not on lavapipe.
+
+*The iOS Simulator, Linux on a real GPU, and Vulkan after the strips* (2026-11-30, the maintainer's rulings: the
+Simulator's black screen "Fix it yes"; a second Linux machine, whose GPU works). No engine code was changed.
+
+- **The iOS Simulator** (Xcode 27.2, which ships no Simulator app here: the screen read with `simctl io screenshot` and
+  the desktop app's Simulator panel). The test game (`tests/scenes/package`) on an iPhone 18 Pro, iOS 27.0: the first
+  launch after boot showed black for 3 s while starting, then the picture; launched again, 60 captures over 81 s, every
+  one from 1.0 s on the picture (the Android emulator's picture of the same scene, letterboxed). The same with stage 9's
+  own commit built, with the panel's stream detached, turned a quarter both ways, after a return from the home screen,
+  and on an iPhone 17e with iOS 26.5. nativeshvc's example (its last commit before its presented handler, which its
+  current tree calls on the Simulator and so does not build there) the same: black while it starts, then its picture.
+  Glowjar played by touch: its title, then the lamplighter walking on the right button. Stage 9's black screen did not
+  recur, and its procedure (device, timing) is not recorded, so its cause is not known; nothing was changed for it. The
+  code read for it, the same as nativeshvc's but for names: a `CAMetalLayer` in BGRA8, no colour space set,
+  `framebufferOnly` off, `presentsWithTransaction` off, opaque, its drawable the view's bounds times the screen's
+  native scale, two drawables, taken and presented from the engine's system thread through the command buffer.
+- **Linux on a real GPU:** a second Ubuntu 26.04.1 virtual machine (16 vCPUs, GCC 15.2, CMake 4.2.3, Vulkan's headers
+  installed), its AMD Radeon RX 6950 XT reached through dzn (Mesa 26.0.8's Vulkan over Direct3D 12, Vulkan 1.2, not
+  conformant; 1 or 4 samples a pixel), the oracle and every comparison here (`tests/remote.py`). Built there with no
+  warnings (headless with Vulkan, and with no renderer in Debug). The scene suite: all 56 COMPARE held, `--prove` and
+  `--prove-sound` failing every plant (the engine's-own and grey plants are built and run on this Mac whatever the
+  player, so those ran on Metal); `look.py` and `--sgx`; `draw.py`; `music.py --prove` and `feature.py --prove`, every
+  check met (two plants not judged there: below); both examples to their recorded state hashes. Every picture against
+  Metal's: 140 of 174 the same byte for byte, all 56 COMPARE scenes among them. The others, each from the pixels:
+  (a) grey's five, a level lower (134 to 133 and the like) everywhere they differ, and the same byte for byte as
+  Direct3D 12's and AMD's own Vulkan's on the Windows machine: the AMD card's conversion to 8 bits, within grey's
+  check; (b) 27 pictures of `look.py --sgx` and `draw.py`'s pixel tests, by 1 of 255, every one on an edge, each of the 57,001
+  channels at a value a mix of 4 samples of its neighbouring colours makes exactly half-way (a test such a rounding must
+  pass): a resolve rounding a half
+  the other way, with the same 4 samples as this Mac's GPU (`look.py` plain is Metal's byte for byte; Direct3D 12 on
+  Windows, at 8 samples, differs from both as before); (c) `draw.py`'s depth pictures 25 and 26, two coplanar floors
+  drawn with no bias, which the check shows and does not judge: 1,312 of 1,617 points green, as Direct3D 12 on the same
+  card gives, against Metal's 954 and 963: which of two equal depths wins is the GPU's rounding. The examples' pictures:
+  Glowjar's 1,259 of 1,600 differ, every channel by 1 and always lower (as grey); Driftwood's 64 of 2,400 (in its first 68
+  updates, the title), 9,145 channels by 1 and 9 channels of three pixels by 3 to 11, on the crystals' edges where three
+  colours meet, which fits a sample's coverage at a geometric edge and could not be reduced exactly from the pixels.
+  None is a fault of the engine's Vulkan backend: MoltenVK, the same backend, gives Metal's pictures byte for byte, and
+  each difference is one Vulkan leaves to the driver. Vulkan's validation layers are installed on no machine used, so
+  were not run. No window: the machine has no desktop session.
+- **Vulkan after the strips:** MoltenVK and Vulkan on the Windows machine, each built from the commit before the change
+  and from the change: the scene suite, `draw.py` and `look.py` (plain and `--sgx`) passing on both, and every
+  picture the two share the same byte for byte (168 each); the six grey pictures are new. MoltenVK's pictures are Metal's
+  byte for byte, all 174, at every size; the Windows machine's at the console's size are Metal's but grey's (as above).
+- **Found in the checks, not changed:** off macOS, `music.py`'s `audio-print` plant and `feature.py`'s `null-resdir`
+  plant cannot be judged (the only checks that catch them run on macOS, or beside the program), yet each is counted as
+  a plant that did not fail, so both suites exit 1 through `tests/remote.py` with every check met and every other plant
+  failing. A program a check gives up on there (the `pause-headless` plant, which waits for good) runs on until the
+  runner's own limit on that machine (870 s); it was stopped by hand.
+- **On this Mac:** `scenes.py` with `--prove` and `--prove-sound`, `look.py` and `--sgx`, `music.py --prove`,
+  `feature.py --prove` with the app, `modules.py --prove`, `kit.py --prove`, `draw.py --prove` (with `DXC`; without it
+  its `mesh-size` plant does not build, as before), `inspect.py --prove`, `docs.py --prove`, `audit.py --prove`: every
+  check passing, every plant failing. Both examples replayed to `8e4d43b60d2e24d6` and `a896abdcb13766ca`.
 
 **After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan. Converting a game is not
 NativePCE's domain (the maintainer, 2026-11-30: "I'll start the conversion as its own branch int hat repo when nativepce
@@ -1414,7 +1477,7 @@ Open: none.
 
 | # | Question | Ruled |
 |---|---|---|
-| 1 | Speed: the engine's own work a picture on the game thread, with the target nativeshvc's | Make a second change to cut the cost of cutting a picture into strips where values change by line. The target stays at most 30 us at the console's size (what was done and measured: stage 16's record, after the six findings) |
+| 1 | Speed: the engine's own work a picture on the game thread, with the target nativeshvc's | Make a second change to cut the cost of cutting a picture into strips where values change by line. The target stays at most 30 us at the console's size (what was done and measured: stage 16's record, after the six findings). Then, asked whether to accept the figures after it or keep pushing toward 0.030 ms: "Accept those figures": 30 us is met by an idle picture; for a busy picture the measured figures (this Mac, an Apple M4 Pro, Metal, Release, the screen's size: Glowjar 0.038 ms, the heavy scene 0.082 ms) are this engine's own, no further work on the strips' cost is asked for, and `tests/speed` stays a measurement, not a pass mark |
 | 2 | Grey (`npce_screen.grey`, `NPCE_LINE_GREY`; C-8, UNSOURCED) | Build it with a standard brightness formula, marked provisional until a real source turns up ([`hardware-rules.md`](hardware-rules.md) C-8) |
 | 3 | The inspection key reaching the game | Hide it from the game whenever inspection is switched on ([`api.md`](api.md) section 10) |
 | 4 | `host_keyboard_attached` answering 1 on every desktop | Fix it now: each desktop host answers from what is attached, by the system's own means |

@@ -39,7 +39,7 @@ asked for.
 | 8 | Threads by design | `audio`, `determinism`; read `loop.c`, `music.c`, `files.c`, `inspect.c` | (a) The audio thread can reach `fprintf` and, in a debug build, `exit`: a game's misuse of an audio-thread call is reported by `eng_report` (`src/engine/report.c:37`), from the audio thread (e.g. `sound.c:891`, a voice past its limit). (b) What a game-thread call reads that depends on timing or the machine (section 4). (c) The old inspection's request flag was a plain `int` written by the system thread and read by the game thread (stage 0's `inspect.c`): a data race; the rebuilt one is atomic (`inspect.c` `asked`) | (a) VIOLATION of api.md 6.5's rule: **closed** (section 9: queued without a lock, printed and a Debug build ended by another thread; `audio` finds nothing); (b) see section 4; (c) fixed in the rebuild, with no check that fails on the race itself (no thread sanitizer was run) |
 | 9 | The GPU makes every pixel | `pixels`: every loop over x and y, or a tile's or image's texels, in `src`; read `compose.c` and the shaders | No picture pixel is made on the CPU. The seven loops found are texture data the game gave (`picture.c:161` `planar`, `:187` `npce_tiles_write`, `rr_d3d12.c:1105` `record_texops`), the line limit's bookkeeping (`picture.c:584`), the sprite status (`picture.c:664` `npce_sprites_events`: per-texel CPU work on the game thread, when asked, `api.md` 13 item 3), a read-back picture written by `--shots` (`loop.c:165`) and the inspection's writing of a map (`picture.c:1033`). The canvas module (`src/modules/canvas.c`) draws dots into a bitmap on the CPU: see section 5 | holds for the engine; the canvas: DECISION, **ruled** (2026-11-30): it keeps the card routines' quirks |
 | 10 | A new platform is one host and one renderer | `hosts`: every function of `host.h` defined by every host; `platform` | Every host defines all 46 functions. The engine's `files.c:324-395` reads game data under `#ifdef __ANDROID__`, so a new platform with packaged data would change the engine. Functions a host leaves doing nothing: the null host's window and audio (its purpose), the phones' window and save folder (the system's), and on the desktops `host_window_give`, `host_text_input`; `host_keyboard_attached` answers 1 always on macOS, Windows and Linux (`host_macos.m`, `host_windows.c`, `host_linux.c`), so a desktop with no keyboard (a Steam Deck in Gaming Mode) reads as having one; `host_shutdown` lets nothing go on Linux and Android | `files.c`: VIOLATION, **closed** (section 9: `host.h` `host_asset_file`, each host's own); `host_keyboard_attached`: GAP, **ruled** and **closed** (section 10: each desktop host answers from the keyboards the system reports) |
-| 11 | Low specs first | `tests/speed` (the plan's stage 16 record): the engine's work per thread on this Mac and on two virtual machines | Core picture with no compute; one core works (jobs run inline). Out of proportion: a palette entry changed by line makes a whole 512-entry version of the palette for each line, converted and uploaded on every picture (`picture.c:890`, `:1211`): Glowjar's backdrop by line (`examples/glowjar/glowjar.c:999`) costs it 0.16 to 0.24 ms a picture on the game thread (this Mac), 5 to 8 times nativeshvc's 30 us target; the heavy scene 0.13 of its 0.21 ms, and most of its render thread's time | GAP: the target set (30 us) and the change made, **closed as a change**, the target not met by it (section 9: the figures and what remains); **ruled** (2026-11-30): a second change, to the strips, made; the target still met by idle alone (section 10) |
+| 11 | Low specs first | `tests/speed` (the plan's stage 16 record): the engine's work per thread on this Mac and on two virtual machines | Core picture with no compute; one core works (jobs run inline). Out of proportion: a palette entry changed by line makes a whole 512-entry version of the palette for each line, converted and uploaded on every picture (`picture.c:890`, `:1211`): Glowjar's backdrop by line (`examples/glowjar/glowjar.c:999`) costs it 0.16 to 0.24 ms a picture on the game thread (this Mac), 5 to 8 times nativeshvc's 30 us target; the heavy scene 0.13 of its 0.21 ms, and most of its render thread's time | GAP: the target set (30 us) and the change made, **closed as a change**, the target not met by it (section 9: the figures and what remains); **ruled** (2026-11-30): a second change, to the strips, made; the target still met by idle alone (section 10); then the figures after it accepted as this engine's own for a busy picture, and no further work asked for (section 10, item 1) |
 | 12 | No BIOS | `leftovers` for card entries, `syscard`, `bios`; read `include` | No card entry, name or version in `src/engine` or `npce.h`. The modules' public headers name the card's entries (principle 2 above). `canvas.c` keeps the card routines' quirks dot for dot, the planar layout of the console's tiles and a 256-byte seed stack as the routine kept it (`canvas.h:28-33`, `canvas.c:252`) | DECISION (section 5), **ruled** (2026-11-30): the canvas keeps the quirks, and the modules' header comments stay |
 
 ## 2. The settled decisions
@@ -184,7 +184,7 @@ Each claim of `README.md`'s table and the paragraph after it, as stage 16 found 
 The maintainer approved closing these, each on the approach proposed (2026-11-30). For each, what was done and how it
 is shown; what was not approved then (principle 2's and 12's DECISIONs, the canvas, grey, the iOS Simulator's black
 screen, the inspection key reaching the game, `host_keyboard_attached`) was ruled later the same day (section 10),
-except the iOS Simulator's black screen, which is another session's work.
+except the iOS Simulator's black screen, which is another session's work (section 10's end).
 
 1. **Every call held by a check.** `npce_sprites_events` and `npce_psg_read` are held by the scene player's own cases
    (`tests/scenes/own.py`, run by `scenes.py --player`): nine hand-worked sprite lists of both sets, at the console's
@@ -292,6 +292,12 @@ plan's section 10 keeps the same list.
    sprites' pieces under the line limit (20 us for 512 sprites), `build` (21 us) and the walk (19 us). The heavy scene
    without its palette by line is 0.063 ms itself, so no change to the strips alone can bring the heavy scene to 30 us.
    As the ruling said, no third change was started.
+   **Ruled 2026-11-30** (the maintainer, asked whether to accept these figures and set this engine's own target for a
+   busy picture or keep pushing toward 0.030 ms: "Accept those figures"): the 30 us target, taken from nativeshvc, is
+   met by an idle picture; for a busy picture the measured figures are accepted as this engine's own, and no further
+   work on the strips' cost is asked for. The figures, the engine's own work a picture on the game thread, on this Mac
+   (an Apple M4 Pro, Metal, a Release build, at the screen's size): idle 0.003 ms, Glowjar 0.038 ms, the heavy scene
+   0.082 ms. They are not a new numeric target; `tests/speed` stays a measurement, not a pass mark.
 2. **Grey** (C-8, UNSOURCED): build it with a standard brightness formula, marked provisional until a real source turns
    up. Done: BT.601's brightness, 0.299 R + 0.587 G + 0.114 B, of the colour as shown, where each colour is written, by
    the picture or by line, for the layers (tiles, an image or a draw list in a layer's place), the sprites, the backdrop
@@ -330,4 +336,10 @@ plan's section 10 keeps the same list.
     now; simulators are fine for now.
 
 Not ruled here and not touched: the iOS Simulator's black screen and Linux on a real graphics card (another session's
-work), and the renderer's bindings 4 and 8 to 12 (section 3).
+work), and the renderer's bindings 4 and 8 to 12 (section 3). That work, the same day (the plan's record at the end
+of stage 16): the black screen did not recur (the picture in every capture after start-up, on iOS 26.5 and 27.0, with
+stage 9's own commit too), so its cause is not known and nothing was changed; Linux on the AMD card through dzn passed
+the scene suite, `look.py`, `draw.py`, both replays, and every check of `music.py` and `feature.py`, every picture that differs from
+Metal's differing by what the driver may choose (grey's rounding, a 4-sample resolve's half, two equal depths, each
+found from the pixels; and three pixels of Driftwood's title, which fit a sample's coverage at an edge but could not be
+reduced exactly).

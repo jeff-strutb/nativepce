@@ -443,6 +443,14 @@ NPCE_REMOTE=build/remote/win-none.json python3 tests/music/music.py --player bui
 and only reports in a Release one: `report.c`). Windows has no FIFO, so `feature.py`'s held write and its
 `write-waits` plant are not run there, and the check says so.
 
+Where a machine has more than one Vulkan driver (a GPU's and Mesa's lavapipe, say), the target's `env` names the one to
+run with `VK_DRIVER_FILES` (its ICD's JSON file), and only that one is loaded. Through `tests/remote.py`, three things
+are not what they are here (2026-11-30): `music.py`'s `audio-print` plant and `feature.py`'s `null-resdir` plant cannot
+be judged (the only checks that catch them run on macOS, or with the program beside its assets), yet each is counted as
+a plant that did not fail, so both suites exit 1 there with every check met; `scenes.py --prove`'s engine's-own and grey
+plants are built and run on this Mac whatever the player; and a program a check gives up on (the `pause-headless`
+plant waits for good) runs on there until the runner's own limit, so end it with `remote.py stop TARGET.json`.
+
 ## 10. A test game for every platform
 
 `tests/scenes/package` packages the scene player with
@@ -452,6 +460,10 @@ and only reports in a Release one: `report.c`). Windows has no FIFO, so `feature
 ```bash
 tools/npce-build ios-simulator tests/scenes/package
 ```
+
+On the iOS Simulator it is installed and launched with `xcrun simctl install` and `xcrun simctl launch`
+(`com.nativepce.scene`), and its screen read with `xcrun simctl io` and its `screenshot`, repeatedly: the screen is black
+for one to three seconds while it starts, then shows the picture (2026-11-30, iOS 26.5 and 27.0).
 
 
 ## 11. The documents

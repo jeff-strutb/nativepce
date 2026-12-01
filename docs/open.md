@@ -108,3 +108,13 @@ what it is told.
 | Not settled 7 <!-- api not-settled-and-found 7 --> No status read on the game thread for a voice or a song | None added (the maintainer, 2026-11-30) |
 | Not settled 8 <!-- api not-settled-and-found 8 --> A pause for a sample voice | Not approved, not built |
 | Not settled 9 <!-- api not-settled-and-found 9 --> The song player's divider, tempo, mask and pitches | As system-card.md 8.1 says |
+
+## 4. Settled since the audit: speed
+
+The audit's speed item (principle 11) is no longer open. The maintainer, 2026-11-30, asked whether to accept the
+figures after the second change to the strips or keep pushing toward 0.030 ms: "Accept those figures". The 30 us
+target, taken from nativeshvc, is met by an idle picture; for a busy picture the measured figures are accepted as this
+engine's own, and no further work on the strips' cost is asked for. The engine's own work a picture on the game thread,
+on this project's Mac (an Apple M4 Pro, Metal, a Release build, at the screen's size): idle 0.003 ms, Glowjar 0.038 ms,
+the heavy scene 0.082 ms (the plan's stage 16 record). They are not a new numeric target: `tests/speed` stays a
+measurement, not a pass mark.
