@@ -360,4 +360,5 @@ reduced exactly).
   of their own (256 and 8 at stage 16).
 - **Principle 9:** Cathode makes every pixel on the GPU too; the one thing worked out on the CPU is a smooth shade's
   colours, three a line (`picture.c` `shades_make`).
+- **1.3.1:** the tube's sizes said in 224 moved from `screen.frag` to `tube.glsl`, and the record with them.
 - `rr.h`'s light targets and its bindings 9 to 11 are used now, by the picture shaders' passes.

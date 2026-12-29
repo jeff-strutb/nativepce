@@ -14,10 +14,14 @@ own comment:
 - surge   the supply: a picture suddenly brighter swells and comes back
 - over    an empty overlay changes nothing, an opaque one covers its place alone; three stretches of a line as ten rows;
           lines of 512 above and below one of 256 held against it by place
-- scan    the beam over several refreshes adds up to the steady picture
+- scan    the beam over several refreshes adds up to the steady picture, and what it has not reached is the picture before
+- twice   an update drawn three times is the same picture to the bit, and a draw that changes something is seen
+- still   scenes that stand for some updates are what they are when each is drawn whole, to the bit
+- seldom  a picture is the same whether or not those before it were read
+- paused  one update drawn 300 times: the picture stays, and settles
 Each prints its numbers with RR_SAY=1 and exits 1 on a failure.
 
---prove (--out: a folder for it; --render) builds the engine with one fault planted in a copy of its source, for each
+--prove (--out: a folder for it; --render; --plant: only those) builds the engine with one fault planted in a copy of its source, for each
 fault, and each must fail the checks named; and energy run with a brightness it is not told of must miss its light."""
 import argparse, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +32,9 @@ HDR = {"RR_HDR": "2.2"}
 # program, updates, the least size, settings beside the plain run
 CHECKS = [("energy", 9, (256, 224), []), ("look", 138, (256, 224), [HDR]), ("dots", 150, (512, 448), []),
           ("scroll", 140, (512, 448), []), ("shade", 24, (256, 892), []), ("surge", 130, (256, 224), [HDR]), ("over", 100, (512, 448), []),
-          ("scan", 40, (256, 224), [{"RR_SCAN": "2"}, dict(HDR, RR_SCAN="4")])]
+          ("scan", 40, (256, 224), [{"RR_SCAN": "2"}, dict(HDR, RR_SCAN="4")]),
+          ("twice", 60, (256, 224), []), ("still", 460, (256, 224), [{"RR_SCAN": "2", "RR_DRAWS": "2"}]), ("seldom", 120, (256, 224), []),
+          ("paused", 30, (256, 224), [])]
 COMPOSE, SHADER = "src/engine/compose.c", "src/engine/cathode.c"
 PLANTS = [
     ("across", [(COMPOSE, "    if (P->plain || r == P->sh)\n        return 0;\n    at = words", "    if (P->plain || r <= P->sh)\n        return 0;\n    at = words")],
@@ -45,12 +51,19 @@ PLANTS = [
     ("smooth", [(COMPOSE, "        if (shade[y].on) {", "        if (0 && shade[y].on) {")], "a shade asked for left in steps", ["shade"]),
     ("scan", [(SHADER, "    scan.end += scan.step * (double)(1 + lost);", "    scan.end += 1.02 * scan.step * (double)(1 + lost);")],
      "the beam a little further each refresh than it draws", ["scan"]),
-    ("kept", [(SHADER, "        t.seconds = (float)(at - before_at);", "        t.seconds = 1.0f;")], "the phosphor's glow gone at once", ["energy", "look"]),
+    ("kept", [(SHADER, "        seconds = (float)(at - before_at);", "        seconds = 1.0f;")], "the phosphor's glow gone at once", ["energy", "look"]),
     ("widths", [("src/render/shaders/cathode/cathode.glsl", "        if (mine != its)", "        if (false)")],
      "the line above taken for one of this line's pixel width", ["over"]),
     ("part", [(COMPOSE, "        part[k] = to - from;", "        part[k] = 1.0f / (float)(ncuts + 1);")], "each stretch of a line counted for as much", ["over"]),
     ("down", [(COMPOSE, "            to->down = 0.5f - raster_at[k];", "            to->down = 0.5f - raster_at[0];")], "every stretch of a line drawn at the first's height", ["over", "scroll"]),
     ("reached", [(SHADER, "                reached = LIGHT_OF(LAID_NEAR);", "                reached = LIGHT_OF(LAID_NEAR) * 0;")], "an overlay left out of the beam on a scene of whole dots", ["over"]),
+    ("writes", [(SHADER, "same = textures_same() && !F->nshaders;", "same = F->ntexops == 0;")], "a picture that writes what is there already taken for a new one", ["twice"]),
+    ("stands", [(SHADER, "    scene.changed |= !same || scene.draws;", "    scene.changed |= scene.draws;")], "a tile written while the scene stands not seen", ["still"]),
+    ("unread", [("src/render/" + f, "ps->target == RR_TARGET_TEXTURE || ps->target == RR_TARGET_LIGHT || sized(ps) ? again : !window;",
+                 "ps->target == RR_TARGET_TEXTURE || sized(ps) ? again : !window;") for f in ("metal/rr_metal.m", "vulkan/rr_vulkan.c")],
+     "the light kept for later pictures drawn only for a read", ["seldom"]),
+    ("paused", [(SHADER, "held.times > 0 && held.times < KEPT_FOR", "held.times > 0")], "a paused picture held until its light is let go", ["paused"]),
+    ("crossing", [(SHADER, "LIGHT_OF(TUBE + (tubed > 1 ? before : now))", "LIGHT_OF(TUBE + now)")], "what the beam has not reached yet shown as the new picture", ["scan"]),
 ]
 SIZES = "1371x893,1920x1080,1191x893,2560x1440"
 
@@ -89,6 +102,7 @@ def main():
     a.add_argument("--tests", required=True)
     a.add_argument("--sizes", default=SIZES)
     a.add_argument("--only")
+    a.add_argument("--plant")
     a.add_argument("--jobs", type=int, default=4)
     a.add_argument("--prove", action="store_true")
     a.add_argument("--out")
@@ -120,7 +134,7 @@ def main():
             bad.append("proof energy")
         a.out = os.path.abspath(a.out)
         plants = ThreadPoolExecutor(max_workers=4)
-        for name, what, got in plants.map(lambda p: planted(a, *p), PLANTS):
+        for name, what, got in plants.map(lambda p: planted(a, *p), [p for p in PLANTS if not a.plant or p[0] in a.plant.split(",")]):
             missed = [k for k, v in got.items() if v]
             print(("FAIL " if missed else "ok   ") + f"[{name}] {what}: " + ", ".join(f"{k} {'passed' if v else 'failed'}" for k, v in got.items()))
             if missed:

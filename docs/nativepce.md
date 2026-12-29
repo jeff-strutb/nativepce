@@ -46,8 +46,8 @@
 
 `src/render`, `src/host`, `src/dsp`, `loop.c`, `jobs.c`, `files.c`, `input.c`, `inspect.c`, `report.c`, the build
 macro and the build, shader and icon tools were copied from nativeshvc (at its commit `c024932`) and renamed, and are
-owned here. What nativeshvc gained since, up to its commit `3398078` (API 6.41.3), was brought across at 1.3 (the plan,
-stage 18), fitted to this picture where it touches one. Nothing of the PC Engine is written in the renderer or the hosts. The renderer has no programs of its own;
+owned here. What nativeshvc gained since, up to its commit `3398078` (API 6.41.3), was brought across at 1.3, and Cathode's
+from `9f26b1e` (6.41.4) at 1.3.1 (the plan, stage 18), fitted to this picture where it touches one. Nothing of the PC Engine is written in the renderer or the hosts. The renderer has no programs of its own;
 its picture shaders' passes are run by the engine; nativeshvc's SNES picture programs were not brought, and what remained of its SNES picture in the renderer (a picture
 target kept between frames for an interlaced picture, the frame, extra and texture targets, mipmaps, arrays and the
 programs that served them) was taken out after stage 16's audit. The renderer's three array bindings (8 to 10) stay in

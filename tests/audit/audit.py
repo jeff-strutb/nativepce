@@ -294,7 +294,7 @@ KNOWN_LEFTOVERS = {
     "src/engine/shaders/common.glsl mode 7": "as above",
     "src/engine/shaders/list_fs.glsl snes": "a credit's words: the SNES's colour maths left out",
 }
-for _f in ("src/engine/cathode.c", "src/render/shaders/cathode/cathode.glsl", "src/render/shaders/cathode/screen.frag"):
+for _f in ("src/engine/cathode.c", "src/render/shaders/cathode/cathode.glsl", "src/render/shaders/cathode/tube.glsl"):
     KNOWN_LEFTOVERS[_f + " const 224"] = (
         "the lines a common screen of the console's shows on a television (api.md 5.1): what the tube's sizes are said in, "
         "and what a picture of lists in the window's own pixels is given")

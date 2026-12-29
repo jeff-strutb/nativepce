@@ -23,7 +23,7 @@ have_dxc=1
 command -v "$DXC" >/dev/null || have_dxc=
 [ -n "$have_dxc" ] || echo "shaders/build.sh: warning: dxc is not installed: $here/../d3d12/rr_dxil.h is left as it was, out of date" >&2
 # in rr.h's order: the engine's programs (engine/shaders/programs.h), then the renderer's own
-programs="$engine/fill $engine/tiles $engine/tiles_solid $engine/sprites $engine/image $engine/list $engine/lines $engine/list_mesh $engine/placed $engine/overlay $engine/straight $engine/image_dots $cathode/lines $cathode/video $cathode/gun $cathode/glass $cathode/screen $here/show_peel $cathode/veil $cathode/dots $cathode/weave $cathode/wave $cathode/laid $cathode/woven"
+programs="$engine/fill $engine/tiles $engine/tiles_solid $engine/sprites $engine/image $engine/list $engine/lines $engine/list_mesh $engine/placed $engine/overlay $engine/straight $engine/image_dots $cathode/lines $cathode/video $cathode/gun $cathode/glass $cathode/screen $here/show_peel $cathode/veil $cathode/dots $cathode/weave $cathode/wave $cathode/laid $cathode/woven $cathode/tube"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 spv=$here/../vulkan/rr_spv.h

@@ -1481,6 +1481,19 @@ includes." nativeshvc's commits from `c024932` (6.15) to `3398078` (6.41.3) were
   0.010 to 0.009 and 1.04 to 0.14; the heavy scene 0.087 to 0.066 and 7.85 to 4.14; the SuperGrafx's second order 0.047 to 0.027
   and 2.90 to 0.24; Glowjar 0.048 to 0.038 and 1.00 to 0.54; Driftwood 0.010 to 0.008 and 0.56 to 0.18.
 
+- **1.3.1, the same day:** nativeshvc's `9f26b1e` (6.41.4), Cathode's alone, brought across. Two faults of it were found by checks
+  written here and closed here: a game paused for more than 120 pictures went black, its light let go by the renderer, and
+  headless a scene that stood was made from light never drawn, unless every picture was read. Both were seen in
+  nativeshvc's own commit as well. A light target's pass runs on every frame now, as a sized side target's does (`rr.h`).
+  Its `still` check could not see a texture written while the scene stood, as both of its rounds missed it alike; the second round
+  is drawn whole by something else here. Run: `cathode.py` on Metal at four sizes and on MoltenVK at two, all seventeen plants failing; the
+  scene suite and `draw.py` on both; `inspect.py`, `ahead.py`, `feature.py`, `music.py`, `modules.py`, `parts.py`, `kit.py`, `audit.py`,
+  `docs.py`; Glowjar with Cathode in a window at 60 Hz, and a small game paused in one for 360 pictures. Built with no warnings for the
+  same six platforms. Not seen: a display faster than 60 Hz, which is what the work is for.
+  The GPU's time for a refresh, two to an update, 1.3.0 to 1.3.1 (the least of five runs in turn, M4 Pro, its clock not held, so rough): at a phone's
+  1179 x 2556, moving 1.80 to 1.53 ms, with the beam 1.14 to 0.88; a film at 15 a second 1.11 to 0.61, with the beam 1.11 to 0.62.
+  At 1920 x 1080 1.20 to 0.90, 1.48 to 0.96, 1.33 to 0.78 and 2.06 to 1.16.
+
 **After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan. Converting a game is not
 NativePCE's domain (the maintainer, 2026-11-30: "I'll start the conversion as its own branch int hat repo when nativepce
 says it's fully ready to go. It's not nativepce's domain to do it"). NativePCE's work ends at being ready, and saying so

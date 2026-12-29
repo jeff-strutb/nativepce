@@ -16,7 +16,7 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 **Ready for a first game to be converted onto it, with known limits:** [docs/readiness.md](docs/readiness.md).
 
-The engine is at API 1.3, which brings across everything nativeshvc gained up to its own 6.41.3 that is not about the SNES
+The engine is at API 1.3, which brings across everything nativeshvc gained up to its own 6.41.4 that is not about the SNES
 (the plan, stage 18). The picture, sound, music files, input, saves, the drawing pipeline, three optional
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
 Linux, on Linux both on a software driver and on a real graphics card (through dzn, Vulkan over Direct3D 12); a test
@@ -225,7 +225,7 @@ Every call the API declares is held by a check, and every check has been shown a
 The table is of the engine as it stood on 2026-11-30. **API 1.3** has been run on this project's Mac alone (2026-12-29): every suite on
 Metal; the scenes, `draw.py` and `cathode.py` on Vulkan through MoltenVK too; Glowjar with Cathode in a window. It builds for iOS, the iOS
 Simulator, Android and Windows (Direct3D 12 with 11, and Vulkan) with no warnings and has not been run on them, nor built on
-Linux; Direct3D 11 has never been run here, and neither HDR nor the beam has been looked at on a display.
+Linux; Direct3D 11 has never been run here, and neither HDR nor the beam has been looked at on a display. **1.3.1**, Cathode's later work, has been run and built the same way.
 
 | Platform, backend | Built | Checks | Seen |
 |---|---|---|---|

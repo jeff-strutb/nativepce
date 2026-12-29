@@ -1712,11 +1712,11 @@ static int sized(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE && ps-
 /* whether a pass draws into a window-sized target: turned with the display */
 static int window_sized(const rr_pass *ps) { return ps->target != RR_TARGET_TEXTURE && ps->target != RR_TARGET_LIGHT && !sized(ps); }
 
-/* whether a pass is left out: a texture's (and a sized side target's) when the frame is run again for a read; the
+/* whether a pass is left out: a texture's (and a light's, and a sized side target's) when the frame is run again for a read; the
    window-sized ones' and the light targets' without `window` */
 static int pass_out(const rr_pass *ps, int window, int again)
 {
-    return ps->target == RR_TARGET_TEXTURE || sized(ps) ? again : !window;
+    return ps->target == RR_TARGET_TEXTURE || ps->target == RR_TARGET_LIGHT || sized(ps) ? again : !window;
 }
 
 /* whether a pass into a one-sample side target does nothing with a depth, a stencil or a facing: it is then drawn as into
@@ -2295,6 +2295,7 @@ int rr_draw(rr_frame *f)
     /* with no window at all and RR_DRAW, the window's pass runs into an image kept for it, never read or shown */
     sink = draw_all && !windowed && has_window(f);
     window = show || sink;
+    rr_lights_fit(f, aspect, ow, oh);
     targets_fit(f, iw, ih, window, 0);
     if (sink)
         sink_fit(iw, ih);

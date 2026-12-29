@@ -620,8 +620,11 @@ from this console's picture, and `over`: `energy` (light, edges, gaps, the phosp
 56 colours, dithers, strokes, lines of 512, of 341 and of 256 among them, the halo, the shape), `dots` (a layer or sprites
 on every other dot, see-through), `scroll` (a stroke at eleven parts of a dot each way), `shade` (a backdrop's steps),
 `surge`, `over` (an empty overlay changes nothing, an opaque one covers its place alone; a scene in three stretches of a
-line against ten rows; lines of 512 around one of 256), and `scan` (the refreshes add up to the steady picture).
-`RR_SAY=1` prints their numbers. `--prove` builds the engine with each of twelve faults, each of which must fail the
+line against ten rows; lines of 512 around one of 256), and `scan` (the refreshes add up to the steady picture, and what the
+beam has not reached is the picture before). Four hold what is not worked out again (1.3.1), to the bit: `twice` (an update drawn
+three times, `RR_DRAWS=3`, is one picture, and a draw that changes something is seen), `still` (scenes that stand, against the
+same drawn whole), `seldom` (a picture read with none before it read) and `paused` (300 pictures of one update).
+`RR_SAY=1` prints their numbers. `--prove` builds the engine with each of seventeen faults (`--plant` names some), each of which must fail the
 programs named for it. What it cannot hold is taste, and what a display does: HDR and the beam are to be looked at.
 
 ```bash

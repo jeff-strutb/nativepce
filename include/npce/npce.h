@@ -18,7 +18,7 @@ extern "C" {
 
 #define NPCE_VERSION_MAJOR 1
 #define NPCE_VERSION_MINOR 3
-#define NPCE_VERSION_PATCH 0
+#define NPCE_VERSION_PATCH 1
 
 /* ---- input: docs/api.md section 7 ---------------------------------------------- */
 

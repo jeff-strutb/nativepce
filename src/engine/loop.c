@@ -498,6 +498,8 @@ static int wait_for_render(void)
 static void run_headless(void)
 {
     uint64_t began = host_ticks_ns();
+    const char *e = getenv("RR_DRAWS");     /* a test's: so many pictures to an update, as a faster display asks for */
+    int draws = e ? atoi(e) : 1, k;
     while (!ended() && wait_for_render()) {
         if (real_time) {
             uint64_t due = began + updates * NS_PER_S / game.update_hz, now = host_ticks_ns();
@@ -510,6 +512,11 @@ static void run_headless(void)
         run_ahead();
         eng_sound_advance(updates, game.update_hz);
         eng_reports_print();            /* what the sound's calls reported, from this thread (report.c) */
+        for (k = 1; k < draws; k++) {
+            one_draw(0);
+            if (!wait_for_render())
+                break;
+        }
         one_draw(0);
     }
     /* every picture drawn (and shot) before the game shuts down */

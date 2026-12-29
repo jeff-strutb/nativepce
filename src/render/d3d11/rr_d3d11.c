@@ -1094,11 +1094,11 @@ static int pass_n(const rr_pass *ps)
 /* a side target with a size of its own: it feeds textures, and runs as a texture's pass does (rr.h) */
 static int sized(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE && ps->width && ps->height; }
 
-/* whether a pass is left out: a texture's (and a sized side target's) when the frame is run again for a read; the
+/* whether a pass is left out: a texture's (and a light's, and a sized side target's) when the frame is run again for a read; the
    window-sized ones' and the light targets' without `window` */
 static int pass_out(const rr_pass *ps, int window, int again)
 {
-    return ps->target == RR_TARGET_TEXTURE || sized(ps) ? again : !window;
+    return ps->target == RR_TARGET_TEXTURE || ps->target == RR_TARGET_LIGHT || sized(ps) ? again : !window;
 }
 
 static void screen_free(int k)
@@ -1141,16 +1141,17 @@ static void targets_fit(const rr_frame *f, int w, int h, int window, int again)
     size_t p;
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        int t = ps->target, sc = screen_at(ps);
+        const int t = ps->target;
+        const uint32_t sc = t == RR_TARGET_SIDE ? 1 + ps->layer % RR_SIDES : 0;     /* screen_at's */
         if (t == RR_TARGET_TEXTURE || pass_out(ps, window, again))
             continue;
-        if (sc >= 0) {
+        if (t != RR_TARGET_LIGHT) {
             used[sc] = 1;
             count[sc] = pass_n(ps);
             own[sc] = t == RR_TARGET_SIDE && ps->depth_own;
             tw[sc] = sized(ps) ? (int)ps->width : w;
             th[sc] = sized(ps) ? (int)ps->height : h;
-        } else if (t == RR_TARGET_LIGHT && ps->layer < RR_LIGHTS && ps->width && ps->height) {
+        } else if (ps->layer < RR_LIGHTS && ps->width && ps->height) {
             Tex *l = &light[ps->layer];
             if (!l->r || l->w != (int)ps->width || l->h != (int)ps->height) {
                 tex_make(l, LIGHT, (int)ps->width, (int)ps->height, 1, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
@@ -1494,6 +1495,7 @@ int rr_draw(rr_frame *f)
     else if (!sink && draw_tex.r)
         tex_free(&draw_tex);
     window = show || sink;
+    rr_lights_fit(f, aspect, ow, oh);
     targets_fit(f, ow, oh, window, 0);
     make_textures(f);
 

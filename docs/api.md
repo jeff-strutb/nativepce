@@ -735,7 +735,14 @@ scene is to be drawn, and is given it by its dots, with what lies behind each. E
 | `laid` | The overlays, over the scene |
 | `gun` | The beam along each line, once for each line however tall the window: the light that lands, how tall the spot is, and the glow of the picture before |
 | `glass` | Light spread in the faceplate, near (about 3%) and far (1%) |
-| `screen` | The lines, the slots and the glass, at the window's own pixels: the only pass that depends on them |
+| `screen` | The lines, the slots and the glass, at the window's own pixels |
+| `tube` | The same light, worked out once for each picture and kept while the beam scans; `screen` then shows each refresh its part of it (1.3.1) |
+
+Only the last two draw at the window's pixels. What has not changed is not worked out again (1.3.1). A display that asks for
+another picture of the same update gets the one there is, and `draw` may write the same tiles, colours and images again
+and it still is the same one. A scene that stands from one update to the next is kept too, a film's frame for one, while the
+phosphor and the glass go on in time. A game that is paused keeps its picture for as long as it likes: after 60 the
+tube goes on in time, so what was moving settles.
 
 Its checks are `tests/cathode/cathode.py` ([checks.md](checks.md) section 18).
 
@@ -1175,6 +1182,10 @@ inspected; every other key and device is the same.
   differed from this document, as a patch would: `sample_bytes` counting ADPCM samples alone (6.1), and typed text kept
   only while text input is on (7); and it says what this document had left unsaid of `npce_pause` (section 1) and
   `npce_sprites_events` (3.4).
+- **1.3.1** (2026-12-29) changes no call. Cathode as nativeshvc's 6.41.4 has it: steady on a display that refreshes faster than
+  the game updates, where what moved left its trail on every other refresh, and faster, since a scene that stands and the
+  tube's light while the beam scans are worked out once (5.1). While the beam scans, what it has not reached is the true picture before.
+  Two things are this engine's own: a paused game's picture stays, and a picture read headless is the same whether or not those before it were read.
 - **1.3** (2026-12-29) brings the engine up to nativeshvc's API 6.41.3, whose work since 6.15 it adopts where it is not
   about the SNES. Added: picture shaders and Cathode (5.1); run-ahead (1.1, with `run_ahead` and `ahead` at the end of
   `npce_game`); `npce_shades_smooth` (3.6); `npce_draw_list_to_image` and `npce_picture_lists` (4); `mix` in `npce_music`

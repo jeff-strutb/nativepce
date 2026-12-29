@@ -57,7 +57,7 @@ foreach(check features mesh depth pixel place to_image rewrite shades_smooth lis
 endforeach()
 
 # Cathode, in numbers (tests/cathode/cathode.py)
-foreach(check energy look dots over scan scroll shade surge)
+foreach(check energy look dots over scan scroll shade surge twice still seldom paused)
   add_executable(cathode_${check} cathode/${check}.c)
   target_link_libraries(cathode_${check} PRIVATE npce)
   if(NOT MSVC)
