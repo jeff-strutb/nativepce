@@ -1,2 +1,6 @@
 # the calls part (feature.c --part calls): controller 0 on, its south button held, from update 1
 1 controller=0,1
+# and from update 20 its east button too, until 24; the south one is let go at 22
+20 controller=0,3
+22 controller=0,2
+24 controller=0,0

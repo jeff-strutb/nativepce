@@ -343,3 +343,21 @@ the scene suite, `look.py`, `draw.py`, both replays, and every check of `music.p
 Metal's differing by what the driver may choose (grey's rounding, a 4-sample resolve's half, two equal depths, each
 found from the pixels; and three pixels of Driftwood's title, which fit a sample's coverage at an edge but could not be
 reduced exactly).
+
+## 11. After 1.3 (2026-12-29)
+
+`tests/audit/audit.py` was run on the tree of 1.3, and every finding is recorded there. What changed in its record:
+
+- **`api`:** 146 functions, all defined, each with the check that holds it. `npce_ahead_set` was found held by none, and
+  `tests/ahead` holds it now.
+- **`leftovers`:** three files of Cathode use 224, the lines of a common screen of the console's, to say the tube's sizes
+  in; `undo.c` credits nativeshvc. `RR_HDR` is a setting the backends read, not a leftover.
+- **`hosts`:** the hosts are read with their network file (`net_posix.c`, `net_win32.c`), and every one defines all of
+  `host.h`. `host_knock` does nothing on a desktop, `host_audio_hold` but on Android, `host_display_hz` where a system
+  does not tell the rate.
+- **`determinism`:** `npce_net_receive`: what comes from the network is not in a replay (`api.md` 8.1 says so).
+- **Principle 7:** the engine's own capacities are now 1,024 PSG and 1,024 sample voices, and 4 lists a picture in targets
+  of their own (256 and 8 at stage 16).
+- **Principle 9:** Cathode makes every pixel on the GPU too; the one thing worked out on the CPU is a smooth shade's
+  colours, three a line (`picture.c` `shades_make`).
+- `rr.h`'s light targets and its bindings 9 to 11 are used now, by the picture shaders' passes.

@@ -70,7 +70,7 @@ OTHER = [
     (re.compile(r"\bcpu\.[apsxy]\b|\babi_\w+\s*\(|\bCardExit\b|\bcard_exit_\w+\s*\(|\bjsr_(?:push|pop)\s*\(|\b(?:push8|pull8)\s*\("),
      "register-file"),
     (re.compile(r"\b(?:call_orig|call_original_at)\s*\("), "original-code"),
-    (re.compile(r"\b\w*(?:hsync|raster)\w*\s*\(", re.I), "raster"),
+    (re.compile(r"\b\w*(?:hsync|raster(?!izer))\w*\s*\(", re.I), "raster"),
     (re.compile(r"\b\w*(?:vsync|vblank|irq1)\w*\s*\(", re.I), "vblank"),
 ]
 JUMPING = re.compile(r"\b(?:call_orig|call_original_at|jsr|JSR|jmp|JMP)\b")

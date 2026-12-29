@@ -179,6 +179,9 @@ or the vertical blank is such code already: its register writes become the voice
 calls to it become messages. Data it needs (samples, songs, instruments) is loaded on the game thread first, and a
 message says it is ready (System Card guide, 4.3 and 4.7).
 
+A game that made its own samples (a decoder or a software mixer of its own) gives them as they are, through
+`npce_music.mix` (1.3), under the same rules.
+
 ## 5. Clean up
 
 Replace the `cpu` register file, the `abi_` wrappers, `CardExit` and the flag helpers, the typed access macros and data

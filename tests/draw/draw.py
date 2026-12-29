@@ -4,12 +4,14 @@
     python3 tests/draw/draw.py --tests build/s17-metal/tests --out build/draw-metal --render metal [--prove]
     python3 tests/draw/draw.py --compare build/draw-metal build/draw-d3d12
 
---tests: the folder holding the five check programs (built with -DNPCE_TESTS=ON), or tests/remote.py's wrappers for
+--tests: the folder holding the check programs (built with -DNPCE_TESTS=ON), or tests/remote.py's wrappers for
 them; with NPCE_REMOTE=TARGET.json and no --tests, they are built from this tree for that machine and run there. Each check prints NAME: ok, or FAIL lines and NAME: FAILED, and exits 1 on a failure:
 - features (from nativeshvc's tests/scenes/feature.c): a triangle by the exact rule, lines, a full-colour and an indexed
   image, a game's shader, an overlay
 - mesh, depth, pixel (from nativeshvc's own, adapted to this API; depth's composed scenario rewritten for this engine's
   layers, sprites and windows, pixel's two scenarios added for its pixel widths and border)
+- to_image (from nativeshvc's): lists drawn into images, and read there; lists: a picture of draw lists alone; rewrite (from nativeshvc's): a map and a tile
+  written more than once between two pictures; shades_smooth: a backdrop and a border by line, drawn as one shade
 - place (this engine's): a list or an image in a layer's place among both sets' layers and sprites, under each of the
   three SuperGrafx orders, with windows, regions and changes by line across it, at each pixel width with a border
 Every value is worked out in the check's own comment. pixel also runs at two window sizes that are not the screen's
@@ -22,13 +24,16 @@ source, for each fault, and each must fail the checks named for it (NPCE_REMOTE=
 another machine, tests/remote.py). --render names the renderer a local plant is built with.
 """
 import argparse, os, shutil, struct, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import remote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 HERE = os.path.join(ROOT, "tests", "draw")
 CHECKS = [("features", 2, {}), ("mesh", 12, {}), ("depth", 35, {}), ("pixel", 13, {}),
-          ("pixel", 13, {"RR_SIZE": "640x360"}), ("pixel", 13, {"RR_SIZE": "360x640"}), ("place", 14, {})]
+          ("pixel", 13, {"RR_SIZE": "640x360"}), ("pixel", 13, {"RR_SIZE": "360x640"}), ("place", 15, {}),
+          ("to_image", 11, {}), ("lists", 6, {}), ("rewrite", 4, {"RR_SIZE": "256x224"}), ("shades_smooth", 5, {"RR_SIZE": "1024x896"})]
+PROGRAMS = list(dict.fromkeys(c[0] for c in CHECKS))
 failures = []
 
 
@@ -99,8 +104,8 @@ def checks(tests, out, res, label="", only=None, keep=True):
 PLANTS = [
     ("exact-rule", [("src/engine/draw.c", "            o->x = floorf(o->x + 0.5f);\n", "")],
      "the exact rule leaving x where given", ["features"]),
-    ("list-depth-swap", [("src/engine/compose.c", "            u->f[6][2] = z - LIST_SLICE;\n            u->f[6][3] = z;",
-                          "            u->f[6][2] = z;\n            u->f[6][3] = z - LIST_SLICE;")],
+    ("list-depth-swap", [("src/engine/compose.c", "            u->f[6][2] = l->order == NPCE_DEPTH_NEAR_1 ? z : nearz;\n            u->f[6][3] = l->order == NPCE_DEPTH_NEAR_1 ? nearz : z;",
+                          "            u->f[6][2] = z;\n            u->f[6][3] = nearz;")],
      "a list's z reversed in its slice (NEAR_0)", ["mesh", "depth"]),
     ("cull-flip", [("src/engine/compose.c", "        d->front_ccw = cm->front_ccw;", "        d->front_ccw = !cm->front_ccw;")],
      "the front face's winding taken the other way", ["depth"]),
@@ -115,11 +120,11 @@ PLANTS = [
     ("no-overlay", [("src/engine/compose.c", "        if (!o->image || o->alpha <= 0)\n            continue;",
                      "        if (1)\n            continue;")],
      "the overlays not drawn", ["features"]),
-    ("unkept-list", [("src/engine/compose.c", "            d->stencil = RR_STENCIL_EQUAL;\n            d->read_mask = SB_GROUP;",
-                      "            d->stencil = RR_STENCIL_OFF;\n            d->read_mask = SB_GROUP;")],
+    ("unkept-list", [("src/engine/compose.c", "            d->stencil = id == inpass_list ? RR_STENCIL_MARK : RR_STENCIL_EQUAL;",
+                      "            d->stencil = id == inpass_list ? RR_STENCIL_MARK : RR_STENCIL_OFF;")],
      "a list's draws not kept to its strips", ["place"]),
-    ("placed-in-front", [("src/engine/compose.c", "        u->f[3][0] = DEPTH_LAYER[GENERAL][SET];\n        d->tex[0] = RR_TEX_SIDE0",
-                          "        u->f[3][0] = DEPTH_FRONT[GENERAL][SET];\n        d->tex[0] = RR_TEX_SIDE0")],
+    ("placed-in-front", [("src/engine/compose.c", "        u->f[3][0] = at_depth(DEPTH_LAYER[GENERAL][SET]);\n        d->tex[0] = RR_TEX_SIDE0",
+                          "        u->f[3][0] = at_depth(DEPTH_FRONT[GENERAL][SET]);\n        d->tex[0] = RR_TEX_SIDE0")],
      "a list drawn apart placed at its set's sprites' front depth", ["depth", "place"]),
     ("slice-past-sprites", [("src/engine/compose.c", "static const float LIST_FAR[2] = { 0.5f, 0.875f };",
                              "static const float LIST_FAR[2] = { 0.8f, 0.875f };")],
@@ -133,6 +138,23 @@ PLANTS = [
     ("image-row0", [("src/engine/compose.c", "    putf(&w[5], (float)((double)s->row0[k] + (double)s->scroll_y_sub[k] / 256.0));",
                      "    putf(&w[5], (float)((double)P->layer[k].scroll_y + (double)s->scroll_y_sub[k] / 256.0));")],
      "an image layer's vertical scroll by line not kept (V-5)", ["place"]),
+    ("inpass-depth", [("src/engine/compose.c", "            frexpf(at_depth(DEPTH_LAYER[0][k]), &e);\n            d->depth_max = ldexpf(0.5f, e);",
+                       "            frexpf(at_depth(DEPTH_LAYER[0][k]), &e);\n            d->depth_max = 0.0f;")],
+     "the list drawn in the picture's pass over all of its depth, past its layer's", ["depth"]),
+    ("inpass-unset", [("src/engine/compose.c", "        if (pass && id == inpass_list) {", "        if (pass && !id) {")],
+     "that list's samples not set to its layer's depth", ["place"]),
+    ("lists-depth", [("src/engine/compose.c", "        if (drawn) {\n            fill_shade", "        if (0 && drawn) {\n            fill_shade")],
+     "one list's depth hiding the next's, in a picture of lists alone", ["lists"]),
+    ("lists-border", [("src/engine/compose.c", "    if ((d = fills_draw(NULL)))\n        d->depth = RR_DEPTH_OFF;\n    overlay_draws();", "    nfills = 0;\n    overlay_draws();")],
+     "a list drawn past its picture seen in the border", ["lists"]),
+    ("to-image-order", [("src/engine/compose.c", "        ps->depth_clear = near1 ? 0.0f : 1.0f;     /* the farthest */", "        ps->depth_clear = near1 ? 1.0f : 1.0f;")],
+     "an image's list cleared to the near end of its depth", ["to_image"]),
+    ("to-image-palette", [("src/engine/compose.c", "    int pal = side == S_IMAGE ? image_pal :", "    int pal = side == S_IMAGE ? image_pal + 1 :")],
+     "an indexed image drawn into an image through a later line's palette", ["to_image"]),
+    ("shade-edge", [("src/engine/picture.c", "abs(shade_step(to - 1, k) - shade_step(to, k)) <= shades_most", "abs(shade_step(to - 1, k) - shade_step(to, k)) <= 7")],
+     "an edge smoothed as a shade", ["shades_smooth"]),
+    ("shade-parts", [("src/engine/picture.c", "                shade_val[r] = -1;\n    }", "                shade_val[r] = shade_val[r];\n    }")],
+     "a line of two colours smoothed as one", ["shades_smooth"]),
     ("shots-folder", [("src/engine/loop.c", "            shots_dir = argv[++i], shots_folder();", "            shots_dir = argv[++i];")],
      "--shots not making its folder", ["features"]),
     ("pixel-half", [("tools/npce-shaders", "vec2 npce_pixel() { return (npce_p - npce_u.f[7].xy) / npce_u.f[6].xy; }",
@@ -158,7 +180,7 @@ def plant_tree(a, name, patches):
         if s.count(old) != 1:
             raise RuntimeError(f"plant {name}: '{old}' found {s.count(old)} times in {path}")
         open(p, "w").write(s.replace(old, new))
-    if any(p[0].startswith("src/engine/shaders") for p in patches):
+    if any(p[0].startswith(("src/engine/shaders", "src/render/shaders")) for p in patches):
         r = subprocess.run(["sh", os.path.join(tree, "src", "render", "shaders", "build.sh")], capture_output=True, text=True,
                            timeout=600)
         if r.returncode or "warning" in r.stderr:
@@ -167,12 +189,12 @@ def plant_tree(a, name, patches):
 
 
 def build_checks(a, base, tree):
-    """the five checks built from the tree; the folder holding them (or their wrappers)"""
+    """the checks built from the tree; the folder holding them (or their wrappers)"""
     t = remote.target_of_env()
     if t:
         d = os.path.join(base, "wrappers")
         os.makedirs(d, exist_ok=True)
-        for n in ("features", "mesh", "depth", "pixel", "place"):
+        for n in PROGRAMS:
             w = remote.build(t, tree, base, n)
             shutil.copy(w, os.path.join(d, n))
             os.chmod(os.path.join(d, n), 0o755)
@@ -180,7 +202,7 @@ def build_checks(a, base, tree):
     b = os.path.join(base, "build")
     for cmd in (["cmake", "-S", tree, "-B", b, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", "-DNPCE_TESTS=ON", "-DNPCE_HOST=null",
                  "-DNPCE_RENDER=" + a.render],
-                ["cmake", "--build", b, "--target", "features", "mesh", "depth", "pixel", "place"]):
+                ["cmake", "--build", b, "--target", *PROGRAMS]):
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
         if r.returncode:
             raise RuntimeError(f"{' '.join(cmd)}: {r.stdout[-1500:]}{r.stderr[-1500:]}")
@@ -189,25 +211,34 @@ def build_checks(a, base, tree):
 
 def prove(a, res):
     print("\n-- faults planted (each must fail the checks named) --")
-    for name, patches, what, must in PLANTS:
-        if a.plants and name not in a.plants.split(","):
-            continue
+
+    def built(name, patches):
+        """the plant's folder and the programs built from it, or what stopped it"""
+        try:
+            base, tree = plant_tree(a, name, patches)
+            if name == "pixel-half":
+                return base, a.tests, shaders(os.path.join(tree, "tools", "npce-shaders"), os.path.join(base, "res"))
+            return base, build_checks(a, base, tree), res
+        except RuntimeError as e:
+            return e
+    # a few built side by side, and each one's checks run in turn
+    pool = ThreadPoolExecutor(max_workers=1 if remote.target_of_env() else 4)
+    chosen = [p for p in PLANTS if not a.plants or p[0] in a.plants.split(",")]
+    ready = {p[0]: pool.submit(built, p[0], p[1]) for p in chosen if p[0] != "shots-folder" or not remote.target_of_env()}
+    for name, patches, what, must in chosen:
         if name == "shots-folder" and remote.target_of_env():
             # tests/remote.py makes --shots's folder there before every run, so the engine's own making of it cannot
             # be seen on another machine
             print(f"\n[{name}] not run on another machine: tests/remote.py makes --shots's folder there itself")
             continue
         print(f"\n[{name}] {what}: must fail {', '.join(must)}")
-        try:
-            base, tree = plant_tree(a, name, patches)
-            if name == "pixel-half":
-                tests, pres = a.tests, shaders(os.path.join(tree, "tools", "npce-shaders"), os.path.join(base, "res"))
-            else:
-                tests, pres = build_checks(a, base, tree), res
-            bad = checks(tests, os.path.join(base, "out"), pres, label=" ", only=set(must), keep=True)
-        except RuntimeError as e:
-            say(False, f"[{name}] not built: {str(e)[:400]}")
+        got = ready[name].result()
+        if isinstance(got, RuntimeError):
+            say(False, f"[{name}] not built: {str(got)[:400]}")
             continue
+        base, tests, pres = got
+        bad = checks(tests, os.path.join(base, "out"), pres, label=" ", only=set(must), keep=True)
+        shutil.rmtree(base)
         say(set(must) <= set(bad), f"[{name}] fails {', '.join(sorted(set(bad))) or 'nothing'}, as it must ({', '.join(must)})")
 
 
@@ -280,7 +311,7 @@ def main():
     if not a.tests:
         if not remote.target_of_env():
             sys.exit("--tests, or NPCE_REMOTE naming a target the checks are built for")
-        # the five checks built from this tree for the other machine (as a plant with no fault), run through wrappers
+        # the checks built from this tree for the other machine (as a plant with no fault), run through wrappers
         base, tree = plant_tree(a, "none", [])
         a.tests = build_checks(a, base, tree)
     a.tests = os.path.abspath(a.tests)

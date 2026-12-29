@@ -152,7 +152,17 @@ HELD = {
     "npce_track_play": "tests/music/music_check.c", "npce_track_pause": "tests/music/music_check.c",
     "npce_track_stop": "tests/music/music_check.c", "npce_track_volume": "tests/music/music_check.c",
     "npce_track_fade": "tests/music/music_check.c", "npce_track_read": "tests/music/music_check.c",
+    # 1.3
+    "npce_background_hold": "tests/feature/feature.c", "npce_knock": "tests/feature/feature.c",
+    "npce_text_typed": "tests/feature/feature.c", "npce_draw_list_to_image": "tests/draw/to_image.c",
+    "npce_picture_lists": "tests/draw/lists.c", "npce_shades_smooth": "tests/draw/shades_smooth.c",
+    "npce_picture_shader_set": "tests/cathode/energy.c", "npce_picture_shader_name": "tests/cathode/energy.c",
 }
+for _f in ("keep", "keep_calls", "log", "set", "stop"):
+    HELD["npce_ahead_" + _f] = "tests/ahead/ahead.c"
+HELD["npce_ahead"] = "tests/ahead/ahead.c"
+for _f in ("open", "close", "send", "receive", "network"):
+    HELD["npce_net_" + _f] = "tests/parts/net.c"
 for _f in ("data", "set_tables", "wave", "envelope", "reset", "on", "off", "play", "playing", "stop", "stop_all", "pause",
            "resume", "fade", "divider", "tempo", "step", "tick", "read"):
     HELD["npce_songs_" + _f] = "tests/modules/songs_check.c"
@@ -207,7 +217,7 @@ KNOWN_API = {}
 KNOWN_PIXELS = {
     "src/engine/picture.c:planar": "a tile's texels from the console's planar bytes into a byte each, as written by the "
                                    "game (texture data, not a pixel: the GPU draws it)",
-    "src/engine/picture.c:npce_tiles_write": "the tile's texels copied into the texture write and classed blank, solid or "
+    "src/engine/picture.c:tiles_send": "the tile's texels copied into the texture write and classed blank, solid or "
                                             "mixed (texture data)",
     "src/engine/picture.c:npce_sprites_events": "the console's sprite status worked out from sprite texels on the game "
                                                "thread, when asked (api.md 3.4; api.md 13 item 3 for the maintainer): "
@@ -279,15 +289,19 @@ KNOWN_LEFTOVERS = {
     "src/engine/shaders/common.glsl nativeshvc": NSHVC, "src/engine/shaders/list.vert nativeshvc": NSHVC,
     "src/engine/shaders/list_fs.glsl nativeshvc": NSHVC, "src/engine/shaders/list_mesh.vert nativeshvc": NSHVC,
     "src/engine/shaders/lines.vert nativeshvc": NSHVC, "src/engine/shaders/overlay.vert nativeshvc": NSHVC,
-    "src/engine/shaders/placed.vert nativeshvc": NSHVC,
+    "src/engine/shaders/placed.vert nativeshvc": NSHVC, "src/engine/undo.c nativeshvc": NSHVC,
     "src/engine/shaders/common.glsl snes": "a credit's words: the SNES's colour maths and Mode 7 left out",
     "src/engine/shaders/common.glsl mode 7": "as above",
     "src/engine/shaders/list_fs.glsl snes": "a credit's words: the SNES's colour maths left out",
 }
-for _n in ("RR_BLENDS", "RR_CLIP_PROGRAM", "RR_CULL_", "RR_CULL_BACK", "RR_CULL_FRONT", "RR_CULL_NONE", "RR_DEPTHS",
-           "RR_DRAW", "RR_PROGRAMS", "RR_SIZE", "RR_STENCILS", "RR_STENCIL_OFF", "RR_TEX_SLOTS"):
+for _f in ("src/engine/cathode.c", "src/render/shaders/cathode/cathode.glsl", "src/render/shaders/cathode/screen.frag"):
+    KNOWN_LEFTOVERS[_f + " const 224"] = (
+        "the lines a common screen of the console's shows on a television (api.md 5.1): what the tube's sizes are said in, "
+        "and what a picture of lists in the window's own pixels is given")
+for _n in ("RR_HDR", "RR_LIGHTS", "RR_RGBA16F", "RR_BLENDS", "RR_CLIP_PROGRAM", "RR_CULL_", "RR_CULL_BACK", "RR_CULL_FRONT", "RR_CULL_NONE", "RR_DEPTHS",
+           "RR_DRAW", "RR_SIZE", "RR_STENCILS", "RR_STENCIL_OFF", "RR_TEX_SLOTS"):
     KNOWN_LEFTOVERS["rr.h unused by the engine: " + _n] = (
-        "a count, a value the engine passes as 0 or by number, or a setting the backends read (RR_DRAW, RR_SIZE): "
+        "a count, a value the engine passes as 0 or by number, or a setting the backends read (RR_DRAW, RR_SIZE, RR_HDR), or the light targets' format: "
         "the interface's own, not a leftover")
 
 
@@ -349,11 +363,11 @@ KNOWN_PLATFORM = {}
 
 # ---- hosts -------------------------------------------------------------------------------------------------------------------
 
-HOSTS = {"null": ["null/host_null.c", "posix/host_posix.c"], "macos": ["macos/host_macos.m", "posix/host_posix.c"],
-         "ios": ["ios/host_ios.m", "posix/host_posix.c"],
-         "android": ["android/host_android.c", "posix/host_posix.c", "common/pad_map.c"],
-         "linux": ["linux/host_linux.c", "linux/pad_evdev.c", "posix/host_posix.c", "common/pad_map.c"],
-         "windows": ["windows/host_windows.c", "windows/pad_wgi.c", "win32/host_win32.c", "common/pad_map.c"]}
+HOSTS = {"null": ["null/host_null.c", "posix/host_posix.c", "posix/net_posix.c"], "macos": ["macos/host_macos.m", "posix/host_posix.c", "posix/net_posix.c"],
+         "ios": ["ios/host_ios.m", "posix/host_posix.c", "posix/net_posix.c"],
+         "android": ["android/host_android.c", "posix/host_posix.c", "posix/net_posix.c", "common/pad_map.c"],
+         "linux": ["linux/host_linux.c", "linux/pad_evdev.c", "posix/host_posix.c", "posix/net_posix.c", "common/pad_map.c"],
+         "windows": ["windows/host_windows.c", "windows/pad_wgi.c", "windows/pad_hid.c", "win32/host_win32.c", "win32/net_win32.c", "common/pad_map.c"]}
 TRIVIAL = {"", "return0;", "returnNULL;", "return1;", 'return"";', "return0.0f;", "return1.0f;", "return-1;"}
 
 
@@ -379,12 +393,19 @@ KNOWN_HOSTS = {}
 for _n in ("set_save_in_game_folder", "save_in_game_folder", "window_open", "window_show", "window_close", "window_visible",
            "window_handle", "windowed", "window_give", "window_watch", "display_scale", "full_screen_switch",
            "window_full_screen", "window_set_full_screen", "audio_open", "audio_close", "text_input", "keyboard_attached",
-           "shutdown"):
+           "shutdown", "display_hz", "audio_hold", "knock"):
     KNOWN_HOSTS["null does nothing in host_" + _n] = NO_WINDOW
 for _h in ("macos", "linux", "windows"):
     KNOWN_HOSTS[_h + " does nothing in host_window_give"] = "a desktop window is never taken from the renderer (only a phone's)"
     KNOWN_HOSTS[_h + " does nothing in host_text_input"] = "a desktop host shows no on-screen keyboard (api.md 5)"
     # host_keyboard_attached: answered from the keyboards the system reports, on each desktop (ruled 2026-11-30)
+for _h in ("macos", "linux", "windows"):
+    KNOWN_HOSTS[_h + " does nothing in host_knock"] = "a desktop has nothing in the player's hand to knock (api.md 5)"
+for _h in ("macos", "linux", "windows", "ios"):
+    KNOWN_HOSTS[_h + " does nothing in host_audio_hold"] = "only Android tells of the background (api.md 5)"
+for _h in ("ios", "android", "linux", "windows"):
+    KNOWN_HOSTS[_h + " does nothing in host_display_hz"] = ("not told, or it changes with what is shown: the pace is found "
+                                                            "from the pictures shown (pace.h, host.h)")
 KNOWN_HOSTS["linux does nothing in host_shutdown"] = "GAP: nothing let go at exit (the process ends): recorded"
 for _h in ("ios", "android"):
     for _n in ("set_save_in_game_folder", "save_in_game_folder", "window_show", "window_close", "full_screen_switch",
@@ -495,6 +516,8 @@ KNOWN_DETERMINISM = {
     "npce_display_info reads the display": "as above", "npce_display_info reads the machine": "as above",
     "npce_cores reads the machine": "documented (api.md 2, after stage 16): the machine's; kept in game state, a run "
                                     "does not replay on a machine with another count",
+    "npce_net_receive reads real time": "documented (api.md 8.1): what comes from the network is not in a replay; the "
+                                        "time is --net-lag's",
     "npce_picture_read reads the render thread's picture": "documented (api.md 10): the picture, for checks",
     "npce_full_screen reads the machine": "whether the window can be switched: an action, nothing read back",
     "npce_sprites_events reads the last picture drawn": "documented (api.md 3.4): does not replay exactly when kept",

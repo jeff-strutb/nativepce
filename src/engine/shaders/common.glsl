@@ -127,14 +127,25 @@ uint planes_of(uint c, int planes, bool down)
     return c;
 }
 
+/* the alpha a draw of the picture writes: 1, or where the picture is drawn to say which layer each dot shows (compose.c
+   eng_scene_behind) that layer, from 1, in eighths: u.i[7].x */
+float shown_alpha() { return u.i[7].x > 0 ? float(u.i[7].x) / 8.0 : 1.0; }
+
 #ifdef FRAG
 /* Sharp texels: a pixel takes the texel it falls in, and the one pixel that
    an edge between texels crosses mixes the two by how much of it each covers.
    t is the pixel's centre in texels: k the nearest texel edge, w the part of
-   the pixel past it (texel k's share; texel k - 1 has the rest). */
+   the pixel past it (texel k's share; texel k - 1 has the rest).
+   Or the pixel is the one texel at its centre, where the draw is for a picture shader's raster (u.i[7].y 1: compose.c
+   eng_scene_size), which has a hundred such pixels to a dot and adds them up as light. */
 void sharp(vec2 t, out ivec2 k, out vec2 w)
 {
     vec2 d = max(fwidth(t), vec2(1.0 / 256.0));
+    if (u.i[7].y > 0) {
+        k = ivec2(floor(t + 0.0004));       /* a centre on the very edge is the next texel's, as it is the next tile's, whatever t's last bits say */
+        w = vec2(1.0);
+        return;
+    }
     vec2 b = floor(t + 0.5);
     w = clamp((t - b) / d + 0.5, 0.0, 1.0);
     k = ivec2(b);

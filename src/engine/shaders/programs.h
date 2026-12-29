@@ -14,6 +14,9 @@
 #define P_LIST_MESH 7   /* a draw list's instanced mesh: projected in the vertex stage, list.frag's fragment stage */
 #define P_PLACED 8      /* a draw list drawn into a side target of its own, placed where its layer is */
 #define P_OVERLAY 9     /* an overlay in window pixels */
+#define P_STRAIGHT 10   /* a draw list's side target copied into an image */
+#define P_IMAGE_DOTS 11 /* a picture of whole dots, drawn a texel a dot, enlarged into the window */
+/* the renderer's own follow (rr.h, RR_CATHODE_LINES on) */
 
 /* the stencil's bits in the window's target */
 #define SB_SPRITE 1     /* a sprite's pixel is here: those after it in the list are hidden (each set's in turn) */
@@ -23,5 +26,9 @@
 #define SB_SPRITE_WON_1 8       /* set 1's sprite */
 #define SB_LAYER_1 16           /* set 1's layer */
 #define SB_GROUP 32     /* a draw list's strips of one group: the list is drawn once, kept to them (compose.c groups) */
+/* a picture drawn again without the layer each dot shows (compose.c eng_scene_behind) keeps layer `who` (1 to 4) from its own
+   dots by a bit that picture does not use: in the plain order those of the winners above, under another order those from
+   SB_GROUP on, as it then has no draw list */
+#define SB_PEEL(who, general) ((general) ? 32 << ((who) - 1) : 2 << ((who) - 1))
 
 #endif

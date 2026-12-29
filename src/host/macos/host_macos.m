@@ -16,6 +16,7 @@
 #import <Metal/Metal.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <GameController/GameController.h>
+#include <pthread.h>
 #import <IOKit/IOKitLib.h>
 #import <IOKit/hid/IOHIDKeys.h>
 #include <stdatomic.h>
@@ -134,7 +135,7 @@ void host_init(int argc, char **argv)
             char old[1024], want[1100], note[2048] = "";
             snprintf(old, sizeof old, "%s/%s", base ? [base fileSystemRepresentation] : ".", s_app_dir);
             if (s_want_in_game) {
-                /* (6.12) beside the .app (not inside it: writing there breaks its code signature), as `<id>-save`;
+                /* beside the .app (not inside it: writing there breaks its code signature), as `<id>-save`;
                    a bare executable has its own folder's `save`. Where that cannot be written (a disk image, a
                    quarantined app Gatekeeper runs from a read-only copy, an admin-only folder) the system's folder
                    stays, so a record is never lost. */
@@ -247,6 +248,12 @@ static void key_event(uint16_t mac, int down)
 @end
 
 static NSWindow *s_win;
+/* The pointer over the game's window is hidden once it has been still (no move, no button) for POINTER_IDLE_NS, and shown at its
+   next move: a game is played with keys and pads, and a pointer left over the picture is in the way; a menu the pointer can use
+   gets it back as soon as the mouse moves. */
+#define POINTER_IDLE_NS 2000000000ull
+static uint64_t s_pointer_moved;      /* when the pointer last moved or a button changed */
+static int s_pointer_hidden;            /* hidden for this stillness: the system shows it again at the next move */
 static PortView *s_view;
 static CGColorSpaceRef s_rgb;
 static CAMetalLayer *s_layer;           /* made with the window, on the main thread */
@@ -264,7 +271,16 @@ static void watch_tell(void)
 static _Atomic uint32_t s_seq;
 static _Atomic int s_pw, s_ph;
 static _Atomic float s_ptw, s_pth;
+static _Atomic double s_hz;           /* the refreshes a second of the display the window is on (0: not known, or not one rate) */
 static _Atomic float s_scale = 1;     /* the window's backingScaleFactor, published with the sizes */
+
+/* the display's light (host_display_light), looked at on the main thread, read on any; under s_light_lock */
+static pthread_mutex_t s_light_lock = PTHREAD_MUTEX_INITIALIZER;
+static host_light s_light = { 0, 1, 1 };
+static CGColorSpaceRef s_light_space;   /* the screen's own colours, on past its white */
+static CGColorSpaceRef s_plain_space;   /* the plain layer's colour space while the wide one is there; NULL: it has none */
+static int s_wide;                      /* the layer is of floats (host_metal_layer_wide) */
+static uint64_t s_light_seen;
 
 static void sizes_publish(int pw, int ph, float tw, float th)
 {
@@ -296,6 +312,19 @@ static void sizes_read(int *pw, int *ph, float *tw, float *th)
     }
 }
 
+/* on the main thread, when the window may be on another display */
+static void rate_publish(void)
+{
+    double hz = 0;
+    if (@available(macOS 12.0, *)) {
+        NSScreen *on = [s_win screen];
+        /* one rate only: a display that varies it shows a picture when it comes */
+        if (on && on.minimumRefreshInterval == on.maximumRefreshInterval)
+            hz = (double)on.maximumFramesPerSecond;
+    }
+    atomic_store_explicit(&s_hz, hz, memory_order_relaxed);
+}
+
 /* on the main thread, when the view's size or scale changes: the drawable
    kept at the view's size in pixels (one pixel per window pixel), and the
    sizes published for the other threads */
@@ -313,8 +342,70 @@ static void layer_publish(void)
     if (want.width >= 1 && want.height >= 1 && !CGSizeEqualToSize([s_layer drawableSize], want))
         [s_layer setDrawableSize:want];
     atomic_store_explicit(&s_scale, sc > 0 ? (float)sc : 1.0f, memory_order_relaxed);
+    rate_publish();
     sizes_publish((int)want.width, (int)want.height, (float)b.width, (float)b.height);
     watch_tell();
+}
+
+/* on the main thread: whether the screen the window is on can go brighter than its white, and how far it goes now, and the
+   screen's own colours on past that white, for a plain layer matched to no colour space (host_metal_layer_wide) */
+static void light_look(void)
+{
+    NSScreen *on = [s_win screen];
+    host_light l = { 0, 1, 1 };
+    CGColorSpaceRef own, space = NULL;
+    s_light_seen = host_ticks_ns();
+    if (!on)
+        return;                         /* off every screen: as it was */
+    if ([on maximumPotentialExtendedDynamicRangeColorComponentValue] > 1.05) {
+        l.hdr = 1;
+        l.headroom = (float)[on maximumExtendedDynamicRangeColorComponentValue];
+        own = [[on colorSpace] CGColorSpace];
+        space = own ? CGColorSpaceCreateExtended(own) : NULL;
+        if (!space)                     /* a profile of tables goes no further than white: the nearest that does */
+            space = CGColorSpaceCreateWithName(kCGColorSpaceExtendedDisplayP3);
+    }
+    pthread_mutex_lock(&s_light_lock);
+    s_light = l;
+    if (space && !(s_light_space && CFEqual(space, s_light_space))) {
+        CGColorSpaceRelease(s_light_space);
+        s_light_space = CGColorSpaceRetain(space);
+        if (s_wide && !s_plain_space)
+            [s_layer setColorspace:space];
+    }
+    pthread_mutex_unlock(&s_light_lock);
+    CGColorSpaceRelease(space);
+}
+
+void host_display_light(host_light *l)
+{
+    pthread_mutex_lock(&s_light_lock);
+    *l = s_light;
+    pthread_mutex_unlock(&s_light_lock);
+}
+
+/* the layer made to take light above white, or as it was made. The wide one's colours are the plain one's, on past white: its
+   colour space (sRGB, as macOS gives it), or with none the screen's own. The same numbers are the same colours in both */
+void host_metal_layer_wide(int on)
+{
+    pthread_mutex_lock(&s_light_lock);
+    if (s_layer && on != s_wide) {
+        CGColorSpaceRef space;
+        if (on) {
+            CGColorSpaceRelease(s_plain_space);
+            s_plain_space = CGColorSpaceRetain([s_layer colorspace]);
+        }
+        space = !on ? CGColorSpaceRetain(s_plain_space) : s_plain_space ? CGColorSpaceCreateExtended(s_plain_space) : CGColorSpaceRetain(s_light_space);
+        s_wide = on;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [s_layer setPixelFormat:on ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm];
+        [s_layer setColorspace:space];
+        [s_layer setWantsExtendedDynamicRangeContent:on ? YES : NO];
+        [CATransaction commit];
+        CGColorSpaceRelease(space);
+    }
+    pthread_mutex_unlock(&s_light_lock);
 }
 
 @implementation PortView
@@ -361,6 +452,8 @@ static unsigned s_buttons;
 
 static void mouse_event(NSView *v, NSEvent *ev)
 {
+    s_pointer_moved = host_ticks_ns();
+    s_pointer_hidden = 0;
     host_event e;
     NSPoint p = [v convertPoint:[ev locationInWindow] fromView:nil];
     NSInteger n = [ev buttonNumber];
@@ -497,6 +590,7 @@ static void full_screen_moved(int failed, int now)
     e.down = 1;
     qpush(&e);
 }
+- (void)windowDidChangeScreen:(NSNotification *)n { (void)n; rate_publish(); }
 - (void)windowDidResignKey:(NSNotification *)n
 {
     host_event e;
@@ -547,6 +641,7 @@ int host_window_open(int width, int height, const char *title)
         [s_win setAcceptsMouseMovedEvents:YES];
         s_rgb = CGColorSpaceCreateDeviceRGB();
         layer_publish();
+        light_look();
         atomic_store(&s_open, 1);
     }
     return 1;
@@ -599,6 +694,7 @@ void host_window_watch(void (*changed)(void)) { atomic_store(&s_watch, changed);
 void host_window_pixels(int *w, int *h) { host_metal_layer_fit(w, h); }
 void host_window_sizes(int *pw, int *ph, float *tw, float *th) { sizes_read(pw, ph, tw, th); }
 float host_display_scale(void) { return atomic_load_explicit(&s_scale, memory_order_relaxed); }
+double host_display_hz(void) { return atomic_load_explicit(&s_hz, memory_order_relaxed); }
 
 void host_window_points(float *w, float *h)
 {
@@ -620,6 +716,14 @@ int host_poll_event(host_event *ev, uint32_t wait_ms)
             [NSApp sendEvent:e];
             until = [NSDate distantPast];      /* the rest of what is queued, no more waiting */
         }
+    }
+    if (s_win && host_ticks_ns() - s_light_seen > 250000000ull)
+        light_look();
+    /* still long enough, this program in front, and the pointer over its window: hidden until it moves (the system's own rule) */
+    if (s_win && !s_pointer_hidden && host_ticks_ns() - s_pointer_moved > POINTER_IDLE_NS && [NSApp isActive] &&
+        NSPointInRect([NSEvent mouseLocation], [s_win frame])) {
+        [NSCursor setHiddenUntilMouseMoves:YES];
+        s_pointer_hidden = 1;
     }
     if (s_qh == s_qt)
         return 0;
@@ -709,6 +813,7 @@ void host_audio_close(void)
         s_unit = NULL;
     }
 }
+void host_audio_hold(int on) { (void)on; }
 
 /* ---- game controllers ------------------------------------------------------------- */
 /* the controller's family, product and its buttons' own names (as the
@@ -813,5 +918,6 @@ int host_pad_read(int index, host_pad *o)
 void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b = 0; }
 
 void host_text_input(int on) { (void)on; }
+void host_knock(float strength) { (void)strength; }
 
 int host_keyboard_attached(void) { return atomic_load(&s_keyboards) > 0; }

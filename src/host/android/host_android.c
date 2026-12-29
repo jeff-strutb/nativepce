@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -27,7 +28,7 @@
 int npce_game_main(int argc, char **argv);
 
 static struct android_app *app;
-/* (6.9) DisplayMetrics.density, which is the configuration's density in dots per inch over 160 (kept by the
+/* DisplayMetrics.density, which is the configuration's density in dots per inch over 160 (kept by the
    activity's thread: at the start and when the configuration changes) */
 static _Atomic float s_scale = 1;
 static void scale_read(void)
@@ -36,6 +37,9 @@ static void scale_read(void)
     atomic_store(&s_scale, d > 0 && d < ACONFIGURATION_DENSITY_ANY ? (float)d / 160.0f : 1.0f);
 }
 float host_display_scale(void) { return atomic_load(&s_scale); }
+/* not asked of Android yet: never brighter than white */
+void host_display_light(host_light *l) { l->hdr = 0; l->headroom = l->white = 1; }
+double host_display_hz(void) { return 0; }
 /* the window, set and taken under w_lock: w_taken while the renderer draws a
    frame with it, w_kept the window the renderer keeps a surface on; w_gone a
    window that went while the renderer still kept a surface on it (it did not
@@ -294,6 +298,33 @@ static int vk_of(int k)
     return 0;
 }
 
+/* The character an on-screen keyboard's key types, 0 for none. Such a keyboard sends each character as the key and the
+   shift that give it on a US keyboard (KeyCharacterMap.VIRTUAL_KEYBOARD). */
+static int typed_of(int k, int meta)
+{
+    static const struct { int key; char plain, shifted; } signs[] = {
+        { AKEYCODE_GRAVE, '`', '~' }, { AKEYCODE_MINUS, '-', '_' }, { AKEYCODE_EQUALS, '=', '+' },
+        { AKEYCODE_LEFT_BRACKET, '[', '{' }, { AKEYCODE_RIGHT_BRACKET, ']', '}' }, { AKEYCODE_BACKSLASH, '\\', '|' },
+        { AKEYCODE_SEMICOLON, ';', ':' }, { AKEYCODE_APOSTROPHE, '\'', '"' }, { AKEYCODE_COMMA, ',', '<' },
+        { AKEYCODE_PERIOD, '.', '>' }, { AKEYCODE_SLASH, '/', '?' }, { AKEYCODE_AT, '@', '@' },
+        { AKEYCODE_POUND, '#', '#' }, { AKEYCODE_STAR, '*', '*' }, { AKEYCODE_PLUS, '+', '+' },
+        { AKEYCODE_SPACE, ' ', ' ' }, { AKEYCODE_DEL, 0x08, 0x08 }, { AKEYCODE_ENTER, 0x0D, 0x0D },
+        { AKEYCODE_NUMPAD_ENTER, 0x0D, 0x0D }
+    };
+    int shift = (meta & AMETA_SHIFT_ON) != 0, capitals = shift != ((meta & AMETA_CAPS_LOCK_ON) != 0);
+    size_t i;
+    if (meta & (AMETA_CTRL_ON | AMETA_ALT_ON))
+        return 0;
+    if (k >= AKEYCODE_A && k <= AKEYCODE_Z)
+        return (capitals ? 'A' : 'a') + (k - AKEYCODE_A);
+    if (k >= AKEYCODE_0 && k <= AKEYCODE_9)
+        return shift ? ")!@#$%^&*("[k - AKEYCODE_0] : '0' + (k - AKEYCODE_0);
+    for (i = 0; i < sizeof signs / sizeof signs[0]; i++)
+        if (signs[i].key == k)
+            return shift ? signs[i].shifted : signs[i].plain;
+    return 0;
+}
+
 static int32_t on_input(struct android_app *a, AInputEvent *e)
 {
     int type = AInputEvent_getType(e), source = AInputEvent_getSource(e);
@@ -314,17 +345,22 @@ static int32_t on_input(struct android_app *a, AInputEvent *e)
             return 1;
         }
         {
+            /* with no keyboard of the player's own, keys are the on-screen one's */
+            int typed = down && !host_keyboard_attached() ? typed_of(key, AKeyEvent_getMetaState(e)) : 0;
             host_event h;
             memset(&h, 0, sizeof h);
             h.type = HOST_EV_KEY;
             h.vk = vk_of(key);
             h.down = down;
-            if (h.vk) {
+            if (h.vk)
                 qpush(&h);
-                return 1;
+            if (typed) {
+                h.type = HOST_EV_TYPED;
+                h.vk = typed;
+                qpush(&h);
             }
+            return h.vk != 0;
         }
-        return 0;
     }
     if (type == AINPUT_EVENT_TYPE_MOTION) {
         if (source & AINPUT_SOURCE_JOYSTICK) {
@@ -391,9 +427,11 @@ static int32_t on_input(struct android_app *a, AInputEvent *e)
                 if ((int)i == which) {
                     if (kind == AMOTION_EVENT_ACTION_DOWN || kind == AMOTION_EVENT_ACTION_POINTER_DOWN)
                         phase = 0;
-                    if (kind == AMOTION_EVENT_ACTION_UP || kind == AMOTION_EVENT_ACTION_POINTER_UP || kind == AMOTION_EVENT_ACTION_CANCEL)
+                    if (kind == AMOTION_EVENT_ACTION_UP || kind == AMOTION_EVENT_ACTION_POINTER_UP)
                         phase = 2;
                 }
+                if (kind == AMOTION_EVENT_ACTION_CANCEL)    /* the system takes every finger away at once */
+                    phase = 2;
                 memset(&h, 0, sizeof h);
                 h.type = HOST_EV_TOUCH;
                 h.id = AMotionEvent_getPointerId(e, i);
@@ -408,11 +446,135 @@ static int32_t on_input(struct android_app *a, AInputEvent *e)
     return 0;
 }
 
-static void focus(int down)
+/* ---- what of the window the display's cutout and the system's bars cover ---- */
+/* Read on the activity's thread when the window or its shape changes, and four times a second: a window that turns has its new
+   size before its new insets, and one turned half round has the cutout at its other side with no change of size told. */
+static _Atomic float s_safe[4];             /* left, top, right, bottom, in pixels */
+static long long safe_at;
+
+/* the on-screen keyboard: asked for (npce_text_input), and still there as far as was seen (one the player closed is not) */
+static atomic_int text_on, text_up;
+/* when it was last asked for or the window last changed, and whether the window has the focus: what is seen of the keyboard
+   without the focus, or before it has settled, says nothing */
+static atomic_llong text_since;
+static int text_focus;
+#define TEXT_SETTLES 1000
+/* the system hides it as the focus comes back (the window turned, or the player was elsewhere), at times after it was asked for
+   again: how many times more to ask */
+static int text_again;
+static void text_wake(void);
+
+static jobject call_object(JNIEnv *env, jobject o, const char *name, const char *sig)
+{
+    jclass cls = (*env)->GetObjectClass(env, o);
+    jmethodID m = (*env)->GetMethodID(env, cls, name, sig);
+    jobject r = m ? (*env)->CallObjectMethod(env, o, m) : NULL;
+    if ((*env)->ExceptionCheck(env)) {      /* an older Android has no such call */
+        (*env)->ExceptionClear(env);
+        r = NULL;
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    return r;
+}
+
+static int call_int(JNIEnv *env, jobject o, const char *name)
+{
+    jclass cls = (*env)->GetObjectClass(env, o);
+    jmethodID m = (*env)->GetMethodID(env, cls, name, "()I");
+    int r = m ? (*env)->CallIntMethod(env, o, m) : 0;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        r = 0;
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    return r;
+}
+
+/* whether insets have the on-screen keyboard in them; 1 on an Android before 11, which cannot say */
+static int keyboard_in(JNIEnv *env, jobject insets)
+{
+    jclass cls = (*env)->GetObjectClass(env, insets);
+    jmethodID m = (*env)->GetMethodID(env, cls, "isVisible", "(I)Z");
+    int r = m ? (*env)->CallBooleanMethod(env, insets, m, (jint)8) : 1;         /* WindowInsets.Type.ime() */
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        r = 1;
+    }
+    (*env)->DeleteLocalRef(env, cls);
+    return r;
+}
+
+/* sees whether the keyboard is there, and asks for it again where the system took it away */
+static void text_look(JNIEnv *env, jobject insets)
+{
+    const long long since = safe_at - atomic_load(&text_since);
+    int up;
+    if (!text_focus || !atomic_load(&text_on) || since < TEXT_SETTLES / 4)
+        return;
+    up = keyboard_in(env, insets);
+    if (up && since >= TEXT_SETTLES / 2)
+        text_again = 0;
+    if (!up && text_again && atomic_load(&text_up)) {
+        text_again--;
+        atomic_store(&text_since, safe_at);
+        text_wake();
+    } else if (since >= TEXT_SETTLES)
+        atomic_store(&text_up, up);
+}
+
+static void safe_read(void)
+{
+    static const char *const cut[4] = { "getSafeInsetLeft", "getSafeInsetTop", "getSafeInsetRight", "getSafeInsetBottom" };
+    static const char *const bars[4] = { "getSystemWindowInsetLeft", "getSystemWindowInsetTop", "getSystemWindowInsetRight",
+                                         "getSystemWindowInsetBottom" };
+    static const char *const stable[4] = { "getStableInsetLeft", "getStableInsetTop", "getStableInsetRight", "getStableInsetBottom" };
+    JavaVM *vm = app->activity->vm;
+    JNIEnv *env;
+    jobject win, view = NULL, insets = NULL, cutout;
+    int i;
+    safe_at = now_ms();
+    if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK &&
+        (*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK)
+        return;
+    win = call_object(env, app->activity->clazz, "getWindow", "()Landroid/view/Window;");
+    if (win)
+        view = call_object(env, win, "peekDecorView", "()Landroid/view/View;");
+    if (view)
+        insets = call_object(env, view, "getRootWindowInsets", "()Landroid/view/WindowInsets;");
+    if (insets) {
+        text_look(env, insets);
+        cutout = call_object(env, insets, "getDisplayCutout", "()Landroid/view/DisplayCutout;");
+        for (i = 0; i < 4; i++) {
+            /* the smaller of the two is the bars that are shown, without the on-screen keyboard */
+            int a = call_int(env, insets, bars[i]), b = call_int(env, insets, stable[i]);
+            int c = cutout ? call_int(env, cutout, cut[i]) : 0;
+            if (b < a)
+                a = b;
+            atomic_store(&s_safe[i], (float)(c > a ? c : a));
+        }
+        if (cutout)
+            (*env)->DeleteLocalRef(env, cutout);
+        (*env)->DeleteLocalRef(env, insets);
+    }
+    if (view)
+        (*env)->DeleteLocalRef(env, view);
+    if (win)
+        (*env)->DeleteLocalRef(env, win);
+}
+
+void host_safe_area(float *l, float *t, float *r, float *b)
+{
+    *l = atomic_load(&s_safe[0]);
+    *t = atomic_load(&s_safe[1]);
+    *r = atomic_load(&s_safe[2]);
+    *b = atomic_load(&s_safe[3]);
+}
+
+static void tell(int type, int down)
 {
     host_event h;
     memset(&h, 0, sizeof h);
-    h.type = HOST_EV_FOCUS;
+    h.type = type;
     h.down = down;
     qpush(&h);
 }
@@ -421,16 +583,23 @@ static void on_cmd(struct android_app *a, int32_t cmd)
 {
     switch (cmd) {
     case APP_CMD_CONFIG_CHANGED:
+        atomic_store(&text_since, now_ms());
         scale_read();
+        safe_read();
+        break;
+    case APP_CMD_CONTENT_RECT_CHANGED:
+        safe_read();
         break;
     case APP_CMD_INIT_WINDOW:
         pthread_mutex_lock(&w_lock);
         window = a->window;
         pthread_mutex_unlock(&w_lock);
+        safe_read();
         surface_ready = 1;
         watch_tell();
         break;
     case APP_CMD_WINDOW_RESIZED:
+        safe_read();
         watch_tell();
         break;
     case APP_CMD_TERM_WINDOW: {
@@ -460,10 +629,24 @@ static void on_cmd(struct android_app *a, int32_t cmd)
         break;
     }
     case APP_CMD_GAINED_FOCUS:
-        focus(1);
+        atomic_store(&text_since, now_ms());
+        text_focus = 1;
+        safe_read();
+        tell(HOST_EV_FOCUS, 1);
+        if (atomic_load(&text_on) && atomic_load(&text_up)) {
+            text_again = 3;
+            text_wake();
+        }
         break;
     case APP_CMD_LOST_FOCUS:
-        focus(0);
+        text_focus = text_again = 0;
+        tell(HOST_EV_FOCUS, 0);
+        break;
+    case APP_CMD_PAUSE:
+        tell(HOST_EV_AWAY, 1);
+        break;
+    case APP_CMD_RESUME:
+        tell(HOST_EV_AWAY, 0);
         break;
     }
 }
@@ -500,6 +683,8 @@ void android_main(struct android_app *a)
         struct android_poll_source *src;
         if (a->destroyRequested && atomic_load(&game_done))
             _exit(game_code);
+        if (started && !a->destroyRequested && now_ms() - safe_at >= 250)
+            safe_read();
         while (ALooper_pollOnce(started ? 16 : -1, NULL, &events, (void **)&src) >= 0) {
             if (src)
                 src->process(a, src);
@@ -530,7 +715,7 @@ void host_init(int argc, char **argv)
 
 void host_shutdown(void) {}
 const char *host_save_dir(void) { return save_dir; }
-/* (6.12) the app's internal storage is the only place an Android app may write: nothing to choose */
+/* the app's internal storage is the only place an Android app may write: nothing to choose */
 void host_set_save_in_game_folder(int on) { (void)on; }
 int host_save_in_game_folder(void) { return 0; }
 int host_window_open(int width, int height, const char *title) { (void)width; (void)height; (void)title; return 1; }
@@ -620,14 +805,124 @@ void host_window_points(float *w, float *h)
 }
 
 void host_message_box(const char *text, const char *caption) { __android_log_print(ANDROID_LOG_ERROR, "nativepce", "%s: %s", caption ? caption : "", text ? text : ""); }
-void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b = 0; }
+
+/* ---- the on-screen keyboard ---- */
+/* The system shows it only for the view that has the focus. The activity asks for it on behalf of its content view, which cannot
+   take the focus as it is made, so that view is made focusable first. Views are changed on the thread that made them alone:
+   the system's own thread of the app, which loads this library and so runs text_begin. */
+static int text_fd = -1;                    /* written to wake that thread */
+static int knock_fd = -1;                   /* the same for host_knock */
+static atomic_int knock_hard;               /* the next one is */
+
+static void content_focus(JNIEnv *env)
+{
+    jobject act = app->activity->clazz, frame = NULL, view = NULL;
+    jclass cls = (*env)->GetObjectClass(env, act);
+    jmethodID m = (*env)->GetMethodID(env, cls, "findViewById", "(I)Landroid/view/View;");
+    if (m)
+        frame = (*env)->CallObjectMethod(env, act, m, (jint)0x01020002);        /* android.R.id.content */
+    (*env)->DeleteLocalRef(env, cls);
+    if (frame && !(*env)->ExceptionCheck(env)) {
+        cls = (*env)->GetObjectClass(env, frame);
+        m = (*env)->GetMethodID(env, cls, "getChildAt", "(I)Landroid/view/View;");
+        if (m)
+            view = (*env)->CallObjectMethod(env, frame, m, (jint)0);
+        (*env)->DeleteLocalRef(env, cls);
+    }
+    if (view && !(*env)->ExceptionCheck(env)) {
+        cls = (*env)->GetObjectClass(env, view);
+        m = (*env)->GetMethodID(env, cls, "setFocusableInTouchMode", "(Z)V");
+        if (m)
+            (*env)->CallVoidMethod(env, view, m, (jboolean)JNI_TRUE);
+        if (!(*env)->ExceptionCheck(env) && (m = (*env)->GetMethodID(env, cls, "requestFocus", "()Z")) != NULL)
+            (*env)->CallBooleanMethod(env, view, m);
+        (*env)->DeleteLocalRef(env, cls);
+    }
+    if ((*env)->ExceptionCheck(env))
+        (*env)->ExceptionClear(env);
+    if (view)
+        (*env)->DeleteLocalRef(env, view);
+    if (frame)
+        (*env)->DeleteLocalRef(env, frame);
+}
+
+static int text_apply(int fd, int events, void *data)
+{
+    uint64_t n;
+    (void)events;
+    (void)data;
+    if (read(fd, &n, sizeof n) != (ssize_t)sizeof n)
+        return 1;
+    if (atomic_load(&text_on)) {
+        content_focus(app->activity->env);
+        ANativeActivity_showSoftInput(app->activity, ANATIVEACTIVITY_SHOW_SOFT_INPUT_FORCED);
+    } else
+        ANativeActivity_hideSoftInput(app->activity, 0);
+    return 1;
+}
+
+/* The view does it, by the phone's own setting for touch, without the permission that the vibrator itself needs. */
+static int knock_apply(int fd, int events, void *data)
+{
+    enum { LONG_PRESS = 0, VIRTUAL_KEY = 1 };       /* android.view.HapticFeedbackConstants */
+    JNIEnv *env = app->activity->env;
+    jobject win, view = NULL;
+    uint64_t n;
+    (void)events;
+    (void)data;
+    if (read(fd, &n, sizeof n) != (ssize_t)sizeof n)
+        return 1;
+    win = call_object(env, app->activity->clazz, "getWindow", "()Landroid/view/Window;");
+    if (win)
+        view = call_object(env, win, "peekDecorView", "()Landroid/view/View;");
+    if (view) {
+        jclass cls = (*env)->GetObjectClass(env, view);
+        jmethodID m = (*env)->GetMethodID(env, cls, "performHapticFeedback", "(I)Z");
+        if (m)
+            (*env)->CallBooleanMethod(env, view, m, (jint)(atomic_load(&knock_hard) ? LONG_PRESS : VIRTUAL_KEY));
+        if ((*env)->ExceptionCheck(env))
+            (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, cls);
+        (*env)->DeleteLocalRef(env, view);
+    }
+    if (win)
+        (*env)->DeleteLocalRef(env, win);
+    return 1;
+}
+
+void host_knock(float strength)
+{
+    const uint64_t one = 1;
+    atomic_store(&knock_hard, strength >= 0.5f);
+    if (knock_fd >= 0)
+        (void)!write(knock_fd, &one, sizeof one);
+}
+
+__attribute__((constructor)) static void text_begin(void)
+{
+    ALooper *l = ALooper_forThread();
+    if (l && (knock_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) >= 0)
+        ALooper_addFd(l, knock_fd, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, knock_apply, NULL);
+    if (l && (text_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) >= 0)
+        ALooper_addFd(l, text_fd, ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, text_apply, NULL);
+}
+
+/* has that thread show or hide it, as text_on says by then */
+static void text_wake(void)
+{
+    const uint64_t one = 1;
+    if (text_fd >= 0)
+        (void)!write(text_fd, &one, sizeof one);
+}
+
 void host_text_input(int on)
 {
-    if (on)
-        ANativeActivity_showSoftInput(app->activity, ANATIVEACTIVITY_SHOW_SOFT_INPUT_FORCED);
-    else
-        ANativeActivity_hideSoftInput(app->activity, 0);
+    atomic_store(&text_on, on != 0);
+    atomic_store(&text_since, now_ms());
+    atomic_store(&text_up, on != 0);
+    text_wake();
 }
+
 int host_keyboard_attached(void) { return (AConfiguration_getKeyboard(app->config) == ACONFIGURATION_KEYBOARD_QWERTY); }
 /* the app's window is the system's to size: full screen, not switched */
 int host_full_screen_switch(void) { return 0; }
@@ -636,47 +931,138 @@ void host_window_set_full_screen(int on) { (void)on; }
 void host_window_show(void) {}
 
 /* ---- sound ---- */
-static AAudioStream *stream;
+static AAudioStream *stream;            /* under audio_lock, as all below but what the callback reads */
+static pthread_mutex_t audio_lock = PTHREAD_MUTEX_INITIALIZER;
+static int audio_wanted, audio_held;
+static atomic_int audio_ended, audio_opening;  /* the stream is dead; a thread sees to it */
+static int arate;
 static host_audio_fn afn;
 static void *auser;
+static int32_t xruns;                   /* the audio thread's */
 
+/* Each time the device ran dry its buffer grows by a burst, as far as it goes: as late as the phone needs, no later. */
 static aaudio_data_callback_result_t audio_cb(AAudioStream *s, void *user, void *data, int32_t frames)
 {
-    (void)s;
+    int32_t n = AAudioStream_getXRunCount(s);
     (void)user;
+    if (n > xruns)
+        AAudioStream_setBufferSizeInFrames(s, AAudioStream_getBufferSizeInFrames(s) + AAudioStream_getFramesPerBurst(s));
+    xruns = n;
     afn((float *)data, frames, auser);
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
-int host_audio_open(int rate, host_audio_fn fn, void *user)
+static int stream_open(void);
+
+/* The stream has ended for good, as whenever headphones come or go: a new one, on the device there is now. Not in the error
+   callback itself, which may not close its stream. */
+static void *audio_again(void *arg)
+{
+    (void)arg;
+    do {
+        while (atomic_exchange(&audio_ended, 0)) {
+            int done;
+            pthread_mutex_lock(&audio_lock);
+            if (stream) {
+                AAudioStream_close(stream);
+                stream = NULL;
+            }
+            done = !audio_wanted || stream_open();
+            pthread_mutex_unlock(&audio_lock);
+            if (!done) {
+                atomic_store(&audio_ended, 1);
+                host_sleep_ms(250);
+            }
+        }
+        atomic_store(&audio_opening, 0);
+    } while (atomic_load(&audio_ended) && !atomic_exchange(&audio_opening, 1));    /* the new one ended meanwhile */
+    return NULL;
+}
+
+/* takes no lock: a close, which can hold it, waits for this */
+static void audio_error(AAudioStream *s, void *user, aaudio_result_t error)
+{
+    pthread_t t;
+    (void)s;
+    (void)user;
+    (void)error;
+    atomic_store(&audio_ended, 1);
+    if (atomic_exchange(&audio_opening, 1))
+        return;
+    if (pthread_create(&t, NULL, audio_again, NULL) == 0)
+        pthread_detach(t);
+    else
+        atomic_store(&audio_opening, 0);
+}
+
+/* under audio_lock */
+static int stream_open(void)
 {
     AAudioStreamBuilder *b;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK)
         return 0;
-    afn = fn;
-    auser = user;
+    xruns = 0;
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
     AAudioStreamBuilder_setChannelCount(b, 2);
-    if (rate > 0)
-        AAudioStreamBuilder_setSampleRate(b, rate);      /* else the device's own */
+    if (arate > 0)
+        AAudioStreamBuilder_setSampleRate(b, arate);     /* else the device's own */
     AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
     AAudioStreamBuilder_setDataCallback(b, audio_cb, NULL);
+    AAudioStreamBuilder_setErrorCallback(b, audio_error, NULL);
     if (AAudioStreamBuilder_openStream(b, &stream) != AAUDIO_OK) {
         AAudioStreamBuilder_delete(b);
+        stream = NULL;
         return 0;
     }
     AAudioStreamBuilder_delete(b);
-    rate = AAudioStream_getSampleRate(stream);
-    return AAudioStream_requestStart(stream) == AAUDIO_OK ? rate : 0;
+    arate = AAudioStream_getSampleRate(stream);         /* a stream opened again is at the same rate */
+    if (audio_held || AAudioStream_requestStart(stream) == AAUDIO_OK)
+        return 1;
+    AAudioStream_close(stream);
+    stream = NULL;
+    return 0;
+}
+
+int host_audio_open(int rate, host_audio_fn fn, void *user)
+{
+    int open, got;
+    pthread_mutex_lock(&audio_lock);
+    afn = fn;
+    auser = user;
+    arate = rate;
+    open = audio_wanted = stream_open();
+    got = arate;
+    pthread_mutex_unlock(&audio_lock);
+    return open ? got : 0;
 }
 
 void host_audio_close(void)
 {
-    if (stream) {
-        AAudioStream_requestStop(stream);
-        AAudioStream_close(stream);
-        stream = NULL;
+    AAudioStream *s;
+    pthread_mutex_lock(&audio_lock);
+    audio_wanted = 0;
+    s = stream;
+    stream = NULL;
+    pthread_mutex_unlock(&audio_lock);
+    if (s) {                            /* not under the lock: the close waits for the callbacks */
+        AAudioStream_requestStop(s);
+        AAudioStream_close(s);
     }
+}
+
+/* A stream that died meanwhile, as with headphones pulled out, tells when it is started again. */
+void host_audio_hold(int on)
+{
+    int failed = 0;
+    pthread_mutex_lock(&audio_lock);
+    audio_held = on;
+    if (stream && on)
+        AAudioStream_requestPause(stream);
+    else if (stream)
+        failed = AAudioStream_requestStart(stream) != AAUDIO_OK;
+    pthread_mutex_unlock(&audio_lock);
+    if (failed)
+        audio_error(NULL, NULL, AAUDIO_ERROR_DISCONNECTED);
 }
 
 void *host_vulkan_loader(void)

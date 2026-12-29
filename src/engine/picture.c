@@ -28,8 +28,10 @@ eng_tiles eng_tiles_of[ENG_OBJECTS];
 eng_map eng_maps_of[ENG_OBJECTS];
 uint32_t eng_ntiles = 1, eng_nmaps = 1;     /* 0: none */
 
-/* two frames: one being filled, one the render thread may be running */
-static rr_frame frames[2];
+/* three frames: one being filled, one the render thread may be running, and the last it ran, which it keeps for a read
+   (rr.h) until it runs another */
+#define FRAMES 3
+static rr_frame frames[FRAMES];
 static int cur;
 static uint32_t ntextures = 1;
 
@@ -79,7 +81,7 @@ static void *grow(void *p, size_t *cap, size_t want, size_t size)
 uint32_t eng_texture_id(void) { return ntextures++; }
 rr_frame *eng_frame_now(void) { return &frames[cur]; }
 
-void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format)
+void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int format, int flags)
 {
     rr_tex_op *o;
     f->texops = (rr_tex_op *)grow(f->texops, &f->cap_texops, f->ntexops + 1, sizeof *f->texops);
@@ -88,6 +90,7 @@ void eng_texture_create(rr_frame *f, uint32_t id, uint32_t w, uint32_t h, int fo
     o->id = id;
     o->op = RR_TEX_CREATE;
     o->format = (uint8_t)format;
+    o->flags = (uint8_t)flags;
     o->w = w;
     o->h = h;
 }
@@ -117,7 +120,7 @@ npce_tiles npce_tiles_create(uint8_t size, uint32_t count, uint8_t tpp)
     static const char call[] = "npce_tiles_create";
     npce_tiles r = { 0 };
     eng_tiles *o;
-    uint32_t s, most_rows;
+    uint32_t s, most_rows, cols;
     if (!eng_on(call, ENG_GAME))
         return r;
     if ((size != 8 && size != 16) || !count || !tpp || tpp > 16 || eng_ntiles == ENG_OBJECTS) {
@@ -132,11 +135,14 @@ npce_tiles npce_tiles_create(uint8_t size, uint32_t count, uint8_t tpp)
         return r;
     }
     o = &eng_tiles_of[eng_ntiles];
-    o->cols = count < 16 ? count : 16;
-    if ((count + o->cols - 1) / o->cols > most_rows)
-        o->cols = (count + most_rows - 1) / most_rows;
-    o->rows = (count + o->cols - 1) / o->cols;
-    r.id = eng_ntiles++;
+    cols = count < 16 ? count : 16;
+    if ((count + cols - 1) / cols > most_rows)
+        cols = (count + most_rows - 1) / most_rows;
+    r.id = eng_art_id(ENG_ART_TILES);
+    if (eng_art_left(ENG_ART_TILES, r.id) && o->size == size && o->count == count && o->tpp == tpp)
+        return r;
+    o->cols = cols;
+    o->rows = (count + cols - 1) / cols;
     o->tex = eng_texture_id();
     o->cls_tex = eng_texture_id();
     o->count = count;
@@ -151,8 +157,8 @@ npce_tiles npce_tiles_create(uint8_t size, uint32_t count, uint8_t tpp)
         eng_report(call, "no memory for %u tiles", count);
         exit(70);
     }
-    eng_texture_create(&frames[cur], o->tex, o->cols * s, o->rows * s, RR_R8U);
-    eng_texture_create(&frames[cur], o->cls_tex, o->cols, o->rows, RR_R8U);
+    eng_texture_create(&frames[cur], o->tex, o->cols * s, o->rows * s, RR_R8U, 0);
+    eng_texture_create(&frames[cur], o->cls_tex, o->cols, o->rows, RR_R8U, 0);
     return r;
 }
 
@@ -183,12 +189,46 @@ static void planar(const uint8_t *in, uint32_t size, uint8_t *out)
         }
 }
 
+/* tiles whose texels have changed, into the textures: each one's class over all its texels, for the layer, which draws only
+   the tiles that need it; then a write of texels and of classes for each run of tiles along a row of the atlas */
+static void tiles_send(eng_tiles *o, uint32_t first, uint32_t count)
+{
+    uint32_t s = o->size * o->tpp, tb = s * s, n, a;
+    for (n = first; n < first + count; n++) {
+        const uint8_t *tx = o->texels + (size_t)n * tb;
+        uint32_t i, nz = 0;
+        for (i = 0; i < tb; i++)
+            nz += tx[i] != 0;
+        o->cls[n] = (uint8_t)(nz == 0 ? ENG_TILE_BLANK : nz == tb ? ENG_TILE_SOLID : ENG_TILE_MIXED);
+    }
+    for (a = first; a < first + count;) {
+        uint32_t row = a / o->cols, b = (row + 1) * o->cols, k, y;
+        uint8_t *out;
+        if (b > first + count)
+            b = first + count;
+        out = eng_texture_write(&frames[cur], o->tex, (a % o->cols) * s, row * s, (b - a) * s, s, 1);
+        for (y = 0; y < s; y++)
+            for (k = a; k < b; k++)
+                memcpy(out + (size_t)y * (b - a) * s + (size_t)(k - a) * s, o->texels + (size_t)k * tb + (size_t)y * s, s);
+        memcpy(eng_texture_write(&frames[cur], o->cls_tex, a % o->cols, row, b - a, 1, 1), o->cls + a, b - a);
+        a = b;
+    }
+}
+
+void eng_tiles_back(uint32_t id, uint32_t first, uint32_t count, const uint8_t *texels)
+{
+    eng_tiles *o = &eng_tiles_of[id];
+    size_t tb = (size_t)(o->size * o->tpp) * (o->size * o->tpp);
+    memcpy(o->texels + first * tb, texels, count * tb);
+    tiles_send(o, first, count);
+}
+
 void npce_tiles_write(npce_tiles t, uint32_t first, const void *data, uint32_t count, npce_tile_format f)
 {
     static const char call[] = "npce_tiles_write";
     eng_tiles *o;
     const uint8_t *in = (const uint8_t *)data;
-    uint32_t s, tb, n, a;
+    uint32_t s, tb, n;
     if (!eng_on(call, ENG_GAME))
         return;
     if (!t.id || t.id >= eng_ntiles || !data || (uint64_t)first + count > eng_tiles_of[t.id].count ||
@@ -205,32 +245,18 @@ void npce_tiles_write(npce_tiles t, uint32_t first, const void *data, uint32_t c
     }
     s = o->size * o->tpp;
     tb = s * s;
+    if (eng_art_undone(ENG_ART_TILES, t.id))
+        memcpy(eng_undo_note(ENG_ART_TILES, t.id, first, 0, count, 0, (size_t)count * tb), o->texels + (size_t)first * tb, (size_t)count * tb);
     for (n = 0; n < count; n++) {
         uint8_t *tx = o->texels + (size_t)(first + n) * tb;
-        uint32_t i, nz = 0;
+        uint32_t i;
         if (f == NPCE_TILES_PLANAR)
             planar(in + (size_t)n * (o->size == 8 ? 32 : 128), o->size, tx);
         else
             for (i = 0; i < tb; i++)
                 tx[i] = in[(size_t)n * tb + i] & 15;
-        /* the tile's class over all its texels, for the layer, which draws only the tiles that need it */
-        for (i = 0; i < tb; i++)
-            nz += tx[i] != 0;
-        o->cls[first + n] = (uint8_t)(nz == 0 ? ENG_TILE_BLANK : nz == tb ? ENG_TILE_SOLID : ENG_TILE_MIXED);
     }
-    /* a write of texels and of classes for each run of tiles along a row of the atlas */
-    for (a = first; a < first + count;) {
-        uint32_t row = a / o->cols, b = (row + 1) * o->cols, k, y;
-        uint8_t *out;
-        if (b > first + count)
-            b = first + count;
-        out = eng_texture_write(&frames[cur], o->tex, (a % o->cols) * s, row * s, (b - a) * s, s, 1);
-        for (y = 0; y < s; y++)
-            for (k = a; k < b; k++)
-                memcpy(out + (size_t)y * (b - a) * s + (size_t)(k - a) * s, o->texels + (size_t)k * tb + (size_t)y * s, s);
-        memcpy(eng_texture_write(&frames[cur], o->cls_tex, a % o->cols, row, b - a, 1, 1), o->cls + a, b - a);
-        a = b;
-    }
+    tiles_send(o, first, count);
 }
 
 /* ---- maps ---- */
@@ -245,29 +271,48 @@ npce_map npce_map_create(uint32_t w, uint32_t h)
         eng_report(call, "%u x %u", w, h);
         return r;
     }
-    r.id = eng_nmaps++;
+    r.id = eng_art_id(ENG_ART_MAP);
     o = &eng_maps_of[r.id];
+    if (eng_art_left(ENG_ART_MAP, r.id) && o->w == w && o->h == h)
+        return r;
     o->tex = eng_texture_id();
     o->w = w;
     o->h = h;
     free(o->entries);
     o->entries = NULL;
-    if (eng_inspecting() && !(o->entries = (uint32_t *)calloc((size_t)w * h, 4))) {
-        eng_report(call, "no memory for an inspection's copy of a %u x %u map", w, h);
+    if ((eng_inspecting() || eng_ahead_may()) && !(o->entries = (uint32_t *)calloc((size_t)w * h, 4))) {
+        eng_report(call, "no memory for a copy of a %u x %u map", w, h);
         exit(70);
     }
-    eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U);
+    eng_texture_create(&frames[cur], o->tex, w, h, RR_R32U, 0);
     return r;
 }
 
-/* the words written, into the inspection's copy when the run keeps one */
+/* the words written, into the copy the run keeps, if it does */
 static void map_keep(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint32_t *words)
 {
     const eng_map *o = &eng_maps_of[m.id];
+    size_t across = (size_t)w * 4;
     uint32_t r;
-    if (o->entries)
+    if (!o->entries)
+        return;
+    if (eng_art_undone(ENG_ART_MAP, m.id)) {
+        uint8_t *old = eng_undo_note(ENG_ART_MAP, m.id, x, y, w, h, across * h);
         for (r = 0; r < h; r++)
-            memcpy(o->entries + (size_t)(y + r) * o->w + x, words + (size_t)r * w, (size_t)w * 4);
+            memcpy(old + r * across, o->entries + (size_t)(y + r) * o->w + x, across);
+    }
+    for (r = 0; r < h; r++)
+        memcpy(o->entries + (size_t)(y + r) * o->w + x, words + (size_t)r * w, across);
+}
+
+void eng_map_back(uint32_t id, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint8_t *words)
+{
+    const eng_map *o = &eng_maps_of[id];
+    size_t across = (size_t)w * 4;
+    uint32_t r;
+    for (r = 0; r < h; r++)
+        memcpy(o->entries + (size_t)(y + r) * o->w + x, words + r * across, across);
+    memcpy(eng_texture_write(&frames[cur], o->tex, x, y, w, h, 4), words, across * h);
 }
 
 static uint32_t *map_args(const char *call, npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t h, const void *data)
@@ -304,6 +349,15 @@ void npce_map_write_pce(npce_map m, uint32_t x, uint32_t y, uint32_t w, uint32_t
 }
 
 /* ---- the palette ---- */
+/* entries about to be written: sent with the next picture */
+static void palette_dirty(uint32_t first, uint32_t count)
+{
+    if (first < pal_lo || pal_lo >= pal_hi)
+        pal_lo = first;
+    if (first + count > pal_hi || pal_lo >= pal_hi)
+        pal_hi = first + count;
+}
+
 static int palette_args(const char *call, uint32_t first, uint32_t count, const void *c)
 {
     if (!eng_on(call, ENG_GAME))
@@ -313,12 +367,17 @@ static int palette_args(const char *call, uint32_t first, uint32_t count, const 
         return 0;
     }
     if (count) {
-        if (first < pal_lo || pal_lo >= pal_hi)
-            pal_lo = first;
-        if (first + count > pal_hi || pal_lo >= pal_hi)
-            pal_hi = first + count;
+        palette_dirty(first, count);
+        if (eng_ahead)
+            memcpy(eng_undo_note(ENG_ART_PALETTE, 0, first, 0, count, 0, (size_t)count * 4), &palette[first], (size_t)count * 4);
     }
     return 1;
+}
+
+void eng_palette_back(uint32_t first, uint32_t count, const uint8_t *entries)
+{
+    palette_dirty(first, count);
+    memcpy(&palette[first], entries, (size_t)count * 4);
 }
 
 void npce_palette_write(uint32_t first, uint32_t count, const uint16_t *c)
@@ -745,6 +804,7 @@ void eng_picture_begin(void)
     nsprites[0] = nsprites[1] = 0;
     sprites_on[0] = sprites_on[1] = 1;
     nchanges = 0;
+    eng_draw_begin();
 }
 
 /* ---- the rows: the values in force on each part of each of the screen's rows ---- */
@@ -776,14 +836,52 @@ static uint32_t *held_end;
 static size_t cap_held_end;
 static uint32_t held_rows;
 
-static int change_cmp(const void *a, const void *b)
+/* whether change x goes after y: by line, then column (npce_line's, WHOLE_LINE, first), then the order made (each
+   change's own, so the order is whole) */
+static int change_after(const Change *x, const Change *y)
 {
-    const Change *x = (const Change *)a, *y = (const Change *)b;
     if (x->line != y->line)
-        return x->line < y->line ? -1 : 1;
-    if (x->column != y->column)             /* npce_line's (WHOLE_LINE) first, then by column */
-        return x->column < y->column ? -1 : 1;
-    return x->order < y->order ? -1 : x->order > y->order;
+        return x->line > y->line;
+    if (x->column != y->column)
+        return x->column > y->column;
+    return x->order > y->order;
+}
+
+/* the changes in that order: a merge of the runs already in order, which a game's changes mostly are (one run, or a
+   run for each kind of change it makes down the picture). Adapted from nativeshvc's (same owner and licence) */
+static Change *changes_tmp;
+static size_t cap_changes_tmp;
+static void changes_sort(void)
+{
+    size_t width, i;
+    Change *a = changes, *b;
+    for (i = 1; i < nchanges && !change_after(&a[i - 1], &a[i]); i++)
+        ;
+    if (i >= nchanges)
+        return;
+    changes_tmp = (Change *)grow(changes_tmp, &cap_changes_tmp, nchanges, sizeof *changes_tmp);
+    b = changes_tmp;
+    for (width = 1; width < nchanges; width *= 2) {
+        Change *x;
+        for (i = 0; i < nchanges; i += 2 * width) {
+            size_t lo = i, mid = i + width < nchanges ? i + width : nchanges, hi = i + 2 * width < nchanges ? i + 2 * width : nchanges;
+            size_t p = lo, q = mid, k = lo;
+            if (mid == hi || !change_after(&a[mid - 1], &a[mid])) {
+                memcpy(b + lo, a + lo, (hi - lo) * sizeof *a);
+                continue;
+            }
+            while (p < mid && q < hi)
+                b[k++] = change_after(&a[p], &a[q]) ? a[q++] : a[p++];
+            memcpy(b + k, a + p, (mid - p) * sizeof *a);
+            k += mid - p;
+            memcpy(b + k, a + q, (hi - q) * sizeof *a);
+        }
+        x = a;
+        a = b;
+        b = x;
+    }
+    if (a != changes)
+        memcpy(changes, a, nchanges * sizeof *a);
 }
 
 static void apply(eng_state *n, const Change *c, int *pal_changed)
@@ -860,8 +958,7 @@ static uint32_t build(int top, int h, int sh)
     n.width = pic_w();
     n.border_left = screen.border_left;
     npchg = 0;
-    if (nchanges)
-        qsort(changes, nchanges, sizeof *changes, change_cmp);
+    changes_sort();
     rows = (eng_row *)grow(rows, &cap_rows, (size_t)sh + 1, sizeof *rows);
     parts = (eng_part *)grow(parts, &cap_parts, (size_t)sh + nchanges + 1, sizeof *parts);
     states = (eng_state *)grow(states, &cap_states, nchanges + 3, sizeof *states);
@@ -933,6 +1030,126 @@ static void version_next(uint32_t *pal, size_t *at, uint32_t k)
 {
     for (; *at < ver_end[k]; (*at)++)
         pal[pchg[*at].entry] = pchg[*at].value;
+}
+
+/* ---- shades that go down the picture in steps, where the game asks for them smooth (api.md 3.6) ----
+   A sky is a backdrop whose colour goes by the console's steps, so many lines each. The shade meant is the one the steps
+   stand for: a run of lines has its step in its middle, and where two runs meet the shade is halfway between theirs. So no
+   line is more than half a step from what the game gave it. A change of more than `shades_most` steps in any channel is
+   an edge, and stays one; a run with none beside it stays as it is. Adapted from nativeshvc's (same owner and licence) */
+static int shades_most;         /* npce_shades_smooth's: 0 none */
+static eng_shade *shades[2];    /* the backdrop's rows, the border's */
+static size_t cap_shades[2];
+static int32_t *shade_val;      /* the entry's 9-bit colour on each row; -1 where the row has more than one, or it has none */
+static size_t cap_shade_val;
+static int32_t *ver_val;        /* and in each version of the palette */
+static size_t cap_ver_val;
+static float *shade_fine;       /* three channels at each row's top, then at its middle, in steps */
+static size_t cap_shade_fine;
+
+void npce_shades_smooth(uint8_t most)
+{
+    if (eng_on("npce_shades_smooth", ENG_GAME) && !eng_ahead)
+        shades_most = most;
+}
+
+static int shade_step(int r, int k) { return shade_val[r] >> 3 * k & 7; }     /* k: 0 blue, 1 red, 2 green */
+
+/* one channel over the rows from `from` up to `to`: whether it has a step in it */
+static int shade_channel(int k, int from, int to)
+{
+    int a, b, before = 0, any = 0;
+    for (a = from; a < to; before = b - a, a = b) {
+        int step = shade_step(a, k), after = 0, n;
+        float half;
+        for (b = a + 1; b < to && shade_step(b, k) == step; b++)
+            ;
+        if (b < to)
+            for (after = 1; b + after < to && shade_step(b + after, k) == shade_step(b, k); after++)
+                ;
+        half = (float)(b - a) / 2;
+        /* every half line, and so each place where the slope changes: a run's middle and its reach are whole halves. Where two
+           runs meet is the second's top */
+        for (n = 0; n < 2 * (b - a) + (b == to); n++) {
+            float at = (float)n / 2, reach = half, v = (float)step;
+            int upper = at < half, beside = upper ? before : after;
+            if (beside) {
+                float edge = (float)(step + shade_step(upper ? a - 1 : b, k)) / 2, off = upper ? at : (float)(b - a) - at;
+                /* a run at the end may be far longer than those beside it: it comes to its step as soon as they do */
+                if (!(upper ? after : before) && reach > (float)beside / 2)
+                    reach = (float)beside / 2;
+                if (off < reach)
+                    v = edge + (v - edge) * off / reach;
+            }
+            shade_fine[(2 * a + n) * 3 + k] = v;
+        }
+        any |= before || after;
+    }
+    return any;
+}
+
+/* the colour `n` half lines down the screen, 10 bits a channel, red lowest */
+static uint32_t shade_ten(int n)
+{
+    static const int place[3] = { 20, 0, 10 };      /* blue, red, green */
+    uint32_t c = 0;
+    int k;
+    for (k = 0; k < 3; k++)
+        c |= (uint32_t)(shade_fine[n * 3 + k] * (1023.0f / 7.0f) + 0.5f) << place[k];
+    return c;
+}
+
+/* rows y0 to y1 - 1 of the screen whose palette entry `entry` is one shade, smooth, into shades[which]; NULL for none */
+static const eng_shade *shades_make(int which, uint32_t entry, int y0, int y1, int sh, uint32_t npal)
+{
+    size_t at = 0;
+    uint32_t v, now = palette[entry];
+    int from, to, r, any = 0;
+    if (!shades_most)
+        return NULL;
+    ver_val = (int32_t *)grow(ver_val, &cap_ver_val, npal, sizeof *ver_val);
+    ver_val[0] = now & ENG_RGB ? -1 : (int32_t)now;
+    for (v = 1; v < npal; v++) {
+        for (; at < ver_end[v]; at++)
+            if (pchg[at].entry == entry)
+                now = pchg[at].value;
+        ver_val[v] = now & ENG_RGB ? -1 : (int32_t)now;
+    }
+    shade_val = (int32_t *)grow(shade_val, &cap_shade_val, (size_t)sh + 1, sizeof *shade_val);
+    shade_fine = (float *)grow(shade_fine, &cap_shade_fine, ((size_t)sh + 1) * 6, sizeof *shade_fine);
+    shades[which] = (eng_shade *)grow(shades[which], &cap_shades[which], (size_t)sh + 1, sizeof *shades[which]);
+    memset(shades[which], 0, (size_t)sh * sizeof *shades[which]);
+    for (r = y0; r < y1; r++) {
+        uint32_t i;
+        shade_val[r] = ver_val[states[parts[rows[r].first].state].pal];
+        for (i = 1; i < rows[r].count; i++)
+            if (ver_val[states[parts[rows[r].first + i].state].pal] != shade_val[r])
+                shade_val[r] = -1;
+    }
+    for (from = y0; from < y1; from = to) {
+        int k, steps = 0;
+        for (to = from + 1; to < y1 && shade_val[to - 1] >= 0 && shade_val[to] >= 0; to++) {
+            for (k = 0; k < 3 && abs(shade_step(to - 1, k) - shade_step(to, k)) <= shades_most; k++)
+                ;
+            if (k < 3)
+                break;
+        }
+        if (to - from < 2)
+            continue;
+        for (k = 0; k < 3; k++)
+            steps |= shade_channel(k, from, to);
+        if (!steps)
+            continue;
+        any = 1;
+        for (r = from; r < to; r++) {
+            eng_shade *s = &shades[which][r];
+            s->on = 1;
+            s->top = shade_ten(2 * r);
+            s->middle = shade_ten(2 * r + 1);
+            s->bottom = shade_ten(2 * r + 2);
+        }
+    }
+    return any ? shades[which] : NULL;
 }
 
 /* the picture's pixel at (fx, fy) of the last picture's screen, each 0 to 1 across it (api.md 7,
@@ -1095,8 +1312,8 @@ static void inspect(FILE *f, int sh, uint32_t npal)
     fprintf(f, "screen.drawn %d %d units %d shape %.9g\n", pic_w() + screen.border_left + screen.border_right, sh,
             (pic_w() + screen.border_left + screen.border_right) * ENG_UNITS(screen.pixel_width),
             (double)eng_picture_aspect());
-    fprintf(f, "limits.sprite_cells_per_line %u\nlimits.sprites_clip %u\nlimits.save_bytes %u\n",
-            limits.sprite_cells_per_line, limits.sprites_clip, eng_files_limit());
+    fprintf(f, "shades.smooth %d\nlimits.sprite_cells_per_line %u\nlimits.sprites_clip %u\nlimits.save_bytes %u\n",
+            shades_most, limits.sprite_cells_per_line, limits.sprites_clip, eng_files_limit());
     for (k = 0; k < 2; k++) {
         const npce_layer *l = &layers[k];
         int kind = l->draw_list.id ? 2 : l->image.id ? 1 : 0;
@@ -1225,7 +1442,7 @@ static void palette_send(rr_frame *done, uint32_t npal)
         while (want < npal)
             want *= 2;
         palette_rows = want;
-        eng_texture_create(done, palette_tex, 512, palette_rows, RR_BGRA8);
+        eng_texture_create(done, palette_tex, 512, palette_rows, RR_BGRA8, 0);
         lo = 0;                 /* a texture made again holds nothing */
         hi = 512;
         held_rows = 0;
@@ -1281,13 +1498,16 @@ rr_frame *eng_picture_end(uint64_t update)
     int sw, sh;
     sw = pic_w() + screen.border_left + screen.border_right;
     sh = pic_h() + screen.border_top + screen.border_bottom;
+    memset(&p, 0, sizeof p);
+    eng_draw_settings(&p);
+    if (p.plain)
+        nchanges = 0;           /* none is read: the rows are the picture's place alone (eng_picture_at) */
     npal = build(screen.border_top, pic_h(), sh);
     /* an inspection, when one is due: the picture as draw set it (read, nothing changed) */
     if ((f = eng_inspect_take(update)))
         inspect(f, sh, npal);
     eng_inspect_poll();
     palette_send(done, npal);
-    memset(&p, 0, sizeof p);
     p.w = pic_w();
     p.h = pic_h();
     p.left = screen.border_left;
@@ -1308,6 +1528,10 @@ rr_frame *eng_picture_end(uint64_t update)
     p.states = states;
     p.palette_tex = palette_tex;
     p.overlays = eng_overlays;
+    if (!p.plain) {
+        p.shade[0] = shades_make(0, 0, screen.border_top, screen.border_top + p.h, sh, npal);
+        p.shade[1] = shades_make(1, 256, 0, sh, sh, npal);
+    }
     done->width = p.sw;         /* the renderer's units for a target of no size given: the screen's own pixels */
     done->height = p.sh;
     done->aspect = eng_picture_aspect();
@@ -1317,8 +1541,8 @@ rr_frame *eng_picture_end(uint64_t update)
     last_top = screen.border_top;
     last_rows = sh;
     last_uw = p.uw;
-    cur ^= 1;
-    /* the frame to fill next was drawn before the one just finished */
+    cur = (cur + 1) % FRAMES;
+    /* the frame to fill next was drawn two before the one just finished: the render thread has taken the one between */
     frames[cur].ntexops = 0;
     frames[cur].upload_bytes = 0;
     frames[cur].nshaders = 0;

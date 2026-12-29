@@ -2,7 +2,7 @@
  *
  * The engine is written once, for every OS, against this small interface. Each OS implements only this:
  *
- *   host/posix    time, files (macOS, Linux, iOS)
+ *   host/posix    time, files, the local network (macOS, Linux, iOS)
  *   host/win32    the same on Windows
  *   host/null     a headless window, input and audio (tests, comparisons)
  *   host/macos    a Cocoa window, keyboard and game controllers, Core Audio
@@ -58,7 +58,7 @@ void         host_cond_wait(host_cond *c, host_mutex *m, uint64_t timeout_ns);
 int         host_mkdir(const char *path);
 /* where the player's saves and settings go (made by host_init) */
 const char *host_save_dir(void);
-/* (6.12) before host_init: the game asks for its saves in its own folder
+/* before host_init: the game asks for its saves in its own folder
  * (npce_game.save_in_game_folder). The desktop hosts then use the folder the
  * program is in (Windows, Linux: its `save` folder; macOS: `<id>-save` beside
  * the .app, or `save` beside a bare executable) when it can be written, and
@@ -94,11 +94,13 @@ enum {
     HOST_EV_NONE,
     HOST_EV_KEY,          /* vk (a Win32 virtual key code on every OS), down */
     HOST_EV_FOCUS,        /* down: 1 gained, 0 lost */
+    HOST_EV_AWAY,         /* down: 1 the app goes into the background, 0 it is back (Android alone) */
     HOST_EV_CLOSE,
     HOST_EV_TOUCH,        /* a touch: id, phase (0 began, 1 moved, 2 ended), x, y in points */
     HOST_EV_MOUSE,        /* the mouse: x, y where the pointer is, dx, dy how far it moved (points),
                              buttons held (bit 0 left, 1 right, 2 middle) */
-    HOST_EV_WHEEL         /* the mouse wheel or a trackpad's scroll: dx, dy in lines, positive right and up */
+    HOST_EV_WHEEL,        /* the mouse wheel or a trackpad's scroll: dx, dy in lines, positive right and up */
+    HOST_EV_TYPED         /* typed on the system's on-screen keyboard: vk, the character itself (' ' to '~', 8, 13) */
 };
 typedef struct host_event {
     int type;
@@ -148,9 +150,23 @@ void host_window_pixels(int *w, int *h);
 void host_window_points(float *w, float *h);
 /* both at once, from the same resize: for anything that relates the two */
 void host_window_sizes(int *pw, int *ph, float *tw, float *th);
-/* (6.9) the window's pixels per system point on the display it is on now, as
+/* the window's pixels per system point on the display it is on now, as
    the system gives it (1 where it has no such idea; any thread) */
 float host_display_scale(void);
+/* how bright the display the window is on can go, now (any thread; it follows
+   the window from screen to screen, and the player's brightness). hdr 0: no
+   brighter than the white everything else has, or not known to, and nothing
+   else is set. hdr 1: it can be given light above that white; headroom: the
+   brightest it shows now, of that white (1 and up: a Mac gives more only once
+   something asks for it); white: that white in scRGB, where 1 is 80 nits (Windows;
+   1 elsewhere) */
+typedef struct {
+    int hdr;
+    float headroom, white;
+} host_light;
+void host_display_light(host_light *l);
+/* the refreshes a second of the display the window is on now; 0 where it is not known, or changes with what is shown (any thread) */
+double host_display_hz(void);
 /* full screen: the window filling the display it is on, or a window.
    host_full_screen_switch: 1 when the window can be switched (the desktop
    hosts; iOS and Android, where the system decides, and host/null 0), from
@@ -175,6 +191,8 @@ typedef void (*host_audio_fn)(float *lr, int frames, void *user);
    returns the rate opened, 0 when there is no audio device. The callback may run before this returns */
 int  host_audio_open(int rate, host_audio_fn fn, void *user);
 void host_audio_close(void);
+/* the device stops asking for sound, and goes on where it was; nothing where no HOST_EV_AWAY comes */
+void host_audio_hold(int on);
 
 /* ---- game controllers ------------------------------------------------------------- */
 /* game controller `index` (0 the first), in an XInput pad's layout. A controller
@@ -188,7 +206,8 @@ void host_audio_close(void);
  *   style    the controller's family (HOST_PAD_*), name its product's
  *   label    each button's name as the controller shows it ("A", "Cross",
  *            "LB", "L1"...), by the buttons' bits
- * 0 when none is connected there (the state then reads centred) */
+ * 0 when none is connected there (the state then reads centred). Called from
+ * the game thread and the system thread, never from both at once */
 enum { HOST_PAD_GENERIC, HOST_PAD_XBOX, HOST_PAD_PLAYSTATION, HOST_PAD_NINTENDO };
 typedef struct host_pad {
     float    x, y, rx, ry, lt, rt;
@@ -199,20 +218,40 @@ typedef struct host_pad {
     char     label[16][24];
 } host_pad;
 int host_pad_read(int index, host_pad *p);
-/* the window's edges a notch or rounded corners cover, in points (host/ios;
-   the others 0) */
+/* the window's edges a notch, rounded corners or the system's bars cover, in
+   points (host/ios, host/android; the others 0) */
 void host_safe_area(float *left, float *top, float *right, float *bottom);
 /* text entry (npce_text_input): on, a touch host with no hardware
    keyboard shows the system's on-screen keyboard, its keys sent as
    HOST_EV_KEY, each down then up (letters 'A'-'Z', digits, 0x20, 0x08,
-   0x0D); off hides it. The others: nothing (host/ios; any thread) */
+   0x0D), and each character as it was typed as HOST_EV_TYPED, signs and
+   small letters too; off hides it. The others: nothing (host/ios,
+   host/android; any thread) */
 void host_text_input(int on);
+/* a short knock, above 0 to 1, of the device in the player's hand
+   (host/ios, host/android; the others nothing; any thread) */
+void host_knock(float strength);
 /* 1 when the player has a hardware keyboard, as the system reports what is
    attached, following one connected or removed while the game runs: host/ios
    GameController's keyboard; host/macos IOKit's HID keyboards; host/windows
    the raw-input list's keyboards; host/linux the input devices udev's rule
    calls keyboards; host/android the configuration's; host/null 0 */
 int host_keyboard_attached(void);
+
+/* ---- the local network ------------------------------------------------------ */
+/* UDP over IPv4. Addresses and ports are numbers as people write them, the
+ * first part highest; every call returns at once, from any one thread at a
+ * time. */
+typedef struct host_net_if {
+    uint32_t ip, mask;                  /* this machine's address on one of its networks */
+} host_net_if;
+int  host_udp_open(uint16_t port);      /* a socket on that port, 0 any; -1: the port is taken, or there is no network */
+void host_udp_close(int s);
+int  host_udp_send(int s, uint32_t ip, uint16_t port, const void *data, int size);     /* 1 when it left */
+/* the bytes of the next packet; 0 none has come; -1 the socket is dead (a
+   phone's, after the app was put away) and a new one is needed */
+int  host_udp_receive(int s, uint32_t *ip, uint16_t *port, void *data, int room);
+int  host_net_ifs(host_net_if *ifs, int most);  /* the networks this machine is in, without its own loop */
 
 /* ---- process ---------------------------------------------------------------------- */
 /* the program's name, before host_init: dir names the save folder, title

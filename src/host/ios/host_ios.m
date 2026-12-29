@@ -13,14 +13,17 @@
  * GPU work in the background. The engine's game thread runs on.
  *
  * Frames are drawn by the renderer (render/metal) into the view's
- * CAMetalLayer (host_metal_layer), one drawable pixel per screen pixel.
+ * CAMetalLayer (host_metal_layer), one drawable pixel per screen pixel. A
+ * display link that draws nothing asks for up to 120 Hz on a ProMotion
+ * display (the refresh rate, below).
  *
  *   touch     every touch, as it lands, moves and lifts (HOST_EV_TOUCH):
  *             what it means is the game's; the view's safe area
  *             (host_safe_area)
  *   keys      a hardware keyboard's HID usage, as a Win32 virtual key; with
  *             none attached, the system's keyboard while the game asks for
- *             text (host_text_input), each typed character a key
+ *             text (host_text_input), each typed character a key where it has
+ *             one, and itself (HOST_EV_TYPED)
  *   sound     a RemoteIO output unit pulling the game's mixer
  *   pads      GameController.framework, as on macOS
  *
@@ -102,7 +105,7 @@ void host_shutdown(void)
 }
 
 const char *host_save_dir(void) { return s_save; }
-/* (6.12) the app's container is the only place an iOS app may write: nothing to choose */
+/* the app's container is the only place an iOS app may write: nothing to choose */
 void host_set_save_in_game_folder(int on) { (void)on; }
 int host_save_in_game_folder(void) { return 0; }
 
@@ -189,12 +192,13 @@ static void kb_event(long u, int down)
 /* ---- text entry: the system's keyboard (host_text_input) -------------------------- */
 /* A view of no size that takes text: the first responder while text entry
    is on and no hardware keyboard is attached, so the system shows its
-   keyboard; what is typed goes to the game as keys, each down then up. A
+   keyboard; what is typed goes to the game as keys, each down then up, and
+   as the characters themselves, which signs are alone. A
    hardware keyboard's keys come through the view controller's presses, as
    always, so with one attached the view stays out of the way. */
 static _Atomic int s_text_on, s_hwkb;
 
-/* a typed character's virtual key, 0 for one not sent */
+/* a typed character's virtual key, 0 for one sent only as itself */
 static int text_vk(unichar c)
 {
     if (c >= 'a' && c <= 'z')
@@ -214,6 +218,15 @@ static void text_key(int vk)
     key_event(vk, 0);
 }
 
+static void text_character(int c)
+{
+    host_event e;
+    memset(&e, 0, sizeof e);
+    e.type = HOST_EV_TYPED;
+    e.vk = c;
+    qpush(&e);
+}
+
 @interface PortText : UIView <UIKeyInput>
 @end
 
@@ -224,12 +237,21 @@ static void text_key(int vk)
 {
     NSUInteger i;
     for (i = 0; i < text.length; i++) {
-        int vk = text_vk([text characterAtIndex:i]);
+        unichar c = [text characterAtIndex:i];
+        int vk = text_vk(c);
         if (vk)
             text_key(vk);
+        if (vk == 0x0D)
+            text_character(vk);
+        else if (c >= ' ' && c <= '~')
+            text_character(c);
     }
 }
-- (void)deleteBackward { text_key(0x08); }
+- (void)deleteBackward
+{
+    text_key(0x08);
+    text_character(0x08);
+}
 - (UIKeyboardType)keyboardType { return UIKeyboardTypeASCIICapable; }
 - (UITextAutocorrectionType)autocorrectionType { return UITextAutocorrectionTypeNo; }
 - (UITextAutocapitalizationType)autocapitalizationType { return UITextAutocapitalizationTypeNone; }
@@ -262,6 +284,18 @@ void host_text_input(int on)
 {
     atomic_store(&s_text_on, on != 0);
     dispatch_async(dispatch_get_main_queue(), ^{ text_update(); });
+}
+
+/* the system plays it only on an iPhone, and not where its owner has turned System Haptics off */
+void host_knock(float strength)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        static UIImpactFeedbackGenerator *knocks;
+        if (knocks == nil)
+            knocks = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleHeavy];
+        [knocks impactOccurredWithIntensity:strength];
+        [knocks prepare];
+    });
 }
 
 int host_keyboard_attached(void) { return atomic_load(&s_hwkb); }
@@ -485,7 +519,12 @@ static void sizes_read(int *pw, int *ph, float *tw, float *th)
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
+/* the ways the app's Info.plist lists (UISupportedInterfaceOrientations), as the system takes only those of these; with none listed, on its side */
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations
+{
+    return [NSBundle.mainBundle objectForInfoDictionaryKey:@"UISupportedInterfaceOrientations"] ? UIInterfaceOrientationMaskAll
+                                                                                                : UIInterfaceOrientationMaskLandscape;
+}
 - (BOOL)canBecomeFirstResponder { return YES; }
 - (void)viewDidAppear:(BOOL)animated
 {
@@ -544,8 +583,47 @@ static void *game_thread(void *p)
     exit(npce_game_main(1, argv));
 }
 
+/* ---- the refresh rate: up to 120 Hz on a ProMotion display ---------------------------- */
+/* Core Animation picks a ProMotion display's refresh rate from the rates the app's display
+   links and animations ask for; asked for none, it shows the app at 60 Hz at most (Apple,
+   "Optimizing iPhone and iPad apps to support ProMotion displays"). The pictures are drawn
+   and paced on the render thread, by the layer's drawables (render/metal); this display link
+   draws nothing, it asks for Apple's range for a full-motion game, 80 to 120 Hz,
+   preferring 120, and looks now and then at how bright the display can go. An iPhone also needs CADisableMinimumFrameDurationOnPhone in Info.plist
+   (npce_game writes it). Asked only while the app is active; the system still lowers the
+   rate in Low Power Mode or when the device is hot. (main thread) */
+@interface PortRate : NSObject
+- (void)tick:(CADisplayLink *)link;
+@end
+
+static void light_look(void);
+@implementation PortRate
+- (void)tick:(CADisplayLink *)link
+{
+    static int n;
+    (void)link;
+    if (n++ % 30 == 0)
+        light_look();
+}
+@end
+
+static CADisplayLink *s_rate;
+
+static void rate_ask(int on)
+{
+    if (!s_rate && on) {
+        s_rate = [CADisplayLink displayLinkWithTarget:[PortRate new] selector:@selector(tick:)];
+        if (@available(iOS 15.0, *))
+            s_rate.preferredFrameRateRange = CAFrameRateRangeMake(80, 120, 120);
+        [s_rate addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+    if (s_rate)
+        s_rate.paused = !on;
+}
+
 static void app_active(void)
 {
+    rate_ask(1);
     pthread_mutex_lock(&s_pm);
     atomic_store(&s_active, 1);
     pthread_cond_broadcast(&s_pc);
@@ -567,6 +645,7 @@ static void app_inactive(void)
 {
     struct timespec until;
     int i;
+    rate_ask(0);
     /* keys held go up, or they stay down for good */
     [s_controls reset];
     for (i = 0; i < 256; i++)
@@ -700,6 +779,59 @@ void host_window_give(void *kept)
 void host_window_pixels(int *w, int *h) { host_metal_layer_fit(w, h); }
 void host_window_sizes(int *pw, int *ph, float *tw, float *th) { sizes_read(pw, ph, tw, th); }
 float host_display_scale(void) { return atomic_load_explicit(&s_scale, memory_order_relaxed); }
+double host_display_hz(void) { return 0; }
+
+/* the display's light, looked at on the main thread (PortRate, a few times a second), read on any */
+static os_unfair_lock s_light_lock = OS_UNFAIR_LOCK_INIT;
+static host_light s_light = { 0, 1, 1 };
+static int s_wide;                      /* the layer is of floats (host_metal_layer_wide) */
+
+static void light_look(void)
+{
+    host_light l = { 0, 1, 1 };
+    if (@available(iOS 16.0, *)) {
+        UIScreen *on = s_view.window.windowScene.screen;
+        if (on && on.potentialEDRHeadroom > 1.05) {
+            l.hdr = 1;
+            l.headroom = (float)on.currentEDRHeadroom;
+        }
+    }
+    os_unfair_lock_lock(&s_light_lock);
+    s_light = l;
+    os_unfair_lock_unlock(&s_light_lock);
+}
+
+void host_display_light(host_light *l)
+{
+    os_unfair_lock_lock(&s_light_lock);
+    *l = s_light;
+    os_unfair_lock_unlock(&s_light_lock);
+}
+
+/* the layer made to take light above white, or as it was made, from the render thread. The wide one's colours are the plain
+   one's, on past white: its colour space, or with none sRGB, as iOS shows it */
+void host_metal_layer_wide(int on)
+{
+    if (!s_layer || on == s_wide)
+        return;
+    if (@available(iOS 16.0, *)) {
+        static CGColorSpaceRef plain;
+        CGColorSpaceRef space;
+        if (on) {
+            CGColorSpaceRelease(plain);
+            plain = CGColorSpaceRetain(s_layer.colorspace);
+        }
+        space = !on ? CGColorSpaceRetain(plain) : plain ? CGColorSpaceCreateExtended(plain) : CGColorSpaceCreateWithName(kCGColorSpaceExtendedSRGB);
+        s_wide = on;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        s_layer.pixelFormat = on ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
+        s_layer.colorspace = space;
+        s_layer.wantsExtendedDynamicRangeContent = on ? YES : NO;
+        [CATransaction commit];
+        CGColorSpaceRelease(space);
+    }
+}
 
 void host_window_points(float *w, float *h)
 {
@@ -757,6 +889,8 @@ void host_message_box(const char *text, const char *caption)
 static AudioComponentInstance s_unit;
 static host_audio_fn s_afn;
 static void *s_auser;
+static int s_arate;
+static void audio_watch(void);
 
 static OSStatus render(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts,
                        UInt32 bus, UInt32 frames, AudioBufferList *io)
@@ -779,6 +913,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     if (s_unit)
         return 0;
     @autoreleasepool {
+        audio_watch();
         AVAudioSession *as = [AVAudioSession sharedInstance];
         /* the game's sound mixes with what else plays, and the silent
            switch silences it */
@@ -788,6 +923,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
         [as setActive:YES error:NULL];
         if (rate <= 0)
             rate = as.sampleRate >= 8000 ? (int)(as.sampleRate + 0.5) : 48000;   /* the hardware's own */
+        s_arate = rate;
     }
     comp = AudioComponentFindNext(NULL, &desc);
     if (!comp || AudioComponentInstanceNew(comp, &s_unit) != noErr)
@@ -815,14 +951,44 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
     return rate;
 }
 
-/* (main thread) back in the foreground: an interruption (a call, Siri)
-   may have stopped the unit */
+/* (main thread) back in the foreground, or an interruption over (a call, Siri, an alarm), which stops the unit and need not
+   take the app out of the foreground */
 static void host_audio_resume(void)
 {
     if (s_unit) {
         [[AVAudioSession sharedInstance] setActive:YES error:NULL];
         AudioOutputUnitStart(s_unit);
     }
+}
+
+/* (main thread) the system's sound service started anew: the unit from before is dead */
+static void host_audio_again(void)
+{
+    if (s_unit) {
+        host_audio_close();
+        host_audio_open(s_arate, s_afn, s_auser);
+    }
+}
+
+static void audio_watch(void)
+{
+    static int watching;
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    if (watching++)
+        return;
+    [nc addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"      /* its successor is iOS 27's alone */
+        if ([n.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeEnded)
+            host_audio_resume();
+#pragma clang diagnostic pop
+    }];
+    [nc addObserverForName:AVAudioSessionMediaServicesWereResetNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification *n) {
+        (void)n;
+        host_audio_again();
+    }];
 }
 
 void host_audio_close(void)
@@ -834,6 +1000,7 @@ void host_audio_close(void)
         s_unit = NULL;
     }
 }
+void host_audio_hold(int on) { (void)on; }
 
 /* ---- game controllers ------------------------------------------------------------- */
 /* the controller's family, product and its buttons' own names (as the

@@ -222,6 +222,8 @@ int npce_save_write(const char *name, const void *data, uint32_t size)
     static const char call[] = "npce_save_write";
     if (!eng_on(call, ENG_GAME) || !name_ok(call, name) || (size && !data))
         return -1;
+    if (eng_ahead)
+        return 0;               /* the real update writes it */
     if (limit) {
         const Saved *s = saved_find(name);
         uint64_t total = saved_total() - (s ? s->size : 0) + size;
@@ -241,13 +243,13 @@ int npce_save_write(const char *name, const void *data, uint32_t size)
 void npce_save_delete(const char *name)
 {
     static const char call[] = "npce_save_delete";
-    if (eng_on(call, ENG_GAME) && name_ok(call, name) && enqueue(name, NULL, 0, 1) == 0)
+    if (eng_on(call, ENG_GAME) && name_ok(call, name) && !eng_ahead && enqueue(name, NULL, 0, 1) == 0)
         saved_remove(name);
 }
 
 void npce_save_limit_set(uint32_t bytes)
 {
-    if (eng_on("npce_save_limit_set", ENG_GAME))
+    if (eng_on("npce_save_limit_set", ENG_GAME) && !eng_ahead)
         limit = bytes;
 }
 

@@ -30,5 +30,5 @@ void main()
     if (m == 0)
         discard;
     gl_SampleMask[0] = m;
-    o = vec4(grey_if(acc.rgb / acc.a, v_vp.z != 0), 1.0);
+    o = vec4(grey_if(acc.rgb / acc.a, v_vp.z != 0), shown_alpha());
 }

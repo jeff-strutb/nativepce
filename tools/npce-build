@@ -3,7 +3,8 @@
 # PLATFORM: headless | macos | ios | ios-simulator | android | windows | windows-vulkan | linux
 # ios is a device's build; ios-simulator the same for the iOS Simulator on this Mac (xcrun simctl install).
 # NPCE_VULKAN_INCLUDE, if set, names the folder holding vulkan/vulkan.h for a Vulkan build (where it is not installed).
-# windows is Direct3D 12; windows-vulkan the same host on Vulkan (windows-d3d12, the old name, is windows).
+# windows is Direct3D 12, with Direct3D 11 in the same program where 12 cannot open; windows-vulkan the
+# same host on Vulkan (windows-d3d12, the old name, is windows).
 # GAME_DIR holds the game's CMakeLists.txt, which adds the engine from
 # ${NPCE_ROOT} (this tool sets it) and calls npce_game(); see docs/conversion-guide.md.
 # android needs ANDROID_HOME (the SDK, with platforms;android-35 and

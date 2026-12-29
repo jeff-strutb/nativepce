@@ -4,7 +4,7 @@
  * The engine owns the loop and calls the game at set points. The game says
  * what it means through plain calls. docs/api.md is the contract, and
  * docs/hardware-rules.md the console's rules each call carries; this header
- * declares the whole of version 1.2, built or not (docs/api.md says which).
+ * declares the whole of version 1.3, built or not (docs/api.md says which).
  */
 #ifndef NPCE_H
 #define NPCE_H
@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #define NPCE_VERSION_MAJOR 1
-#define NPCE_VERSION_MINOR 2
+#define NPCE_VERSION_MINOR 3
 #define NPCE_VERSION_PATCH 0
 
 /* ---- input: docs/api.md section 7 ---------------------------------------------- */
@@ -48,7 +48,8 @@ typedef struct npce_input {
        update, in lines, positive up and right; inside: over the window */
     struct { float x, y, dx, dy, wheel_x, wheel_y; uint8_t buttons, inside; } pointer;
     /* every finger on a touch screen, in window pixels; an id lasts while
-       its finger is down */
+       its finger is down; (1.3) one lifted again before an update saw it is
+       in the next update all the same, and gone in the one after */
     struct { int32_t id; float x, y; } touch[10];
     uint8_t touches;
     /* each controller: on when connected; style NPCE_STYLE_*; buttons
@@ -57,8 +58,15 @@ typedef struct npce_input {
        connected (0 when the host cannot tell devices apart); seq: counts up
        each time a different device or a connection takes this index, so a
        game that keeps a player's controller by id (or by seq between two
-       updates) knows when the index is no longer theirs */
-    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; } controller[8];
+       updates) knows when the index is no longer theirs; (1.3) pressed,
+       released: the buttons gone down and gone up since the last update, as
+       keys_pressed and keys_released: a tap that began and ended between two
+       updates is in both and not in buttons. What a controller holds as it
+       connects is not pressed (in a replay, where a
+       controller is there only on the lines that name it, it is) */
+    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; uint16_t pressed, released; } controller[8];
+    /* (1.3) 1 in the first update after the game was held in the background (npce_background_hold) */
+    uint8_t returned;
 } npce_input;
 
 #define NPCE_KEY_HELD(in, k)     (((in)->keys[(k) >> 5] >> ((k) & 31)) & 1u)
@@ -78,6 +86,10 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
 /* what has been typed since the last read: 'A'-'Z', digits, space, 8, 13. Typed text is kept only while
    npce_text_input is on (keys typed while it is off never appear); what was kept and not yet read stays until read */
 uint32_t npce_text_read(char *buffer, uint32_t max);
+/* (1.3) what has been typed on the system's on-screen keyboard (npce_text_input) since the last read of this, as it
+   was typed: small and capital letters, digits, signs and space (' ' to '~'), 8, 13. npce_text_read has its letters
+   and digits too, and each is read on its own. A keyboard of the player's own gives nothing here */
+uint32_t npce_text_typed(char *buffer, uint32_t max);
 
 /* ---- saves and game data: docs/api.md section 8 ------------------------------------ */
 
@@ -103,12 +115,28 @@ npce_asset npce_asset_open(const char *path);                         /* id 0: n
 uint32_t   npce_asset_read(npce_asset a, void *data, uint32_t size);
 void       npce_asset_close(npce_asset a);
 
+/* ---- the local network (1.3): docs/api.md section 8.1 ------------------------------ */
+
+/* packets over UDP and IPv4: a packet may be lost, come twice or late. Addresses are numbers, the first part highest: 0x7F000001 is this machine.
+   From the game thread; in a step ahead none of these does anything */
+#define NPCE_NET_PACKET 1200   /* the most bytes of one */
+typedef struct npce_net_address { uint32_t ip; uint16_t port; } npce_net_address;
+int      npce_net_open(uint16_t port);         /* the game's one socket; port 0: any free one. 0 when the port is taken */
+void     npce_net_close(void);
+int      npce_net_send(npce_net_address to, const void *data, uint32_t size);    /* ip 0xFFFFFFFF: all on the network. 1 when it left */
+uint32_t npce_net_receive(npce_net_address *from, void *data, uint32_t max);     /* the next packet's size; 0: none has come */
+int      npce_net_network(uint32_t i, uint32_t *ip, uint32_t *mask);  /* this machine's address on network i; 0: there are no more */
+
 /* ---- the game's music code: docs/api.md section 6.2 ------------------------------- */
 
 typedef struct npce_music {
     uint32_t hz;                /* how often tick() runs on the audio thread */
     void (*tick)(void);         /* the game's music code */
     uint32_t queue_bytes;       /* room for messages from the game */
+    /* (1.3) the game's own sound, plain PCM: called on the audio thread to fill `frames` frames of stereo (left, right,
+       left...) in -1 to 1 at `rate` frames a second, the rate the engine mixes at (docs/api.md section 6.5), mixed
+       with the voices' and the music player's output; NULL for none */
+    void (*mix)(float *lr, uint32_t frames, uint32_t rate);
 } npce_music;
 
 /* ---- the game and the loop: docs/api.md section 1 --------------------------------- */
@@ -124,7 +152,13 @@ typedef struct npce_game {
     float window_aspect;        /* the window's shape when it opens, width over height; 0: 4:3 */
     int   save_in_game_folder;  /* 1: keep saves in the game's own folder where the host can (docs/api.md section 8); 0: the system's */
     npce_music music;           /* the game's music code (docs/api.md section 6.2); zeroed if none */
+    /* (1.3) run-ahead (docs/api.md section 1.1): the most updates the game may be stepped past the real one for the
+       picture (NPCE_AHEAD_MOST at most), and what it starts with; 0: never. Every state its updates change is then
+       kept (npce_ahead_keep) */
+    uint32_t run_ahead;
+    void (*ahead)(const npce_input *input);    /* (1.3) a step ahead; NULL: update */
 } npce_game;
+#define NPCE_AHEAD_MOST 8
 
 /* Runs the game; returns at exit with the process's status.
  *   --headless       no window and no real time: one update, then one draw
@@ -133,6 +167,12 @@ typedef struct npce_game {
  *                    or (1.2) in the picture's pixels, so a replay presses the same place at any window size
  *   --shots DIR      each picture, as DIR/NNNNNN.ppm
  *   --sound FILE     the sound, 16-bit stereo, at the mixing rate (docs/api.md section 6.5; headless)
+ *   --ahead N        (1.3) N steps ahead to start with, no more than the game's run_ahead
+ *   --state FILE     (1.3) a hash of the kept memory after each real update
+ *   --ahead-check    (1.3) each real update held against the step ahead that guessed it; exits 1 if any differ
+ *   --real-time      (1.3) with --headless: the updates at their own rate, for games that play with each other
+ *   --net-lag MS[,JITTER[,LOSS]]  (1.3) what comes from the network arrives that much later, up to JITTER ms more,
+ *                    and LOSS of a hundred packets never
  *   --inspect FILE   an inspection of the engine's state (docs/api.md section 10) at the end of the picture after F12 is
  *                    pressed, and (stage 16) at each update --inspect-at gives
  *   --inspect-at N   update numbers to inspect at: N, N-M and lists of them by commas */
@@ -146,6 +186,30 @@ void     npce_quit(void);      /* end the run after the current call returns */
    goes on, and is where the game turns it off. A headless run, which has no real time, ignores it. A game's own pause
    (a screen the player leaves with a button) is the game's own state, its update running on (docs/api.md section 1) */
 void     npce_pause(int on);
+/* (1.3) while the app is in the background on Android, the device asleep or another app in front, there is no update, no
+   draw and no sound, and npce_input.returned tells of it after; off until turned on. Elsewhere nothing */
+void     npce_background_hold(int on);
+/* (1.3) a short knock that the player feels in the phone in their hand, from 0 to 1 how hard; nothing where the device has
+   no such thing or its owner has turned it off, and nothing elsewhere */
+void     npce_knock(float strength);
+
+/* ---- run-ahead (1.3): docs/api.md section 1.1 --------------------------------------- */
+
+/* memory the game's updates change: saved before the steps ahead and put back before the next real update. Once for each,
+   from init or before npce_run; again with another size when it has grown; 0 bytes: no longer kept. `name` (kept, not
+   copied; or NULL) is for --ahead-check */
+void npce_ahead_keep(void *p, size_t bytes, const char *name);
+/* state the game saves and puts back itself, after the kept memory in both */
+void npce_ahead_keep_calls(void (*save)(void), void (*restore)(void));
+/* before a step ahead writes memory too large to keep whole: these bytes are put back; nothing in a real update */
+void npce_ahead_log(void *p, size_t bytes);
+/* the steps ahead from the picture of this update on, up to npce_game.run_ahead; 0: none */
+void npce_ahead_set(uint32_t steps);
+/* the step ahead that is running, from 1; 0 in a real update, and in draw */
+uint32_t npce_ahead(void);
+/* for what must not be run ahead (a level's load): in a step ahead, 1, and the picture is of the real update instead; the
+   game returns at once. 0 in a real update */
+int npce_ahead_stop(void);
 
 /* ---- profiling and pictures: docs/api.md sections 9 and 10 ------------------------- */
 
@@ -157,6 +221,7 @@ typedef struct npce_profile {
     double audio_ms;                /* the audio thread over the last second, per second of sound */
     struct { const char *name; double ms; } zones[NPCE_PROFILE_ZONES];
     uint32_t zone_count;
+    double ahead_ms;                /* (1.3) the game thread, running ahead: the save and the steps */
 } npce_profile;
 void npce_profile_begin(const char *zone);
 void npce_profile_end(void);
@@ -206,6 +271,21 @@ typedef struct npce_screen {
 } npce_screen;
 #define NPCE_ASPECT_FILL (-1.0f)
 void npce_screen_set(const npce_screen *s);
+
+/* (1.3) Game thread. The picture shader the finished picture is shown through, overlays included, from the next
+   picture on; none by default, and a game may change it at any time. A picture shader has the game's own dots and
+   layers to work from, not the finished window. What lies round the screen's shape stays as it is, and the game's
+   coordinate space does not change. docs/api.md section 5.1 */
+typedef enum npce_picture_shader {
+    NPCE_SHADER_NONE,          /* the plain picture */
+    NPCE_SHADER_CATHODE,       /* Cathode: a slot-mask television, at any window size. On a display that can go brighter than
+                                  its white (HDR) it uses that by itself, and on one of 120 Hz or more it draws the
+                                  picture as a beam does, for sharper motion */
+    NPCE_SHADERS               /* how many there are */
+} npce_picture_shader;
+void npce_picture_shader_set(npce_picture_shader shader);
+/* its name, for a game that lists them: "None", "Cathode"; NULL past the last. Any thread */
+const char *npce_picture_shader_name(npce_picture_shader shader);
 
 typedef struct npce_limits {
     uint16_t sprite_cells_per_line;  /* 16 the console's: sixteen pixels of sprite a line, a 32-wide sprite two;
@@ -333,6 +413,12 @@ typedef enum {
 void npce_line(uint32_t line, npce_line_field field, int32_t value);
 void npce_line_from(uint32_t line, int32_t column, npce_line_field field, int32_t value);   /* a change inside a line */
 void npce_lines(uint32_t first, uint32_t count, npce_line_field field, const int32_t *values);
+/* (1.3) a backdrop or border whose colour goes by the console's steps down the picture (palette entry 0 or 256 written by
+   line), as a sky, drawn as the smooth shade the steps stand for, at the window's own pixels: never more than half a step
+   from what the game gave. `most`: how many steps of a channel's 8 two lines beside each other may be apart in one shade;
+   what is further apart is an edge and stays one. 0, as it is at first: the steps are drawn as they are. Kept until the
+   next call. docs/api.md section 3.6 */
+void npce_shades_smooth(uint8_t most);
 
 /* ---- the drawing pipeline: a game's own drawing, straight into the frame as a layer: docs/api.md section 4 ---- */
 
@@ -369,10 +455,34 @@ void npce_draw_rule(npce_draw_list d, npce_fill_rule r);
 /* how many samples a pixel of the list has: 1, 2, 4, 8 (the default) or 16.
    Each is composed as a pixel is and the colours averaged, so edges are
    smooth; 1 gives hard edges. A GPU that can't fill so many uses the most it
-   can; a list with fewer than the picture's own (8 where the GPU has them,
-   else 4) is drawn into a target of its own, a window-sized pass for it.
-   Kept until changed */
+   can, and no more than the picture's own (4 where the GPU has them, since
+   1.3; 8 before); a list with fewer is drawn into a target of its own, a
+   window-sized pass for it. Kept until changed */
 void npce_draw_samples(npce_draw_list d, uint32_t samples);
+/* (1.3) this picture, the list is drawn into one of the game's full-colour images on the GPU, which it replaces, and
+   not into the picture: its width x height cover the image, at the list's samples a texel, with a depth of its own
+   over z's whole range in the list's order, cleared each time; its own colours, none of the picture's grey. A texel's
+   alpha is how much of it the list covers, its colour the list's there (straight, as npce_image_write's); a texel the
+   list does not cover is 0x00000000. Lists drawn after it in this picture (a later call, the layers, the overlays)
+   read the result as they read the image. From draw, each picture it is wanted, in the order the calls are made,
+   before the picture is drawn; the list as it stands when draw returns, so one list drawn into two images draws the
+   same into both. A list may read the image it is drawn into: it reads what the image held before. An indexed image
+   read in it goes through the palette as the picture's first line starts. docs/api.md section 4 */
+void npce_draw_list_to_image(npce_draw_list d, npce_image target);
+
+/* ---- a picture of draw lists alone (1.3) ---- */
+/* This picture is `count` of the game's lists, each drawn over the ones before, and nothing of the console's picture:
+   no layers, sprites, windows, blanking, grey, limits or changes by line are read, whatever was set. Of
+   npce_screen_set it takes width, height, pixel_width, the border's sizes (black, being nothing of the console's) and
+   aspect; the overlays are drawn over it as over any picture. Each list's width x height cover the picture, at the
+   picture's samples, with a depth of its own over z's whole range in the list's order, so nothing of one list hides
+   another's. A pixel is what the list draws: the vertex colour, the image or the game's shader, its alpha how much of
+   the pixel it covers. Then `over`, 0xAARRGGBB, is blended over all of them by its alpha (a fade or a flash as the
+   game's own colour; 0 none), under the overlays. An indexed image reads palette entries 0-255 as they stand when draw
+   returns. A list never cleared or with nothing drawn is left out; count 0 is a black picture. At most
+   NPCE_PICTURE_LISTS. From draw, each picture. docs/api.md section 4 */
+#define NPCE_PICTURE_LISTS 64
+void npce_picture_lists(const npce_draw_list *lists, uint32_t count, uint32_t over);
 
 /* ---- a list's depth state: which faces are drawn, and how depth is tested and kept ---- */
 
@@ -387,13 +497,17 @@ typedef struct npce_draw_state {
 /* the state of the triangles (npce_draw_tris) and meshes (npce_draw_mesh) drawn after it in this list, until set again.
    All zero is how a list draws without it. Lines and images are not affected. npce_draw_list_clear sets it back to all
    zero (as it does npce_draw_rule), so a list sets what it needs each picture, as it draws. The bias is dependable only
-   in a list with a depth of its own (below): the picture's depth differs in format between backends */
+   in a list with a depth of its own (below), and in the picture's depth where it is float (Metal and Direct3D 12 and 11,
+   a Vulkan device that has it; since 1.3: 24 bits before on Vulkan and Direct3D) */
 void npce_draw_state_set(npce_draw_list d, const npce_draw_state *s);
 /* the list keeps a depth of its own: the z it is given (npce_vertex.z, npce_view's depth), unchanged, in 32-bit float
    over the whole range 0 to 1, cleared each picture, and drawn into a target of its own, a window-sized pass at the list's
    samples, then placed in its layer's place among the layers, like a list with fewer samples than the picture's. Kept
-   until changed. A picture has room for 8 such targets (and lists with fewer samples): the rest draw in the picture's
-   passes with the picture's depth, as does a list where the device has no 32-bit float depth (the engine says so once) */
+   until changed. A picture has room for 4 such targets (and lists with fewer samples): the rest draw in the picture's
+   passes with the picture's depth, as does a list where the device has no 32-bit float depth (the engine says so once).
+   (1.3) A NEAR_1 list at the picture's samples, shown on one layer alone in a picture without the SuperGrafx's other
+   orders, is drawn in the picture's own pass instead, first, its z as exact as in a target of its own: no window-sized
+   target for it. One such list a picture */
 void npce_draw_depth_own(npce_draw_list d, uint32_t on);
 /* which end of the list's z is nearer, kept until changed: NEAR_0 (the default) z = 0 nearest, cleared to 1 and drawn
    where less or equal; NEAR_1 z = 1 nearest, cleared to 0 and drawn where greater or equal. Of equal depths the later in
@@ -553,8 +667,9 @@ void npce_full_screen(int on);
 void npce_overlay_set(uint32_t id, npce_image i, const float corners[6], float alpha);
 /* the game takes text: the system's on-screen keyboard where there is no
    keyboard; what is typed while it is on reads with npce_text_read, and
-   nothing typed while it is off. Called in update, it holds from the next
-   update on, so a replay collects the same text */
+   nothing typed while it is off, and as it was typed with npce_text_typed.
+   Called in update, it holds from the next update on, so a replay collects
+   the same text */
 void npce_text_input(int on);
 
 #ifdef __cplusplus

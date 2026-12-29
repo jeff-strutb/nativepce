@@ -21,14 +21,19 @@
     the band-limited step that takes every change to the device's rate.
   - `music.c` and `decoders.c`: the music player and its thread; dr_wav and dr_flac behind one interface.
   - `input.c`: every device as it is, and the replay. `files.c`: saves and the game's packaged files.
+  - `ahead.c` and `undo.c`: run-ahead (`api.md` 1.1): the game's kept memory saved and put back, and what a step ahead did
+    to the engine's objects undone.
+  - `picture_shader.c`, `picture_shader.h` and `cathode.c`: the table of picture shaders and Cathode (`api.md` 5.1).
+  - `pace.h`: which updates each picture shows, from when the display shows them. `net.c`: the local network.
   - `inspect.c`, `report.c`: the inspection, by key or update number (api.md 10), and errors in a game's use of the API.
 - `src/render`: the renderer, `rr.h` (textures, the window's target and side targets, depth, stencil, blend states,
-  instanced draws, programs), knowing nothing of any console, on Metal (`metal/`), Vulkan (`vulkan/`) and Direct3D 12
-  (`d3d12/`), and `none/`, which draws nothing. `shaders/build.sh` makes `rr_spv.h`, `rr_msl.h` and `rr_dxil.h` from
-  the engine's GLSL.
+  instanced draws, programs, light targets in 16-bit float), knowing nothing of any console, on Metal (`metal/`), Vulkan
+  (`vulkan/`), Direct3D 12 (`d3d12/`) and Direct3D 11 (`d3d11/`, chosen at the start by `rr_pick.c` where a Windows machine
+  has no 12), and `none/`, which draws nothing. `shaders/build.sh` makes `rr_spv.h`, `rr_msl.h`, `rr_dxil.h` and
+  `rr_hlsl.h` from the GLSL of the engine and of the picture shaders (`shaders/cathode/`).
 - `src/host`: what each operating system supplies, through `host.h`: `macos`, `ios`, `windows`, `linux`, `android`,
-  `null` (headless), with `posix` and `win32` for time and files and `common` for the controllers' button maps
-  (`pad_db_*.h`, written by `tools/npce-padmap` from SDL's controller database).
+  `null` (headless), with `posix` and `win32` for time, files and the network and `common` for the controllers' button maps
+  (`pad_db_*.h`, written by `tools/npce-padmap` from SDL's controller database) and Sony's reports (`pad_sony.c`).
 - `src/dsp`: the resampler.
 - `src/modules`: `songs.c`, `font.c`, `canvas.c`, the modules converted from the System Card's record, each calling only
   `npce/npce.h`.
@@ -41,8 +46,9 @@
 
 `src/render`, `src/host`, `src/dsp`, `loop.c`, `jobs.c`, `files.c`, `input.c`, `inspect.c`, `report.c`, the build
 macro and the build, shader and icon tools were copied from nativeshvc (at its commit `c024932`) and renamed, and are
-owned here. Nothing of the PC Engine is written in the renderer or the hosts. The renderer has no programs of its own;
-nativeshvc's SNES picture programs were not brought, and what remained of its SNES picture in the renderer (a picture
+owned here. What nativeshvc gained since, up to its commit `3398078` (API 6.41.3), was brought across at 1.3 (the plan,
+stage 18), fitted to this picture where it touches one. Nothing of the PC Engine is written in the renderer or the hosts. The renderer has no programs of its own;
+its picture shaders' passes are run by the engine; nativeshvc's SNES picture programs were not brought, and what remained of its SNES picture in the renderer (a picture
 target kept between frames for an interlaced picture, the frame, extra and texture targets, mipmaps, arrays and the
 programs that served them) was taken out after stage 16's audit. The renderer's three array bindings (8 to 10) stay in
 every backend's layout and read nothing (`docs/audit.md`).
@@ -90,8 +96,10 @@ asks for.
 ## How a picture is composed, in one pass
 
 A picture is one pass into the window: a multisampled target with depth and stencil at the window's size, resolved
-into its drawable, with the overlays in the same pass. Everything is drawn at the window's resolution; nothing makes a
-picture of the console's size. The frame's units are the screen's lines down and quarters of a `NPCE_PIXEL_256` pixel
+into its drawable, with the overlays in the same pass. Everything is drawn at the window's resolution, with one
+exception (1.3): a picture whose layers and sprites all stand on whole dots, with no list, image or see-through edge,
+is drawn at its own size, one sample a pixel, and enlarged once by the same `sharp()`, which gives the same picture for
+less (`straight.vert`, `straight.frag`). The frame's units are the screen's lines down and quarters of a `NPCE_PIXEL_256` pixel
 across (`_256` 4 units, `_341` 3, `_512` 2: `picture.h` `ENG_UNITS`), so lines of every pixel width lie in one frame
 side by side, shown at the screen's shape.
 
@@ -128,7 +136,7 @@ side by side, shown at the screen's shape.
 - **Texels stay sharp at any window size** (`sharp()` in `src/engine/shaders/common.glsl`): a pixel inside a texel takes
   that texel's colour whole, and only a pixel an edge between texels falls in mixes the texels by how much of it each
   covers, so every edge is about one window pixel wide, at any size, shape or non-integer scale. Geometric edges are
-  smoothed by the pixel's samples: 8 where the GPU has them for the window's format, else 4.
+  smoothed by the pixel's samples: 4 where the GPU has them for the window's format, else fewer (1.3; 8 before).
 
 ### The drawing pipeline's place
 
@@ -152,7 +160,7 @@ What each costs, in passes and draws:
 |---|---|
 | An image in a layer's place | One draw of one quad for each rectangle of its strips (one, in a picture with no change by line or region); its texture sent once, when written |
 | A draw list in the pass | One draw for each call that drew into it (`npce_draw_tris`, `_lines`, `_image`, `_mesh`) and two stencil-only draws of its strips' rectangles; its vertices put in the frame's words once a picture (28 bytes a vertex) |
-| A list drawn apart (fewer samples, its own depth, or another order) | One window-sized pass more, at its samples, with a draw for each of its calls; then one quad for each rectangle of its strips in the picture's pass (two in a picture with another order: its winner, then its colour). At most 8 such lists a picture; the rest are drawn in the pass and the engine says so once |
+| A list drawn apart (fewer samples, its own depth, or another order) | One window-sized pass more, at its samples, with a draw for each of its calls; then one quad for each rectangle of its strips in the picture's pass (two in a picture with another order: its winner, then its colour). At most 4 such lists a picture (1.3; 8 before); the rest are drawn in the pass and the engine says so once |
 | An instanced mesh | One instanced draw for each `npce_draw_mesh`: 16 bytes an instance and 80 for the view in the frame's words; the mesh's vertices sent only when written |
 | A game's shader | No pass or draw more: it is the fragment stage of the list's own draws, one pipeline for each shader and state |
 | An overlay | One draw each |
@@ -162,6 +170,16 @@ The programs are `image`, `list`, `lines`, `list_mesh` (projected on the GPU, cu
 the engine's one shading language, takes the place of `list_fs.glsl`'s fragment stage; `tools/npce-shaders` compiles it
 for every backend at build time (`npce_game`'s `SHADERS`). The engine's readings where `api.md` 4 is silent are in
 [`api.md`](api.md) section 13.
+
+### Through a picture shader
+
+With Cathode on (`api.md` 5.1) the same draws go elsewhere: `compose.c` gives the scene by its dots, or on the tube's raster
+where something lies between them, and says of it what the shader asks (`eng_scene_between`, `eng_scene_stretches`,
+`eng_scene_size`, `eng_scene_picture`, `eng_scene_behind`, `eng_scene_finer`, `eng_scene_over`). `cathode.c` then makes its passes with
+`eng_shader_pass`, each into a light target whose size comes from the dots or the raster, and only the last into the
+window. What this console needed beyond nativeshvc's: its lines have three pixel widths and may change from line to line,
+so `eng_scene_across` gives the passes a table of each line's own dots, and `cathode.glsl`'s `dot_by` finds a neighbouring
+line's dot by its place across the screen.
 
 ### From a window pixel to the picture's pixel
 

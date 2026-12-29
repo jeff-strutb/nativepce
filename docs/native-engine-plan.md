@@ -5,15 +5,15 @@ the maintainer is listed where it belongs: the rules marked OPEN in [`hardware-r
 engine's provisional readings of the hardware in its section 12, and the API's open questions and readings in
 [`api.md`](api.md) section 13.
 
-## Where the work stands (2026-11-30)
+## Where the work stands (2026-12-29)
 
 **Ready for a first conversion, with known limits:** [`readiness.md`](readiness.md) says what that rests on and what
 it does not mean.
 
-**API 1.2** (`npce/npce.h`: 1.0, then 1.1's room left and list of saves, then 1.2's base rate for ADPCM, places in the
+**API 1.3** (`npce/npce.h`: 1.3 is nativeshvc's work since the copy, Cathode among it, stage 18; before it 1.0, then 1.1's room left and list of saves, then 1.2's base rate for ADPCM, places in the
 picture's pixels in a replay, and two corrections of the engine to its documents; stage 12, below).
 
-**Built:** stages 0 to 10, 12, 15, 16 and 17. The engine has everything the plan gives it: the loop, threads and jobs; the
+**Built:** stages 0 to 10, 12, 15, 16, 17 and 18. The engine has everything the plan gives it: the loop, threads and jobs; the
 picture for one layer and sprite set, its changes by line, and the SuperGrafx's second set, windows and orders; the
 PSG with the game's music code; ADPCM and the sample voices; the music player over WAV and FLAC; input and saves; the
 drawing pipeline (images, draw lists, game shaders, meshes, overlays); every host and backend nativeshvc has, verified
@@ -27,7 +27,8 @@ section 10). No game has been converted, and converting one is not this project'
 conversion as its own branch in that game's repository once NativePCE says it is fully ready (section 10). The
 maintainer's rulings of 2026-11-30 on everything the audit left for him are in section 10.
 
-**What has been run, by platform and backend** (the record under each stage below has the numbers):
+**What has been run, by platform and backend, up to 1.2** (the record under each stage below has the numbers; what 1.3
+has been run on is stage 18's):
 
 | Platform, backend | Built | Checks run there | Seen in a window | Not run |
 |---|---|---|---|---|
@@ -1450,6 +1451,35 @@ Simulator's black screen "Fix it yes"; a second Linux machine, whose GPU works).
   `feature.py --prove` with the app, `modules.py --prove`, `kit.py --prove`, `draw.py --prove` (with `DXC`; without it
   its `mesh-size` plant does not build, as before), `inspect.py --prove`, `docs.py --prove`, `audit.py --prove`: every
   check passing, every plant failing. Both examples replayed to `8e4d43b60d2e24d6` and `a896abdcb13766ca`.
+
+**18. nativeshvc's work since the copy** (2026-12-29). The maintainer: "Update nativePCE to be up to date with all the
+enhancements and features of nativesvhc since nativepce's last work, including Cathode, the CRT simulation nativesvhc now
+includes." nativeshvc's commits from `c024932` (6.15) to `3398078` (6.41.3) were gone through one by one.
+
+- **Brought across:** picture shaders and Cathode; run-ahead; the local network; a list drawn into an image; a picture of
+  lists alone; smooth shades; the game's own sound; presses between two updates, the characters of the on-screen keyboard,
+  Android's background, haptics and the safe area; Sony's pads read from the device on Windows; Direct3D 11 where a
+  machine has no 12; the pace of pictures from when the display shows them; and the renderers' speed work (passes that
+  need no depth or samples without them, a picture of whole dots at its own size, textures sent once however often they
+  are written, tiles as rectangles on PowerVR).
+- **Made again for this console,** since its picture is not the SNES's: a line may be 256, 341 or 512 dots and change from
+  one to the next, so every pass of Cathode that looks at a neighbouring line finds its dots by place; the scene by its
+  dots is this engine's strips, with the SuperGrafx's second set and orders; smooth shades are of the backdrop's and the
+  border's palette entries by line; `mix` is at the device's own rate.
+- **Not brought, having nothing to answer to:** Mode 7, colour maths and its fixed-colour fade, interlace, brightness
+  between levels, a list placed among tile priorities (a tile has none here), `mix_fine`, `--sound-heard` and the
+  32,040 Hz sound path. nativeshvc had work not committed on that day; it is not here.
+- **Run on this Mac:** the scene suite, 0 failing, the COMPARE scenes byte for byte as before; `look.py` and `--sgx`;
+  `draw.py --prove` on Metal, and `draw.py` on MoltenVK; `cathode.py` at four sizes with HDR and the beam on Metal, every one of
+  its twelve plants failing, and at two sizes on MoltenVK; `ahead.py`; `parts.py`; `music.py`; `feature.py`; `modules.py`;
+  `inspect.py`; `kit.py`; `audit.py`; `docs.py`. Glowjar in a macOS window with Cathode and without, its own picture read back
+  and looked at.
+- **Built, with no warnings, and not run:** Glowjar for iOS, the iOS Simulator, Android, Windows with Direct3D 12 and 11,
+  and Windows with Vulkan. **Not built:** Linux. **Not seen:** HDR and the beam on a display; Direct3D 11 at all.
+- **Speed,** 1.2 and 1.3 measured one after the other on this Mac (`speed.py`, Release, Metal; the engine's own work a
+  picture on the game thread, then the render thread's, in ms, at 1920 x 1080): idle 0.003 to 0.004 and 0.27 to 0.16; tiles
+  0.010 to 0.009 and 1.04 to 0.14; the heavy scene 0.087 to 0.066 and 7.85 to 4.14; the SuperGrafx's second order 0.047 to 0.027
+  and 2.90 to 0.24; Glowjar 0.048 to 0.038 and 1.00 to 0.54; Driftwood 0.010 to 0.008 and 0.56 to 0.18.
 
 **After the engine:** Rondo of Blood's conversion, in its own repository, with its own plan. Converting a game is not
 NativePCE's domain (the maintainer, 2026-11-30: "I'll start the conversion as its own branch int hat repo when nativepce

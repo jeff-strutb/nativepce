@@ -16,7 +16,8 @@ the reconstructed System Cards, and what is mine there is CC0 1.0: see [cards/NO
 
 **Ready for a first game to be converted onto it, with known limits:** [docs/readiness.md](docs/readiness.md).
 
-The engine is at API 1.2. The picture, sound, music files, input, saves, the drawing pipeline, three optional
+The engine is at API 1.3, which brings across everything nativeshvc gained up to its own 6.41.3 that is not about the SNES
+(the plan, stage 18). The picture, sound, music files, input, saves, the drawing pipeline, three optional
 modules, the integration kit and two small example games are built. Its checks have been run on macOS, Windows and
 Linux, on Linux both on a software driver and on a real graphics card (through dzn, Vulkan over Direct3D 12); a test
 game has also been seen on the Android emulator, and the test game and an example seen and played on the iOS Simulator. The inspection tools, the speed measure and the audit of the source against its principles are built
@@ -26,8 +27,8 @@ everything still open is [docs/open.md](docs/open.md). The maintainer then ruled
 key is kept from a game while inspecting; the desktops say whether a keyboard is attached from what the system reports;
 the hardware rules still open stay documented guesses until he tests them on his own console
 ([docs/console-tests.md](docs/console-tests.md) lists the test ROMs to run first). The engine's own work a picture is
-held to nativeshvc's target, 30 us at the console's size; idle pictures meet it and busy ones do not yet (the plan,
-stage 16). The other System Cards' records are optional preservation, not needed by any game. No game has been
+held to nativeshvc's target, 30 us at the console's size; idle pictures meet it and the busiest do not (the plan,
+stages 16 and 18). The other System Cards' records are optional preservation, not needed by any game. No game has been
 converted to it, and converting one is not this project's work: a game's conversion is its own branch in that game's
 repository, begun once NativePCE says it is ready. The plan, [docs/native-engine-plan.md](docs/native-engine-plan.md),
 opens with what has and has not been run on each platform, and keeps the record of each stage.
@@ -47,7 +48,13 @@ Base 128.
   flips, priority and line limit, the 512-entry palette in the console's 9-bit colours, the three pixel widths and the
   border, as the PC Engine had them, at any picture size. Each becomes native geometry and GPU state at the window's
   own resolution: the layer and the sprites are instanced quads, priority is depth, the first sprite to show a pixel
-  keeps it by stencil. Nothing renders a console-sized picture. Backends: Metal, Vulkan and Direct3D 12.
+  keeps it by stencil. A picture all on whole dots, with nothing between them, is drawn at its own size and enlarged once,
+  the same to look at and cheaper. Backends: Metal, Vulkan, Direct3D 12, and Direct3D 11 where a machine has no 12.
+- **Cathode, a television** (`npce_picture_shader_set`): the finished picture shown through a simulated slot-mask CRT, made
+  from the game's own dots and layers rather than a finished window. Scanlines as beams whose width follows their light,
+  dithers and every-other-dot transparency run together as a set showed them, phosphor that fades, bloom, and the slots;
+  each line at its own pixel width; colours and brightness kept. It uses an HDR display's extra light by itself, and on
+  120 Hz and up draws the picture as a beam does, for sharper motion. Off unless a game turns it on.
 - **The SuperGrafx.** The second layer and sprite set, the two windows and their regions, and the three orders of the
   two sets; the two orders no depth can give are drawn by stencil, still in one pass.
 - **Changes by line,** from a table of values: the scroll, the layer and sprites on and off, the planes read, each
@@ -58,9 +65,11 @@ Base 128.
   and samples, and game shaders compiled for every backend at build time; and overlays, the game's UI over the picture
   in window pixels. A draw's alpha is how much of a pixel it covers, kept as a whole number of the pixel's samples;
   overlays are the one blended drawing.
+- **Lists as images and whole pictures.** A draw list drawn into an image on the GPU, for effects of several passes, and a
+  picture made of draw lists alone.
 - **Sound.** The PSG's six voices and more: the 32-step wave, noise, modulation, the balances and direct mode, worked
   out at their own counts with exact phase and band-limited to the device's own rate, with the game's music code on the
-  audio thread.
+  audio thread, or its own sound as plain PCM mixed in.
 - **ADPCM.** Voice samples decoded by the chip's rule at its sixteen rates or any other, with stop, play on, loop,
   volume and fade, as sample voices mixed with the PSG.
 - **Music from sound files.** A game brings its music as WAV or FLAC files, such as its CD audio ripped to FLAC, and the
@@ -69,6 +78,9 @@ Base 128.
 - **Input.** Every keyboard key; eight controllers, each with sixteen buttons, two sticks and two triggers; the pointer
   with its movement, buttons and wheel; ten fingers on a touch screen; each as the device has it. The game maps its pad,
   six-button pad, multitap or mouse onto them, and every device replays from a file.
+- **Run-ahead.** For a game that answers a press late: the engine steps it a few updates on for the picture alone and puts
+  everything back, so the answer shows sooner and the real game is unchanged.
+- **The local network.** Packets between copies of a game on one network, and options to try it on a bad one.
 - **Saves and game data.** Native files by name, written off the game's thread, whole or not at all, with the room left
   and the list of saves; in the system's save folder or, when the game asks, its own folder; and packaged assets.
 - **Full screen and the window.** The picture at its shape in any window; full screen switched by the player or the
@@ -158,7 +170,7 @@ tools/npce-find-hardware path/to/game/src
 tools/npce-build macos path/to/game
 ```
 
-Platforms: `headless`, `macos`, `ios`, `ios-simulator`, `android`, `windows` (Direct3D 12), `windows-vulkan`, `linux`.
+Platforms: `headless`, `macos`, `ios`, `ios-simulator`, `android`, `windows` (Direct3D 12, with 11 behind it), `windows-vulkan`, `linux`.
 
 Android needs `ANDROID_HOME` and `ANDROID_NDK_HOME`. Building a game with shaders needs `glslangValidator` and
 `spirv-cross` on the build machine, and `dxc` for Direct3D 12 (without it the Direct3D 12 shaders are left out with a
@@ -176,6 +188,11 @@ game --headless --updates N           N updates, one picture each, no real time
      --sound FILE                     16-bit stereo at 48,000 Hz (headless)
      --inspect FILE                   the engine's state, as text, each time F12 is pressed (docs/api.md 10)
      --inspect-at N[-M][,...]         and at these update numbers
+     --ahead N                        start with N steps of run-ahead, no more than the game's (docs/api.md 1.1)
+     --ahead-check                    hold each update against the step that guessed it; exit 1 if any differ
+     --state FILE                     a hash of the kept memory after each update
+     --real-time                      headless at the game's own rate, for two that play each other
+     --net-lag MS[,JITTER[,LOSS]]     what the network brings held back, and some of it lost (docs/api.md 8.1)
 ```
 
 Full screen: macOS's View menu or Control-Command-F; F11 or Alt+Enter on Windows and Linux.
@@ -197,12 +214,18 @@ the console's size: 84 scenes, 56 COMPARE (the engine must match), 4 DOCUMENT (a
 Beetle PCE) and 24 WITNESS (recorded, no verdict); sound is measured, never compared sample for sample. The others hold
 the picture at other window sizes (`look.py`), ADPCM and the music player (`music.py`), input, the replay and saves
 (`feature.py`), the modules against the card's own C (`modules.py`), the conversion guides (`kit.py`), the drawing
-pipeline (`draw.py`), the inspection (`tests/inspect/inspect.py`) and these documents (`tests/docs/docs.py`) to values
+pipeline (`draw.py`), Cathode (`cathode.py`), run-ahead (`ahead.py`), the parts that need no picture (`parts.py`: the
+network, the pace of pictures, Sony's controllers, a game's own sound), the inspection (`tests/inspect/inspect.py`) and these documents (`tests/docs/docs.py`) to values
 worked out by hand or to the record; `tests/audit/audit.py` holds the source to the principles and `tests/speed/speed.py`
 measures the engine's work per thread.
 Every call the API declares is held by a check, and every check has been shown able to fail on a fault planted for it.
 
 ## What has been run, and what has not
+
+The table is of the engine as it stood on 2026-11-30. **API 1.3** has been run on this project's Mac alone (2026-12-29): every suite on
+Metal; the scenes, `draw.py` and `cathode.py` on Vulkan through MoltenVK too; Glowjar with Cathode in a window. It builds for iOS, the iOS
+Simulator, Android and Windows (Direct3D 12 with 11, and Vulkan) with no warnings and has not been run on them, nor built on
+Linux; Direct3D 11 has never been run here, and neither HDR nor the beam has been looked at on a display.
 
 | Platform, backend | Built | Checks | Seen |
 |---|---|---|---|

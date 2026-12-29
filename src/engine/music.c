@@ -65,6 +65,7 @@ typedef struct Track {
     uint32_t rate, channels;
     uint64_t frames;
     int closing;
+    int ahead;                          /* a step ahead opened it (eng_music_undo) */
 } Track;
 
 typedef struct Filter {
@@ -259,6 +260,7 @@ npce_track npce_track_open(const char *asset)
         exit(70);
     snprintf(x->path, sizeof x->path, "%s", asset);
     x->dec[0] = d;
+    x->ahead = eng_ahead != 0;
     eng_dec_info(d, &x->rate, &x->channels, &x->frames);
     host_mutex_lock(lock);
     tracks[i] = x;
@@ -279,6 +281,8 @@ void npce_track_play(npce_track t, uint64_t from, int loop, uint64_t loop_from)
                    (unsigned long long)loop_from, (unsigned long long)x->frames);
         return;
     }
+    if (eng_ahead)
+        return;                         /* the real update plays it */
     c.kind = C_PLAY;
     c.gen = ++gen_next;
     c.id = t.id;
@@ -299,7 +303,7 @@ void npce_track_play(npce_track t, uint64_t from, int loop, uint64_t loop_from)
 void npce_track_stop(void)
 {
     Cmd c = { 0 };
-    if (!eng_on("npce_track_stop", ENG_GAME))
+    if (!eng_on("npce_track_stop", ENG_GAME) || eng_ahead)
         return;
     c.kind = C_PLAY;                    /* a play of nothing */
     c.gen = ++gen_next;
@@ -311,7 +315,7 @@ void npce_track_close(npce_track t)
 {
     static const char call[] = "npce_track_close";
     Track *x;
-    if (!eng_on(call, ENG_GAME) || !(x = track_of(call, t)))
+    if (!eng_on(call, ENG_GAME) || !(x = track_of(call, t)) || eng_ahead)
         return;
     if (stopped) {                      /* after the sound has stopped (a game's shutdown): closed here */
         eng_dec_close(x->dec[0]);
@@ -332,10 +336,24 @@ void npce_track_close(npce_track t)
     host_mutex_unlock(lock);
 }
 
+/* the tracks the steps ahead opened, closed: nothing has played them, as a play is the real update's alone */
+void eng_music_undo(void)
+{
+    int i;
+    host_mutex_lock(lock);
+    for (i = 1; i <= MAX_TRACKS; i++)
+        if (tracks[i] && tracks[i]->ahead) {
+            eng_dec_close(tracks[i]->dec[0]);
+            free(tracks[i]);
+            tracks[i] = NULL;
+        }
+    host_mutex_unlock(lock);
+}
+
 void npce_track_pause(int on)
 {
     Cmd c = { 0 };
-    if (!eng_on("npce_track_pause", ENG_GAME))
+    if (!eng_on("npce_track_pause", ENG_GAME) || eng_ahead)
         return;
     c.kind = C_PAUSE;
     c.on = on != 0;
@@ -345,7 +363,7 @@ void npce_track_pause(int on)
 void npce_track_volume(uint8_t volume)
 {
     Cmd c = { 0 };
-    if (!eng_on("npce_track_volume", ENG_GAME))
+    if (!eng_on("npce_track_volume", ENG_GAME) || eng_ahead)
         return;
     c.kind = C_VOLUME;
     c.v = volume;
@@ -355,7 +373,7 @@ void npce_track_volume(uint8_t volume)
 void npce_track_fade(uint8_t to, uint32_t ms)
 {
     Cmd c = { 0 };
-    if (!eng_on("npce_track_fade", ENG_GAME))
+    if (!eng_on("npce_track_fade", ENG_GAME) || eng_ahead)
         return;
     c.kind = C_FADE;
     c.v = to;

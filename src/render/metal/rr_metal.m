@@ -7,10 +7,13 @@
  * (rr_msl.h), compiled at start-up; a game's shaders are MSL too, compiled
  * when loaded. The multisampled targets are never kept past their pass, so
  * they take no memory where the GPU can do without (memoryless). The window
- * pass resolves straight into the drawable. One frame is in flight. A frame
- * read back (rr_read) is run again: the backend keeps a reference to the last
- * frame it ran, and its passes but the textures' are encoded again, the
- * window's into a texture.
+ * pass resolves straight into the drawable. Two frames are in flight, three on macOS:
+ * each has its own buffers (FRAMES), and a texture write is a blit from the
+ * frame's own upload buffer, in order on the GPU, never a write from the CPU
+ * into a texture the frame before may still be reading. A frame read back
+ * (rr_read) is run again: the backend keeps a reference to the last frame it
+ * ran, and its passes but the textures' are encoded again, the window's into
+ * a texture.
  */
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
@@ -27,8 +30,10 @@
 
 CAMetalLayer *host_metal_layer(void);
 void host_metal_layer_fit(int *w, int *h);
+void host_metal_layer_wide(int on);
 __attribute__((weak)) CAMetalLayer *host_metal_layer(void) { return nil; }
 __attribute__((weak)) void host_metal_layer_fit(int *w, int *h) { *w = *h = 0; }
+__attribute__((weak)) void host_metal_layer_wide(int on) { (void)on; }
 
 typedef struct { const void *vs; size_t vs_size; const void *fs; size_t fs_size; } Program;
 static const Program programs[RR_PROGRAMS] = { RR_PROGRAM_TABLE };
@@ -36,7 +41,17 @@ static const Program programs[RR_PROGRAMS] = { RR_PROGRAM_TABLE };
 #define MAX_TEXTURES 16384
 #define MAX_SHADERS 256
 #define DEPTH_FORMAT MTLPixelFormatDepth32Float_Stencil8
-#define UNUSED_FRAMES 120               /* a side target unused this many frames is let go */
+#define UNUSED_FRAMES 120               /* a side or light target unused this many frames is let go */
+/* frames in flight, each with its own buffers: on macOS as many as the layer has drawables at most (drawables_now) */
+#if TARGET_OS_IPHONE
+#define FRAMES 2
+#else
+#define FRAMES 3
+#endif
+
+/* what a pass draws into: a screen (the window's target or a side target: colour, depth and stencil), a texture of the
+   frame's, or a light target */
+enum { KIND_SCREEN, KIND_TEXTURE, KIND_LIGHT, KINDS };
 
 static id<MTLDevice> dev;
 static id<MTLCommandQueue> queue;
@@ -50,15 +65,19 @@ static id<MTLTexture> none_colour, none_index, none_array;
 #define SCREENS (1 + RR_SIDES)
 static id<MTLTexture> screen_ms[SCREENS], screen_ds[SCREENS], screen_res[SCREENS], read_tex;
 static int screen_samples[SCREENS];     /* the samples a side target was made with */
+static int screen_sized[SCREENS];       /* a side target made at a size of its own (rr_pass.width), not the window's */
 static int draw_all;                    /* RR_DRAW, read at rr_open: with no window, the window's pass is run too, into draw_tex */
 static id<MTLTexture> draw_tex;
 static int pass_samples, samples_have;  /* the screens' samples a pixel; the counts the device has (a bit each) */
 static int memoryless;
 static int windowed;                    /* drawn for a window's layer, not headless */
-static uint64_t screen_used[SCREENS], frame_no;
+static id<MTLTexture> light[RR_LIGHTS];
+static uint8_t light_fresh[RR_LIGHTS];  /* not drawn into yet */
+static uint64_t screen_used[SCREENS], light_used[RR_LIGHTS], frame_no;
 static const rr_frame *last_frame;      /* the last frame run, for rr_read: its owner leaves it whole until a later one is run */
 static float last_aspect;
-static id<MTLBuffer> ubuf, dbuf, rbuf;
+static id<MTLBuffer> ubufs[FRAMES], dbufs[FRAMES], sbufs[FRAMES], rbuf;
+static id<MTLBuffer> ubuf, dbuf;        /* the last frame's: its uniforms and words, which a read of it uses too */
 static id<MTLSamplerState> sampler, filtered, bordered;   /* at texels; filtered repeating; filtered, transparent outside */
 static int last_w, last_h, ever;
 
@@ -83,7 +102,7 @@ int rr_open(void)
         CAMetalLayer *ml;
         int k;
         /* first, so that rr_close can let go of whatever is made if a later step fails */
-        inflight = dispatch_semaphore_create(1);
+        inflight = dispatch_semaphore_create(FRAMES);
         dev = MTLCreateSystemDefaultDevice();
         if (!dev) {
             rr_close();
@@ -100,12 +119,12 @@ int rr_open(void)
             const char *e = getenv("RR_DRAW");
             draw_all = e && *e && strcmp(e, "0");
         }
-        /* the samples the screens have: 8 where the device has them, else 4 */
+        /* the samples the screens have: 4 where the device has them (8 doubles the bandwidth of every window-sized target on a GPU that keeps its samples in memory), else fewer */
         samples_have = 1;
         for (k = 2; k <= 16; k *= 2)
             if ([dev supportsTextureSampleCount:(NSUInteger)k])
                 samples_have |= k;
-        pass_samples = samples_have & 8 ? 8 : samples_have & 4 ? 4 : samples_have & 2 ? 2 : 1;
+        pass_samples = samples_have & 4 ? 4 : samples_have & 2 ? 2 : 1;
         for (k = 0; k < RR_PROGRAMS; k++) {
             vfn[k] = function_of((const char *)programs[k].vs, "a program's vertex stage");
             ffn[k] = function_of((const char *)programs[k].fs, "a program's fragment stage");
@@ -157,11 +176,14 @@ void rr_close(void)
     int k;
     if (!inflight)
         return;
-    dispatch_semaphore_wait(inflight, DISPATCH_TIME_FOREVER);
+    for (k = 0; k < FRAMES; k++)
+        dispatch_semaphore_wait(inflight, DISPATCH_TIME_FOREVER);
     for (k = 0; k < MAX_TEXTURES; k++)
         tex[k] = nil;
     for (k = 0; k < SCREENS; k++)
         screen_ms[k] = screen_ds[k] = screen_res[k] = nil;
+    for (k = 0; k < RR_LIGHTS; k++)
+        light[k] = nil;
     for (k = 0; k < MAX_SHADERS; k++)
         game_fns[k] = nil;
     for (k = 0; k < RR_PROGRAMS; k++)
@@ -169,6 +191,8 @@ void rr_close(void)
     read_tex = draw_tex = nil;
     none_colour = none_index = none_array = nil;
     ubuf = dbuf = rbuf = nil;
+    for (k = 0; k < FRAMES; k++)
+        ubufs[k] = dbufs[k] = sbufs[k] = nil;
     pipes = dss = nil;
     sampler = filtered = bordered = nil;
     queue = nil;
@@ -177,6 +201,7 @@ void rr_close(void)
     /* everything as before the first rr_open, so another opens soundly */
     memset(tex_format, 0, sizeof tex_format);
     memset(screen_used, 0, sizeof screen_used);
+    memset(light_used, 0, sizeof light_used);
     memset(screen_samples, 0, sizeof screen_samples);
     pass_samples = samples_have = draw_all = 0;
     memoryless = windowed = 0;
@@ -184,12 +209,14 @@ void rr_close(void)
     last_aspect = 0;
     frame_no = 0;
     last_w = last_h = 0;
-    dispatch_semaphore_signal(inflight);
+    for (k = 0; k < FRAMES; k++)
+        dispatch_semaphore_signal(inflight);     /* as made: libdispatch lets none go below its first count */
     inflight = nil;
 }
 
 const char *rr_name(void) { return "metal"; }
 int rr_depth_own(void) { return 1; }      /* Depth32Float is the frame's depth already */
+int rr_depth_float(void) { return 1; }    /* Depth32Float_Stencil8 */
 int rr_samples(void) { return pass_samples ? pass_samples : 4; }
 int rr_samples_at_most(int n)
 {
@@ -199,13 +226,14 @@ int rr_samples_at_most(int n)
             return c;
     return 1;
 }
-const char *rr_shader_ext(void) { return "metal"; }
+/* a game's shaders compiled as it was built (tools/npce-shaders: a Metal library); the source where a package has only that */
+const char *rr_shader_ext(void) { return "metallib"; }
+const char *rr_shader_ext_source(void) { return "metal"; }
 
 static MTLPixelFormat format_of(int f) { return f == RR_R8U ? MTLPixelFormatR8Uint : f == RR_R32U ? MTLPixelFormatR32Uint : MTLPixelFormatBGRA8Unorm; }
 static int bytes_of(int f) { return f == RR_R8U ? 1 : 4; }
 
-/* a texture just made reads 0 until written (rr.h): written with zeros (it is the CPU's to write, as every write here
-   is) */
+/* a texture just made reads 0 until written (rr.h): written with zeros (from the CPU: it is no frame's yet) */
 static void zero_new(id<MTLTexture> t, int format)
 {
     static uint8_t *zero;
@@ -220,9 +248,24 @@ static void zero_new(id<MTLTexture> t, int format)
     [t replaceRegion:MTLRegionMake2D(0, 0, t.width, t.height) mipmapLevel:0 withBytes:zero bytesPerRow:(NSUInteger)row];
 }
 
-static void apply_texops(const rr_frame *f)
+static id<MTLBuffer> buffer_fit(id<MTLBuffer> b, size_t bytes);
+
+/* a write's rows in the upload buffer: at a place of 256 bytes, each row a whole number of words (Metal's least on macOS) */
+static size_t write_pitch(const rr_tex_op *o, int format) { return ((size_t)o->w * (size_t)bytes_of(format) + 3) / 4 * 4; }
+
+/* the frame's textures made (zeroed from here: a texture just made is no frame's yet) and written: each write copied into
+   this frame's upload buffer `*sb` and blitted from it in cb, before the passes, after what the frame before did with it */
+static void apply_texops(const rr_frame *f, id<MTLCommandBuffer> cb, id<MTLBuffer> __strong *sb)
 {
-    size_t i;
+    size_t i, need = 0, at = 0;
+    id<MTLBlitCommandEncoder> b = nil;
+    for (i = 0; i < f->ntexops; i++) {
+        const rr_tex_op *o = &f->texops[i];
+        if (o->op == RR_TEX_WRITE)
+            need += 256 + write_pitch(o, RR_R32U) * o->h;
+    }
+    if (need)
+        *sb = buffer_fit(*sb, need);
     for (i = 0; i < f->ntexops; i++) {
         const rr_tex_op *o = &f->texops[i];
         if (o->id >= MAX_TEXTURES) {
@@ -232,8 +275,8 @@ static void apply_texops(const rr_frame *f)
         if (o->op == RR_TEX_CREATE) {
             MTLTextureDescriptor *td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format_of(o->format) width:o->w height:o->h
                                                                                          mipmapped:NO];
-            /* the default storage: it is written from here (replaceRegion) */
-            td.usage = MTLTextureUsageShaderRead;
+            /* the default storage: it is zeroed from here (replaceRegion) */
+            td.usage = MTLTextureUsageShaderRead | (o->flags & RR_TEX_TARGET ? MTLTextureUsageRenderTarget : 0);
             tex[o->id] = [dev newTextureWithDescriptor:td];
             tex_format[o->id] = o->format;
             if (tex[o->id])
@@ -241,17 +284,30 @@ static void apply_texops(const rr_frame *f)
         } else if (tex[o->id] && ((uint64_t)o->x + o->w > tex[o->id].width || (uint64_t)o->y + o->h > tex[o->id].height || !o->w || !o->h)) {
             fprintf(stderr, "rr: metal: a write past texture %u's edge left out\n", o->id);
         } else if (tex[o->id]) {
-            [tex[o->id] replaceRegion:MTLRegionMake2D(o->x, o->y, o->w, o->h) mipmapLevel:0 withBytes:f->upload + o->at
-                          bytesPerRow:(NSUInteger)o->w * (NSUInteger)bytes_of(tex_format[o->id])];
+            size_t row = (size_t)o->w * (size_t)bytes_of(tex_format[o->id]), pitch = write_pitch(o, tex_format[o->id]);
+            uint32_t y;
+            at = (at + 255) / 256 * 256;
+            if (pitch == row)
+                memcpy((char *)[*sb contents] + at, f->upload + o->at, row * o->h);
+            else
+                for (y = 0; y < o->h; y++)
+                    memcpy((char *)[*sb contents] + at + y * pitch, f->upload + o->at + y * row, row);
+            if (!b)
+                b = [cb blitCommandEncoder];
+            [b copyFromBuffer:*sb sourceOffset:at sourceBytesPerRow:pitch sourceBytesPerImage:pitch * o->h sourceSize:MTLSizeMake(o->w, o->h, 1)
+                    toTexture:tex[o->id] destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(o->x, o->y, 0)];
+            at += pitch * o->h;
         }
     }
+    if (b)
+        [b endEncoding];
 }
 
 /* a target of w x h; one never kept past its pass takes no memory where the GPU allows */
 static id<MTLTexture> target(id<MTLTexture> t, MTLPixelFormat f, int w, int h, int samples, MTLTextureUsage u, int transient)
 {
     MTLTextureDescriptor *td;
-    if (t && (int)t.width == w && (int)t.height == h)
+    if (t && (int)t.width == w && (int)t.height == h && t.pixelFormat == f)
         return t;
     td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:f width:(NSUInteger)w height:(NSUInteger)h mipmapped:NO];
     td.usage = u;
@@ -267,6 +323,11 @@ static id<MTLTexture> target(id<MTLTexture> t, MTLPixelFormat f, int w, int h, i
     return [dev newTextureWithDescriptor:td];
 }
 
+/* the window of the frame being encoded is of floats (rr_window.h rr_glow): the pass and the pipeline of a
+   picture shader's last program, the one program ever drawn into such a window */
+static int win_wide;
+static MTLPixelFormat window_format(void) { return win_wide ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm; }
+
 /* blending: every target is a colour one */
 static void blend_of(MTLRenderPipelineColorAttachmentDescriptor *a, int blend)
 {
@@ -277,10 +338,12 @@ static void blend_of(MTLRenderPipelineColorAttachmentDescriptor *a, int blend)
     a.destinationRGBBlendFactor = a.destinationAlphaBlendFactor = MTLBlendFactorOneMinusSourceAlpha;
 }
 
-/* a draw's pipeline into a screen (the window's target or a side target): colour, depth and stencil, `samples` a pixel */
-static id<MTLRenderPipelineState> pipe_of(const rr_cmd *c, int samples)
+/* a draw's pipeline into a target of a kind: a screen's with depth and stencil, `samples` a pixel */
+static id<MTLRenderPipelineState> pipe_of(const rr_cmd *c, int kind, int samples)
 {
-    NSNumber *key = @((uint64_t)c->program | (uint64_t)c->shader << 8 | (uint64_t)c->blend << 24 | (uint64_t)samples << 40);
+    int glows = win_wide && kind == KIND_SCREEN && rr_picture_shader_last(c->program);
+    NSNumber *key = @((uint64_t)c->program | (uint64_t)c->shader << 8 | (uint64_t)c->blend << 24 | (uint64_t)kind << 32 | (uint64_t)glows << 39 |
+                      (uint64_t)samples << 40);
     id found = pipes[key];
     MTLRenderPipelineDescriptor *d;
     NSError *err = nil;
@@ -293,11 +356,13 @@ static id<MTLRenderPipelineState> pipe_of(const rr_cmd *c, int samples)
         d = [MTLRenderPipelineDescriptor new];
         d.vertexFunction = vfn[c->program];
         d.fragmentFunction = fs;
-        d.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
+        d.colorAttachments[0].pixelFormat = glows ? window_format() : kind == KIND_LIGHT ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
         blend_of(d.colorAttachments[0], c->blend);
-        d.depthAttachmentPixelFormat = DEPTH_FORMAT;
-        d.stencilAttachmentPixelFormat = DEPTH_FORMAT;
-        d.rasterSampleCount = (NSUInteger)samples;
+        if (kind == KIND_SCREEN) {
+            d.depthAttachmentPixelFormat = DEPTH_FORMAT;
+            d.stencilAttachmentPixelFormat = DEPTH_FORMAT;
+            d.rasterSampleCount = (NSUInteger)samples;
+        }
         p = [dev newRenderPipelineStateWithDescriptor:d error:&err];
         if (!p)
             fprintf(stderr, "rr: metal: pipeline %u: %s\n", c->program, [[err description] UTF8String]);
@@ -309,9 +374,10 @@ static id<MTLRenderPipelineState> pipe_of(const rr_cmd *c, int samples)
 }
 
 /* greater: the pass keeps nearer as greater (rr_pass.depth_greater) */
-static id<MTLDepthStencilState> ds_of(const rr_cmd *c, int greater)
+static id<MTLDepthStencilState> ds_of(const rr_cmd *c, int kind, int greater)
 {
-    uint32_t k = (uint32_t)c->depth | (uint32_t)c->stencil << 4 | (uint32_t)c->read_mask << 8 | (uint32_t)c->write_mask << 16 |
+    int depth = kind == KIND_SCREEN ? c->depth : RR_DEPTH_OFF, stencil = kind == KIND_SCREEN ? c->stencil : RR_STENCIL_OFF;
+    uint32_t k = (uint32_t)depth | (uint32_t)stencil << 4 | (uint32_t)c->read_mask << 8 | (uint32_t)c->write_mask << 16 |
                  (uint32_t)(greater != 0) << 24;
     NSNumber *key = @(k);
     id found = dss[key];
@@ -322,11 +388,13 @@ static id<MTLDepthStencilState> ds_of(const rr_cmd *c, int greater)
     d = [MTLDepthStencilDescriptor new];
     d.depthCompareFunction = MTLCompareFunctionAlways;
     d.depthWriteEnabled = NO;
-    if (c->depth == RR_DEPTH_LEQUAL || c->depth == RR_DEPTH_KEEP) {
+    if (depth == RR_DEPTH_LEQUAL || depth == RR_DEPTH_KEEP) {
         d.depthCompareFunction = greater ? MTLCompareFunctionGreaterEqual : MTLCompareFunctionLessEqual;
-        d.depthWriteEnabled = c->depth == RR_DEPTH_LEQUAL;
+        d.depthWriteEnabled = depth == RR_DEPTH_LEQUAL;
+    } else if (depth == RR_DEPTH_SET) {
+        d.depthWriteEnabled = YES;
     }
-    if (c->stencil != RR_STENCIL_OFF) {
+    if (stencil != RR_STENCIL_OFF) {
         MTLStencilDescriptor *st = [MTLStencilDescriptor new];
         st.readMask = c->read_mask;
         st.writeMask = c->write_mask;
@@ -334,14 +402,14 @@ static id<MTLDepthStencilState> ds_of(const rr_cmd *c, int greater)
         st.depthFailureOperation = MTLStencilOperationKeep;
         st.depthStencilPassOperation = MTLStencilOperationKeep;
         st.stencilCompareFunction = MTLCompareFunctionEqual;
-        if (c->stencil == RR_STENCIL_EQUAL_INC) {
+        if (stencil == RR_STENCIL_EQUAL_INC) {
             st.depthFailureOperation = MTLStencilOperationIncrementClamp;
             st.depthStencilPassOperation = MTLStencilOperationIncrementClamp;
-        } else if (c->stencil == RR_STENCIL_SET) {
+        } else if (stencil == RR_STENCIL_SET) {
             st.stencilCompareFunction = MTLCompareFunctionAlways;
             st.depthFailureOperation = MTLStencilOperationReplace;
             st.depthStencilPassOperation = MTLStencilOperationReplace;
-        } else if (c->stencil == RR_STENCIL_EQUAL_SET) {
+        } else if (stencil == RR_STENCIL_MARK) {
             st.depthStencilPassOperation = MTLStencilOperationReplace;
         }
         d.frontFaceStencil = st;
@@ -362,11 +430,13 @@ static id<MTLTexture> slot_texture(int32_t t, int slot)
     id<MTLTexture> r = nil;
     if (t <= RR_TEX_SIDE0 && t > RR_TEX_SIDE0 - RR_SIDES)
         r = screen_res[1 + (RR_TEX_SIDE0 - t)];
+    else if (t <= RR_TEX_LIGHT0 && t > RR_TEX_LIGHT0 - RR_LIGHTS)
+        r = light_fresh[RR_TEX_LIGHT0 - t] ? none_colour : light[RR_TEX_LIGHT0 - t];
     else if (t > 0 && t < MAX_TEXTURES)
         r = tex[t];
     if (r) {
         int array = r.textureType == MTLTextureType2DArray;
-        int integer = r.pixelFormat != MTLPixelFormatBGRA8Unorm;
+        int integer = r.pixelFormat != MTLPixelFormatBGRA8Unorm && r.pixelFormat != MTLPixelFormatRGBA16Float;
         if (slot < 3 || slot >= 9 ? !array && !integer : slot < 6 ? !array && integer : array && !integer)
             return r;
         if (said != frame_no) {
@@ -384,52 +454,92 @@ static id<MTLBuffer> buffer_fit(id<MTLBuffer> b, size_t bytes)
     return [dev newBufferWithLength:bytes * 2 options:MTLResourceStorageModeShared];
 }
 
-/* the screen (screen_ms's index) a pass target is: the window's, a side target */
-static int screen_at(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE ? 1 + (int)(ps->layer % RR_SIDES) : 0; }
+/* the screen (screen_ms's index) a pass target is: the window's, a side target; -1 none (a texture, a light target) */
+static int screen_at(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE ? 1 + (int)(ps->layer % RR_SIDES) : ps->target == RR_TARGET_WINDOW ? 0 : -1; }
 
-/* the samples a pixel of what a pass draws into has: the window's, a side target's own */
-static int pass_n(const rr_pass *ps) { return screen_at(ps) == 0 ? pass_samples : (int)ps->samples; }
+/* a side target with a size of its own: it feeds textures, and runs as a texture's pass does (rr.h) */
+static int sized(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE && ps->width && ps->height; }
+/* whether a pass is left out: a texture's (and a sized side target's) when the frame is run again for a read, the others
+   without `window` */
+static int pass_out(const rr_pass *ps, int window, int again) { return ps->target == RR_TARGET_TEXTURE || sized(ps) ? again : !window; }
 
-/* the window-sized targets the passes draw into, made at this size, and only
-   while passes use them (`window`: the passes run, the window's pass with a
-   drawable or a texture to draw into); one not drawn into is let go when long
-   unused, or no longer the window's size, and reads of it read nothing */
-static void targets_fit(const rr_frame *f, int w, int h, int window)
+/* the samples a pixel of what a pass draws into has: the window's, a side target's own, a texture's or a light target's 1 */
+static int pass_n(const rr_pass *ps)
 {
-    int k, used[SCREENS] = { 0 }, count[SCREENS] = { 0 };
+    int sc = screen_at(ps);
+    return sc < 0 ? 1 : sc == 0 ? (ps->samples == 1 ? 1 : pass_samples) : (int)ps->samples;
+}
+
+/* the targets the passes that run draw into (pass_out), made at this size or their own; one not drawn into is let go when
+   long unused, or no longer the window's size, and reads of it read nothing */
+static void targets_fit(const rr_frame *f, int w, int h, int window, int again)
+{
+    int k, used[SCREENS] = { 0 }, count[SCREENS] = { 0 }, tw[SCREENS] = { 0 }, th[SCREENS] = { 0 };
     size_t p;
-    for (p = 0; p < f->npasses && window; p++) {
-        int sc = screen_at(&f->passes[p]);
-        used[sc] = 1;
-        count[sc] = pass_n(&f->passes[p]);
+    for (p = 0; p < f->npasses; p++) {
+        const rr_pass *ps = &f->passes[p];
+        int sc = screen_at(ps);
+        if (pass_out(ps, window, again))
+            continue;
+        if (sc >= 0) {
+            used[sc] = 1;
+            count[sc] = pass_n(ps);
+            tw[sc] = sized(ps) ? (int)ps->width : w;
+            th[sc] = sized(ps) ? (int)ps->height : h;
+        } else if (ps->target == RR_TARGET_LIGHT && ps->layer < RR_LIGHTS && ps->width && ps->height) {
+            id<MTLTexture> was = light[ps->layer];
+            light[ps->layer] = target(was, MTLPixelFormatRGBA16Float, (int)ps->width, (int)ps->height, 1, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead, 0);
+            light_fresh[ps->layer] |= light[ps->layer] != was;
+            light_used[ps->layer] = frame_no;
+        }
     }
+    for (k = 0; k < RR_LIGHTS; k++)
+        if (light[k] && frame_no - light_used[k] > UNUSED_FRAMES)
+            light[k] = nil;
     for (k = 0; k < SCREENS; k++) {
         if (used[k]) {
             int n = count[k];
             if (screen_ds[k] && screen_samples[k] != n)
                 screen_ms[k] = screen_ds[k] = screen_res[k] = nil;      /* made again at the samples a side target now has */
             screen_samples[k] = n;
+            screen_sized[k] = tw[k] != w || th[k] != h;
             if (n > 1)
-                screen_ms[k] = target(screen_ms[k], MTLPixelFormatBGRA8Unorm, w, h, n, MTLTextureUsageRenderTarget, 1);
+                screen_ms[k] = target(screen_ms[k], k == 0 ? window_format() : MTLPixelFormatBGRA8Unorm, tw[k], th[k], n, MTLTextureUsageRenderTarget, 1);
             else
                 screen_ms[k] = nil;
-            screen_ds[k] = target(screen_ds[k], DEPTH_FORMAT, w, h, n, MTLTextureUsageRenderTarget, 1);
+            screen_ds[k] = target(screen_ds[k], DEPTH_FORMAT, tw[k], th[k], n, MTLTextureUsageRenderTarget, 1);
             if (k != 0)
-                screen_res[k] = target(screen_res[k], MTLPixelFormatBGRA8Unorm, w, h, 1, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead, 0);
+                screen_res[k] = target(screen_res[k], MTLPixelFormatBGRA8Unorm, tw[k], th[k], 1, MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead, 0);
             screen_used[k] = frame_no;
-        } else if (screen_ds[k] && (frame_no - screen_used[k] > UNUSED_FRAMES || (int)screen_ds[k].width != w || (int)screen_ds[k].height != h)) {
-            /* not drawn into this frame: let go when long unused, or when no longer the window's size */
+        } else if (screen_ds[k] && (frame_no - screen_used[k] > UNUSED_FRAMES ||
+                                    (!screen_sized[k] && ((int)screen_ds[k].width != w || (int)screen_ds[k].height != h)))) {
+            /* not drawn into this frame: let go when long unused, or when no longer the window's size (one of its own size
+               is kept: a frame run again for a read leaves it out, and it is what it was) */
             screen_ms[k] = screen_ds[k] = screen_res[k] = nil;
         }
     }
 }
 
-/* a pass's target: its texture (the window's, `win`) and whether it can be drawn into */
-static int pass_target(const rr_pass *ps, id<MTLTexture> win, id<MTLTexture> *to)
+/* a pass's target: its kind, its texture (the window's, `win`) and whether it can be drawn into */
+static int pass_target(const rr_pass *ps, id<MTLTexture> win, int *kind, id<MTLTexture> *to)
 {
     int k = screen_at(ps);
-    *to = k == 0 ? win : screen_res[k];
-    return screen_ds[k] != nil && (screen_samples[k] <= 1 || screen_ms[k] != nil) && *to != nil;
+    *to = nil;
+    if (k >= 0) {
+        *kind = KIND_SCREEN;
+        *to = k == 0 ? win : screen_res[k];
+        return screen_ds[k] != nil && (screen_samples[k] <= 1 || screen_ms[k] != nil) && *to != nil;
+    }
+    if (ps->target == RR_TARGET_LIGHT) {
+        *to = ps->layer < RR_LIGHTS ? light[ps->layer] : nil;
+        *kind = KIND_LIGHT;
+        return *to != nil;
+    }
+    /* a texture not made to be drawn into is no target */
+    *kind = KIND_TEXTURE;
+    if (ps->texture < MAX_TEXTURES && tex[ps->texture] && (tex[ps->texture].usage & MTLTextureUsageRenderTarget))
+        *to = tex[ps->texture];
+    return *to != nil;
 }
 
 /* the layer is the host's for good: nothing kept on a window that went */
@@ -445,9 +555,10 @@ static int has_window(const rr_frame *f)
     return 0;
 }
 
-/* the frame's passes encoded, when `window` (none run without it). The window's resolves into the drawable of `ml`,
+/* the frame's passes encoded: a texture's (and a sized side target's) but when run `again` for a read, the others when
+   `window`. The window's resolves into the drawable of `ml`,
    taken when its pass comes (*shown, if one of this size is there; with none, no window pass runs), else into `win` */
-static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, float aspect, int window, CAMetalLayer *ml,
+static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, float aspect, int window, int again, CAMetalLayer *ml,
                    id<MTLTexture> win, id<CAMetalDrawable> *shown)
 {
     size_t i, p;
@@ -457,18 +568,18 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
         MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
         id<MTLRenderCommandEncoder> e;
         id<MTLTexture> to;
-        int tw, th, vx, vy, vw, vh, sc = screen_at(ps);
-        if (!window)
+        int kind, tw, th, vx, vy, vw, vh, sc = screen_at(ps);
+        if (pass_out(ps, window, again))
             continue;
         if (ps->target == RR_TARGET_WINDOW && ml) {
             /* shown only when a drawable of this size is there; paced only when shown */
             id<CAMetalDrawable> dr = [ml nextDrawable];
-            if (!dr || (int)[dr texture].width != ow || (int)[dr texture].height != oh)
+            if (!dr || (int)[dr texture].width != ow || (int)[dr texture].height != oh || [dr texture].pixelFormat != window_format())
                 continue;
             *shown = dr;
             win = [dr texture];
         }
-        if (!pass_target(ps, win, &to)) {
+        if (!pass_target(ps, win, &kind, &to)) {
             if (ps->count)
                 fprintf(stderr, "rr: metal: a pass into no target (%u, layer %u) left out\n", ps->target, ps->layer);
             continue;
@@ -477,10 +588,12 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
         th = (int)to.height;
         /* the view: the frame's units shown at their aspect, centred in this target; a
            window-sized target with no window and no RR_SIZE is the units themselves, filled */
-        rr_view(aspect, tw, th, &vx, &vy, &vw, &vh);
+        rr_view(ps->target == RR_TARGET_TEXTURE ? f->aspect : aspect, tw, th, &vx, &vy, &vw, &vh);
+        if (ps->round && vx <= 0 && vy <= 0 && vx + vw >= tw && vy + vh >= th)
+            continue;
         rp.colorAttachments[0].loadAction = MTLLoadActionClear;
         rp.colorAttachments[0].clearColor = MTLClearColorMake(ps->clear[0], ps->clear[1], ps->clear[2], ps->clear[3]);
-        if (screen_ms[sc]) {
+        if (sc >= 0 && screen_ms[sc]) {
             rp.colorAttachments[0].texture = screen_ms[sc];
             rp.colorAttachments[0].storeAction = MTLStoreActionMultisampleResolve;
             rp.colorAttachments[0].resolveTexture = to;
@@ -488,25 +601,30 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
             rp.colorAttachments[0].texture = to;            /* one sample: drawn straight into its texture */
             rp.colorAttachments[0].storeAction = MTLStoreActionStore;
         }
-        rp.depthAttachment.texture = screen_ds[sc];
-        rp.depthAttachment.loadAction = MTLLoadActionClear;
-        rp.depthAttachment.clearDepth = ps->depth_own ? (double)ps->depth_clear : 1.0;
-        rp.depthAttachment.storeAction = MTLStoreActionDontCare;
-        rp.stencilAttachment.texture = screen_ds[sc];
-        rp.stencilAttachment.loadAction = MTLLoadActionClear;
-        rp.stencilAttachment.clearStencil = 0;
-        rp.stencilAttachment.storeAction = MTLStoreActionDontCare;
+        if (sc >= 0) {
+            rp.depthAttachment.texture = screen_ds[sc];
+            rp.depthAttachment.loadAction = MTLLoadActionClear;
+            rp.depthAttachment.clearDepth = ps->depth_own ? (double)ps->depth_clear : ps->depth_greater ? 0.0 : 1.0;
+            rp.depthAttachment.storeAction = MTLStoreActionDontCare;
+            rp.stencilAttachment.texture = screen_ds[sc];
+            rp.stencilAttachment.loadAction = MTLLoadActionClear;
+            rp.stencilAttachment.clearStencil = 0;
+            rp.stencilAttachment.storeAction = MTLStoreActionDontCare;
+        }
+        if (kind == KIND_LIGHT)
+            light_fresh[ps->layer] = 0;
         e = [cb renderCommandEncoderWithDescriptor:rp];
         for (i = ps->first; i < ps->first + ps->count; i++) {
             const rr_cmd *c = &f->cmds[i];
-            id<MTLRenderPipelineState> pl = pipe_of(c, pass_n(ps));
+            size_t block = again && rr_picture_shader_last(c->program) ? f->nuniforms : c->uniform;    /* read, it is not wide */
+            id<MTLRenderPipelineState> pl = pipe_of(c, kind, kind == KIND_SCREEN ? pass_n(ps) : 1);
             MTLViewport vp;
             MTLScissorRect scr = { 0, 0, (NSUInteger)tw, (NSUInteger)th };
             int view = c->space == RR_SPACE_VIEW;
             if (!pl || !c->vertices || !c->instances)
                 continue;
             [e setRenderPipelineState:pl];
-            [e setDepthStencilState:ds_of(c, ps->depth_own && ps->depth_greater)];
+            [e setDepthStencilState:ds_of(c, kind, kind == KIND_SCREEN && ps->depth_greater)];
             [e setStencilReferenceValue:c->ref];
             /* the front's winding as the draw's view has it: Metal judges it in clip space, y up, which the engine's programs draw
                upright (rr.h: clip y up, no turn or mirror here), so counter-clockwise there is counter-clockwise in the view */
@@ -514,10 +632,13 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
             [e setFrontFacingWinding:c->front_ccw ? MTLWindingCounterClockwise : MTLWindingClockwise];
             /* positive bias is nearer: added to the depth where nearer is greater, taken from it where less */
             {
-                int up = ps->depth_own && ps->depth_greater;
+                int up = ps->depth_greater;
                 [e setDepthBias:(c->bias != 0.0f ? (up ? c->bias : -c->bias) : 0.0f) slopeScale:(c->slope != 0.0f ? (up ? c->slope : -c->slope) : 0.0f) clamp:0.0f];
             }
-            vp = view ? (MTLViewport){ vx, vy, vw, vh, 0, 1 } : (MTLViewport){ 0, 0, tw, th, 0, 1 };
+            {
+                double far = c->depth_max > 0.0f ? (double)c->depth_max : 1.0;
+                vp = view ? (MTLViewport){ vx, vy, vw, vh, 0, far } : (MTLViewport){ 0, ps->down, tw, th, 0, far };
+            }
             [e setViewport:vp];
             if (c->scissor) {
                 /* the rectangle in the draw's own units: the frame's in view space, target pixels else */
@@ -529,13 +650,13 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
                 scr = (MTLScissorRect){ (NSUInteger)x0, (NSUInteger)y0, (NSUInteger)(x1 - x0), (NSUInteger)(y1 - y0) };
             }
             [e setScissorRect:scr];
-            [e setVertexBuffer:ubuf offset:(NSUInteger)c->uniform * 256 atIndex:0];
-            [e setFragmentBuffer:ubuf offset:(NSUInteger)c->uniform * 256 atIndex:0];
+            [e setVertexBuffer:ubuf offset:(NSUInteger)block * 256 atIndex:0];
+            [e setFragmentBuffer:ubuf offset:(NSUInteger)block * 256 atIndex:0];
             [e setVertexBuffer:dbuf offset:0 atIndex:1];
             [e setFragmentBuffer:dbuf offset:0 atIndex:1];
             for (k = 0; k < RR_TEX_SLOTS; k++) {
                 id<MTLTexture> t = slot_texture(c->tex[k], k);
-                id<MTLSamplerState> sm = k == 1 || k == 6 ? filtered : k == 2 || (k >= 7 && k < 9) ? bordered : sampler;
+                id<MTLSamplerState> sm = k == 1 || k == 6 ? filtered : k == 2 || (k >= 7 && k < 10) ? bordered : sampler;
                 [e setVertexTexture:t atIndex:(NSUInteger)(2 + k)];
                 [e setFragmentTexture:t atIndex:(NSUInteger)(2 + k)];
                 [e setVertexSamplerState:sm atIndex:(NSUInteger)(2 + k)];
@@ -550,8 +671,18 @@ static void encode(id<MTLCommandBuffer> cb, const rr_frame *f, int ow, int oh, f
 /* What the display did with the pictures shown (from Metal's presented handler, on its own thread): the host clock's
    time of the newest one it showed, and how many shown in a row it did not (a covered window: nothing on screen) */
 static _Atomic unsigned unseen;
-#define UNSEEN_UNPACED 3
-#define DRAWABLES 2                     /* the layer's drawables (CAMetalLayer's own is 3) */                /* so many not seen in a row: the pictures are not paced by the display */
+#define UNSEEN_UNPACED 3                /* so many not seen in a row: the pictures are not paced by the display */
+
+/* The layer's drawables. On macOS two, one picture waiting behind the one on screen (CAMetalLayer's own is 3). On iOS
+   three, CAMetalLayer's own: there a picture handed on is on screen two refreshes later, not one, so a drawable is held
+   for three refreshes (handed on, the refresh after, on screen) and two came free only every second refresh, the
+   pictures 30 a second at 60 Hz whatever the frame cost (an iPhone 15 Pro Max, 2026-11-30: a title screen with no 3D
+   30.0 a second, the render thread waiting 32.6 ms of each 33.3 for its drawable). */
+#if TARGET_OS_IPHONE
+#define DRAWABLES 3
+#else
+#define DRAWABLES 2
+#endif
 
 /* NPCE_DEV_PRESENT_LOG=FILE, the developer's: a line a picture shown, as the display showed it: the game update it
    was drawn after, its between, the host clock's time it was handed to Metal and the time it was on screen (0: not
@@ -560,9 +691,35 @@ static _Atomic unsigned unseen;
 /* the iOS Simulator's SDK has no presented handler (addPresentedHandler:, presentedTime): every picture shown is
    taken as seen, so it is paced by the display (nextDrawable waits for it), as before the handler was watched */
 static void present_watch(id<CAMetalDrawable> dr, const rr_frame *f) { (void)dr; (void)f; }
+static NSUInteger drawables_now(void) { return DRAWABLES; }
 #else
 static _Atomic uint64_t presented_ns;
 static FILE *present_log;
+
+#if !TARGET_OS_IPHONE
+/* The cushion. With two drawables a picture is on screen a refresh sooner, but any that is late leaves the one before
+   on screen for another refresh. So a third is taken as soon as one is late, or the GPU is nearly a refresh with one (another
+   program has it), and given back when none has been for CALM_NS: the lag of a third is there only while it is needed. */
+#define CALM_NS 60000000000ull
+static _Atomic uint64_t late_ns;        /* the last sign of lateness, the host clock's; 0 none */
+static uint64_t taken_ns;               /* when the last drawable was had */
+
+static uint64_t refresh_ns(void)
+{
+    double hz = host_display_hz();
+    return hz > 0 ? (uint64_t)(1e9 / hz) : 0;
+}
+
+static NSUInteger drawables_now(void)
+{
+    uint64_t late = atomic_load(&late_ns);
+    if (atomic_load(&unseen) >= UNSEEN_UNPACED)
+        return DRAWABLES;       /* the window is covered: two hold the pictures to the display's rate, three do not */
+    return late && host_ticks_ns() - late < CALM_NS ? 3 : DRAWABLES;
+}
+#else
+static NSUInteger drawables_now(void) { return DRAWABLES; }
+#endif
 
 static void present_watch(id<CAMetalDrawable> dr, const rr_frame *f)
 {
@@ -606,21 +763,39 @@ int rr_draw(rr_frame *f)
     @autoreleasepool {
         /* the layer, held until the frame is committed (iOS lets none be drawn while the app is away) */
         CAMetalLayer *ml = windowed ? (__bridge CAMetalLayer *)host_window_take(NULL, NULL) : nil;
-        if (ml && ml.maximumDrawableCount != DRAWABLES)
-            ml.maximumDrawableCount = DRAWABLES;    /* two in flight, not three: a picture is on screen a refresh sooner */
+        if (ml && ml.maximumDrawableCount != drawables_now())
+            ml.maximumDrawableCount = drawables_now();
         id<CAMetalDrawable> dr = nil;
         id<MTLCommandBuffer> cb;
         int ow = 0, oh = 0, show, window;
         float aspect = f->aspect;
         size_t i, p;
+        int slot;
+        rr_glow glow, plain;
+        /* this frame's buffers free: the frame that last had them (two before) finished */
         dispatch_semaphore_wait(inflight, DISPATCH_TIME_FOREVER);
         frame_no++;
+        slot = (int)(frame_no % FRAMES);
         read_tex = nil;                 /* made again if this frame is read */
-        apply_texops(f);
+        cb = [queue commandBuffer];
+        {
+            dispatch_semaphore_t s = inflight;
+            [cb addCompletedHandler:^(id<MTLCommandBuffer> b) { (void)b; dispatch_semaphore_signal(s); }];
+        }
+        apply_texops(f, cb, &sbufs[slot]);
         for (i = 0; i < f->nshaders; i++) {
             /* a game's fragment stage, with a program's vertex stage; its code is ours to let go */
             const rr_shader_load *s = &f->shaders[i];
-            if (s->id && s->id < MAX_SHADERS) {
+            if (s->id && s->id < MAX_SHADERS && s->size >= 4 && !memcmp(s->code, "MTLB", 4)) {
+                /* a library compiled as the game was built: made as it is, nothing compiled here */
+                NSError *err = nil;
+                dispatch_data_t d = dispatch_data_create(s->code, s->size, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+                id<MTLLibrary> lib = [dev newLibraryWithData:d error:&err];
+                game_fns[s->id] = lib ? [lib newFunctionWithName:@"main0"] : nil;
+                if (!game_fns[s->id])
+                    fprintf(stderr, "rr: metal: a game's shader %u: %s\n", s->id, err ? [[err description] UTF8String] : "no main0");
+            } else if (s->id && s->id < MAX_SHADERS) {
+                /* its source (a package with no library), compiled here */
                 char *src = (char *)malloc(s->size + 1);
                 if (!src)
                     exit(70);
@@ -635,8 +810,14 @@ int rr_draw(rr_frame *f)
             f->shaders[i].code = NULL;
         }
         f->nshaders = 0;
-        if (ml)
+        glow = plain = rr_glow_of(f, windowed, 0);
+        if (windowed)                   /* read, the picture is what a plain window has */
+            plain = (rr_glow){ 0, 0, 1.0f, 1.0f, 0, 0 };
+        win_wide = ml != nil && glow.wide;
+        if (ml) {
             host_metal_layer_fit(&ow, &oh);
+            host_metal_layer_wide(win_wide);
+        }
         if (ow < 1 || oh < 1) {
             if (windowed) {
                 /* no window to show in now: drawn as before (at the frame's own
@@ -664,7 +845,7 @@ int rr_draw(rr_frame *f)
         else
             draw_tex = nil;
         window = show || draw_tex != nil;
-        targets_fit(f, ow, oh, window);
+        targets_fit(f, ow, oh, window, 0);
         last_w = ow;
         last_h = oh;
         last_aspect = aspect;
@@ -672,29 +853,54 @@ int rr_draw(rr_frame *f)
         ever = 1;
 
         /* the uniforms, each block given its target's size and samples */
-        ubuf = buffer_fit(ubuf, (f->nuniforms + 1) * 256);
-        dbuf = buffer_fit(dbuf, (f->data_words + 1) * 4);
+        ubuf = ubufs[slot] = buffer_fit(ubufs[slot], (f->nuniforms + 1) * 256);
+        dbuf = dbufs[slot] = buffer_fit(dbufs[slot], (f->data_words + 1) * 4);
         memcpy([dbuf contents], f->data, f->data_words * 4);
         for (p = 0; p < f->npasses; p++) {
             const rr_pass *ps = &f->passes[p];
-            int samples = pass_n(ps);
+            id<MTLTexture> to;
+            int kind, samples = pass_n(ps), tw = ow, th = oh;
+            if ((screen_at(ps) < 0 || sized(ps)) && pass_target(ps, nil, &kind, &to) && to) {
+                tw = (int)to.width;
+                th = (int)to.height;
+            }
+            if (ps->target == RR_TARGET_LIGHT) {
+                tw = (int)ps->width;            /* its own, made or not: with no window it is made only for a read */
+                th = (int)ps->height;
+            }
             for (i = ps->first; i < ps->first + ps->count; i++) {
                 rr_uniform u = f->uniforms[f->cmds[i].uniform];
-                u.f[0][0] = (float)ow;
-                u.f[0][1] = (float)oh;
+                u.f[0][0] = (float)tw;
+                u.f[0][1] = (float)th;
                 u.f[0][2] = (float)samples;
                 u.f[0][3] = 0.0f;               /* the orientation code (rr.h): clip y up, not turned */
+                rr_place(&u, &f->cmds[i], aspect, ow, oh, 0, glow);
                 memcpy((char *)[ubuf contents] + (size_t)f->cmds[i].uniform * 256, &u, sizeof u);
+                if (rr_picture_shader_last(f->cmds[i].program)) {
+                    rr_place(&u, &f->cmds[i], aspect, ow, oh, 0, plain);
+                    memcpy((char *)[ubuf contents] + f->nuniforms * 256, &u, sizeof u);
+                }
             }
         }
 
-        cb = [queue commandBuffer];
-        {
-            dispatch_semaphore_t s = inflight;
-            [cb addCompletedHandler:^(id<MTLCommandBuffer> b) { (void)b; dispatch_semaphore_signal(s); }];
-        }
-        encode(cb, f, ow, oh, aspect, window, show ? ml : nil, draw_tex, &dr);
+        encode(cb, f, ow, oh, aspect, window, 0, show ? ml : nil, draw_tex, &dr);
         if (dr) {
+#if !TARGET_OS_IPHONE
+            {
+                uint64_t now = host_ticks_ns(), each = atomic_load(&unseen) < UNSEEN_UNPACED ? refresh_ns() : 0;
+                /* half a refresh late or more; a pause (a window hidden, a display changed) is no lateness */
+                if (each && taken_ns && now - taken_ns > each + each / 2 && now - taken_ns < 20 * each)
+                    atomic_store(&late_ns, now);
+                taken_ns = now;
+                if (each)
+                    [cb addCompletedHandler:^(id<MTLCommandBuffer> b) {
+                        uint64_t done = host_ticks_ns();
+                        (void)b;
+                        if (done - now > each - each / 4)
+                            atomic_store(&late_ns, done);
+                    }];
+            }
+#endif
             present_watch(dr, f);
             [cb presentDrawable:dr];
             /* paced by the display, but not while it shows none of them (the loop then asks once an update) */
@@ -724,14 +930,16 @@ int rr_read(uint32_t *argb, int *w, int *h)
             id<MTLCommandBuffer> cb;
             id<MTLBlitCommandEncoder> b;
             size_t bytes = (size_t)last_w * (size_t)last_h * 4;
-            dispatch_semaphore_wait(inflight, DISPATCH_TIME_FOREVER);
+            /* no frame's buffers written: the last frame's are read as it left them, after it on the GPU; its own
+               command buffer waited for, and so everything before it */
             if (!rbuf || [rbuf length] < bytes)
                 rbuf = [dev newBufferWithLength:bytes options:MTLResourceStorageModeShared];
-            /* the last frame's passes again (its buffers are as it left them), the window's into a texture of the window's size */
-            targets_fit(last_frame, last_w, last_h, 1);
+            /* the last frame's passes again (its buffers are as it left them), but the textures', the window's into a texture of the window's size */
+            win_wide = 0;
+            targets_fit(last_frame, last_w, last_h, 1, 1);
             read_tex = target(read_tex, MTLPixelFormatBGRA8Unorm, last_w, last_h, 1, MTLTextureUsageRenderTarget, 0);
             cb = [queue commandBuffer];
-            encode(cb, last_frame, last_w, last_h, last_aspect, 1, nil, read_tex, NULL);
+            encode(cb, last_frame, last_w, last_h, last_aspect, 1, 1, nil, read_tex, NULL);
             b = [cb blitCommandEncoder];
             [b copyFromTexture:read_tex sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
                     sourceSize:MTLSizeMake((NSUInteger)last_w, (NSUInteger)last_h, 1) toBuffer:rbuf destinationOffset:0
@@ -742,7 +950,6 @@ int rr_read(uint32_t *argb, int *w, int *h)
             /* BGRA bytes are 0xAARRGGBB words */
             memcpy(argb, [rbuf contents], bytes);
             read_tex = nil;
-            dispatch_semaphore_signal(inflight);
         }
     }
     return 1;

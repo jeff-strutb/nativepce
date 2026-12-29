@@ -907,6 +907,21 @@ static void calls_update(const npce_input *in)
     uint64_t u = npce_updates() + 1;    /* this update's number, the first 1 */
     npce_profile p;
     uint32_t i;
+    /* calls.txt's controller 0: the south button down at the line of update 1 (a replay's controller may come with a press: the
+       file says no more of it), the east one at 20, south up at 22, east up at 24; the replay's updates count from 0 */
+    CHECK(in->controller[0].pressed == (u == 2 ? NPCE_CTL_SOUTH : u == 21 ? NPCE_CTL_EAST : 0) && in->controller[0].released == (u == 23 ? NPCE_CTL_SOUTH : u == 25 ? NPCE_CTL_EAST : 0),
+          "update %u: controller 0 pressed %04x, released %04x", (unsigned)u, in->controller[0].pressed, in->controller[0].released);
+    CHECK(!in->returned, "update %u: returned from the background, headless", (unsigned)u);
+    if (u == 4) {
+        /* nothing headless, and nothing said of it: no phone to knock, no background, no on-screen keyboard to type on */
+        char typed[8] = "none";
+        npce_knock(1.0f);
+        npce_background_hold(1);
+        npce_text_input(1);
+        CHECK(npce_text_typed(typed, sizeof typed) == 0, "typed on no on-screen keyboard: \"%s\"", typed);
+        npce_text_input(0);
+        npce_background_hold(0);
+    }
     if (u <= CALLS_MESSAGES) {
         uint32_t m = (uint32_t)u;
         npce_music_send(&m, sizeof m);
@@ -1084,7 +1099,7 @@ static void draw(float between)
 
 int main(int argc, char **argv)
 {
-    npce_game game = { "feature", "npce-feature", 60, init, update, draw, NULL, 0.0f, 0, { 0, NULL, 0 } };
+    npce_game game = { "feature", "npce-feature", 60, init, update, draw, NULL, 0.0f, 0, { 0, NULL, 0, NULL }, 0, 0 };
     int i, r;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--part") && i + 1 < argc)

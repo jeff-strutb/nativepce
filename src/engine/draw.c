@@ -26,7 +26,12 @@ uint32_t eng_nlists = 1;
 eng_mesh eng_meshes_of[ENG_OBJECTS];
 uint32_t eng_nmeshes = 1;
 eng_overlay eng_overlays[NPCE_OVERLAYS];
+static eng_to_image *to_images;     /* this picture's lists drawn into images, in the order asked */
+static size_t nto_images, cap_to_images;
+static uint32_t plain_lists[NPCE_PICTURE_LISTS], nplain, plain_over;    /* npce_picture_lists' */
+static int plain;
 static uint32_t nshaders = 1;
+static char *shader_ahead[MAX_SHADERS];      /* the name of one a step ahead loaded: the same one for the next that asks */
 static char shader_names[MAX_SHADERS][16];   /* for an inspection: each shader's name, cut to 15 bytes */
 
 static void *grow(void *p, size_t *cap, size_t want, size_t size)
@@ -58,27 +63,45 @@ npce_image npce_image_create(uint32_t w, uint32_t h, npce_image_format f)
         eng_report(call, "%u x %u, format %d", w, h, (int)f);
         return r;
     }
-    r.id = eng_nimages++;
+    r.id = eng_art_id(ENG_ART_IMAGE);
     o = &eng_images_of[r.id];
+    if (eng_art_left(ENG_ART_IMAGE, r.id) && o->w == w && o->h == h && o->format == (uint32_t)f)
+        return r;
     o->tex = eng_texture_id();
     o->w = w;
     o->h = h;
     o->format = (uint32_t)f;
     free(o->texels);
     o->texels = NULL;
-    if (eng_inspecting() && !(o->texels = (uint8_t *)calloc((size_t)w * h, f == NPCE_IMAGE_RGBA ? 4 : 1))) {
-        eng_report(call, "no memory for an inspection's copy of a %u x %u image", w, h);
+    if ((eng_inspecting() || eng_ahead_may()) && !(o->texels = (uint8_t *)calloc((size_t)w * h, f == NPCE_IMAGE_RGBA ? 4 : 1))) {
+        eng_report(call, "no memory for a copy of a %u x %u image", w, h);
         exit(70);
     }
-    eng_texture_create(eng_frame_now(), o->tex, w, h, f == NPCE_IMAGE_RGBA ? RR_BGRA8 : RR_R8U);
+    /* a full-colour image can be drawn into (npce_draw_list_to_image), and is made so from the first */
+    eng_texture_create(eng_frame_now(), o->tex, w, h, f == NPCE_IMAGE_RGBA ? RR_BGRA8 : RR_R8U, f == NPCE_IMAGE_RGBA ? RR_TEX_TARGET : 0);
     return r;
+}
+
+static size_t image_bytes(const eng_image *o) { return (size_t)o->w * o->h * (o->format == NPCE_IMAGE_RGBA ? 4 : 1); }
+
+static void image_send(const eng_image *o, const void *texels)
+{
+    /* 0xAARRGGBB words are BGRA bytes */
+    memcpy(eng_texture_write(eng_frame_now(), o->tex, 0, 0, o->w, o->h, o->format == NPCE_IMAGE_RGBA ? 4 : 1), texels, image_bytes(o));
+}
+
+void eng_image_back(uint32_t id, const uint8_t *texels)
+{
+    const eng_image *o = &eng_images_of[id];
+    if (o->texels != texels)
+        memcpy(o->texels, texels, image_bytes(o));
+    image_send(o, texels);
 }
 
 void npce_image_write(npce_image i, const void *texels)
 {
     static const char call[] = "npce_image_write";
     eng_image *o;
-    int rgba;
     if (!eng_on(call, ENG_GAME))
         return;
     if (!i.id || i.id >= eng_nimages || !texels) {
@@ -86,12 +109,12 @@ void npce_image_write(npce_image i, const void *texels)
         return;
     }
     o = &eng_images_of[i.id];
-    rgba = o->format == NPCE_IMAGE_RGBA;
-    /* 0xAARRGGBB words are BGRA bytes */
-    memcpy(eng_texture_write(eng_frame_now(), o->tex, 0, 0, o->w, o->h, rgba ? 4 : 1), texels,
-           (size_t)o->w * o->h * (rgba ? 4 : 1));
-    if (o->texels)
-        memcpy(o->texels, texels, (size_t)o->w * o->h * (rgba ? 4 : 1));
+    image_send(o, texels);
+    if (!o->texels)
+        return;
+    if (eng_art_undone(ENG_ART_IMAGE, i.id))
+        memcpy(eng_undo_note(ENG_ART_IMAGE, i.id, 0, 0, 0, 0, image_bytes(o)), o->texels, image_bytes(o));
+    memcpy(o->texels, texels, image_bytes(o));
 }
 
 /* ---- overlays ---- */
@@ -104,6 +127,8 @@ void npce_overlay_set(uint32_t id, npce_image i, const float corners[6], float a
         eng_report(call, "overlay %u, image %u (an RGBA image, with its corners)", id, i.id);
         return;
     }
+    if (eng_ahead)
+        memcpy(eng_undo_note(ENG_ART_OVERLAY, id, 0, 0, 0, 0, sizeof eng_overlays[id]), &eng_overlays[id], sizeof eng_overlays[id]);
     eng_overlays[id].image = i.id;
     if (i.id)
         memcpy(eng_overlays[id].corners, corners, sizeof eng_overlays[id].corners);
@@ -121,12 +146,12 @@ npce_draw_list npce_draw_list_create(void)
         eng_report(call, "more than %d lists", ENG_LISTS - 1);
         return r;
     }
-    r.id = eng_nlists++;
-    eng_lists_of[r.id].samples = 8;
+    r.id = eng_art_id(ENG_ART_LIST);
+    eng_lists_of[r.id].samples = ENG_LIST_SAMPLES;
     return r;
 }
 
-static eng_list *list_of(const char *call, npce_draw_list d)
+static eng_list *list_named(const char *call, npce_draw_list d)
 {
     if (!eng_on(call, LIST_ROLES))
         return NULL;
@@ -137,15 +162,25 @@ static eng_list *list_of(const char *call, npce_draw_list d)
     return &eng_lists_of[d.id];
 }
 
+/* a list about to be changed */
+static eng_list *list_of(const char *call, npce_draw_list d)
+{
+    eng_list *l = list_named(call, d);
+    if (l)
+        eng_list_hold(d.id, 0);
+    return l;
+}
+
 void npce_draw_list_clear(npce_draw_list d, uint32_t width, uint32_t height)
 {
-    eng_list *l = list_of("npce_draw_list_clear", d);
+    eng_list *l = list_named("npce_draw_list_clear", d);
     if (!l)
         return;
     if (!width || !height || width > 16384 || height > 16384) {
         eng_report("npce_draw_list_clear", "%u x %u", width, height);
         return;
     }
+    eng_list_hold(d.id, 1);
     l->w = width;
     l->h = height;
     l->nv = l->nc = l->nmw = 0;
@@ -212,6 +247,60 @@ void npce_draw_rule(npce_draw_list d, npce_fill_rule r)
     l->rule = (uint32_t)r;
 }
 
+/* ---- where lists go but a layer: an image, or a picture of them alone ---- */
+void npce_draw_list_to_image(npce_draw_list d, npce_image target)
+{
+    static const char call[] = "npce_draw_list_to_image";
+    if (!eng_on(call, ENG_GAME))
+        return;
+    if (!d.id || d.id >= eng_nlists || !target.id || target.id >= eng_nimages || eng_images_of[target.id].format != NPCE_IMAGE_RGBA) {
+        eng_report(call, "list %u, image %u (an RGBA image)", d.id, target.id);
+        return;
+    }
+    to_images = (eng_to_image *)grow(to_images, &cap_to_images, nto_images + 1, sizeof *to_images);
+    to_images[nto_images].list = d.id;
+    to_images[nto_images].image = target.id;
+    nto_images++;
+}
+
+void npce_picture_lists(const npce_draw_list *lists, uint32_t count, uint32_t over)
+{
+    static const char call[] = "npce_picture_lists";
+    uint32_t i;
+    if (!eng_on(call, ENG_GAME))
+        return;
+    if ((count && !lists) || count > NPCE_PICTURE_LISTS) {
+        eng_report(call, "%u lists", count);
+        return;
+    }
+    plain = 1;
+    plain_over = over;
+    nplain = 0;
+    for (i = 0; i < count; i++) {
+        if (!lists[i].id || lists[i].id >= eng_nlists)
+            eng_report(call, "list %u", lists[i].id);
+        else
+            plain_lists[nplain++] = lists[i].id;
+    }
+}
+
+void eng_draw_begin(void)
+{
+    nto_images = 0;
+    plain = 0;
+    nplain = 0;
+}
+
+void eng_draw_settings(eng_picture *p)
+{
+    p->to_images = to_images;
+    p->nto_images = (uint32_t)nto_images;
+    p->plain = plain;
+    p->lists = plain_lists;
+    p->nlists = nplain;
+    p->over = plain_over;
+}
+
 /* ---- game shaders ---- */
 npce_shader npce_shader_load(const char *name)
 {
@@ -228,8 +317,23 @@ npce_shader npce_shader_load(const char *name)
         eng_report(call, "shader %s", name ? name : "(none)");
         return r;
     }
+    for (r.id = 1; r.id < nshaders; r.id++)
+        if (shader_ahead[r.id] && !strcmp(shader_ahead[r.id], name))
+            return r;
+    r.id = 0;
     snprintf(path, sizeof path, "shaders/%s.%s", name, rr_shader_ext());
     a = npce_asset_open(path);
+    if (!a.id && rr_shader_ext_source()) {
+        /* a package made without the shaders' compiler: the source, compiled as the game runs */
+        static int said;
+        char compiled[256];
+        snprintf(compiled, sizeof compiled, "%s", path);
+        snprintf(path, sizeof path, "shaders/%s.%s", name, rr_shader_ext_source());
+        a = npce_asset_open(path);
+        if (a.id && !said++)
+            fprintf(stderr, "nativepce: %s: no %s in the game's package: its source is compiled as the game runs (tools/npce-shaders compiles "
+                            "it as the game is built)\n", call, compiled);
+    }
     if (!a.id) {
         eng_report(call, "no %s in the game's package", path);
         return r;
@@ -253,6 +357,8 @@ npce_shader npce_shader_load(const char *name)
     npce_asset_close(a);
     r.id = nshaders++;
     snprintf(shader_names[r.id], sizeof shader_names[r.id], "%s", name);
+    if (eng_ahead && (shader_ahead[r.id] = (char *)malloc(strlen(name) + 1)))
+        strcpy(shader_ahead[r.id], name);
     f->shaders = (rr_shader_load *)grow(f->shaders, &f->cap_shaders, (size_t)f->nshaders + 1, sizeof *f->shaders);
     f->shaders[f->nshaders].id = r.id;
     f->shaders[f->nshaders].code = code;   /* kept: the backend owns it from here */
@@ -394,41 +500,32 @@ npce_mesh npce_mesh_create(uint32_t max_vertices)
         eng_report(call, "%u vertices", max_vertices);
         return r;
     }
-    r.id = eng_nmeshes++;
+    r.id = eng_art_id(ENG_ART_MESH);
     o = &eng_meshes_of[r.id];
+    if (eng_art_left(ENG_ART_MESH, r.id) && o->max == max_vertices)
+        return r;
     o->tex = eng_texture_id();
     o->max = max_vertices;
     o->count = 0;
     free(o->v);
     o->v = NULL;
-    if (eng_inspecting() && !(o->v = (npce_mesh_vertex *)calloc(max_vertices, sizeof *o->v))) {
-        eng_report(call, "no memory for an inspection's copy of a mesh of %u vertices", max_vertices);
+    if ((eng_inspecting() || eng_ahead_may()) && !(o->v = (npce_mesh_vertex *)calloc(max_vertices, sizeof *o->v))) {
+        eng_report(call, "no memory for a copy of a mesh of %u vertices", max_vertices);
         exit(70);
     }
     words = max_vertices * 6;
     rows = (words + ENG_MESH_WIDTH - 1) / ENG_MESH_WIDTH;
-    eng_texture_create(eng_frame_now(), o->tex, ENG_MESH_WIDTH, rows, RR_R32U);
+    eng_texture_create(eng_frame_now(), o->tex, ENG_MESH_WIDTH, rows, RR_R32U, 0);
     return r;
 }
 
-void npce_mesh_write(npce_mesh m, const npce_mesh_vertex *v, uint32_t count)
+static void mesh_send(eng_mesh *o, const void *v, uint32_t count)
 {
-    static const char call[] = "npce_mesh_write";
-    eng_mesh *o;
     uint32_t words, whole, k;
     uint32_t *out;
-    if (!eng_on(call, ENG_GAME))
-        return;
-    if (!m.id || m.id >= eng_nmeshes || (count && !v) || count % 3 || count > eng_meshes_of[m.id].max) {
-        eng_report(call, "mesh %u, %u vertices", m.id, count);
-        return;
-    }
-    o = &eng_meshes_of[m.id];
     o->count = count;
     if (!count)
         return;
-    if (o->v)
-        memcpy(o->v, v, (size_t)count * sizeof *v);
     /* the vertices' words, packed six each from the texture's first word: whole rows, then the part of the last */
     words = count * 6;
     whole = words / ENG_MESH_WIDTH;
@@ -439,8 +536,36 @@ void npce_mesh_write(npce_mesh m, const npce_mesh_vertex *v, uint32_t count)
     k = words - whole * ENG_MESH_WIDTH;
     if (k) {
         out = (uint32_t *)(void *)eng_texture_write(eng_frame_now(), o->tex, 0, whole, k, 1, 4);
-        memcpy(out, (const uint32_t *)(const void *)v + (size_t)whole * ENG_MESH_WIDTH, (size_t)k * 4);
+        memcpy(out, (const uint8_t *)v + (size_t)whole * ENG_MESH_WIDTH * 4, (size_t)k * 4);
     }
+}
+
+void eng_mesh_back(uint32_t id, uint32_t count, const uint8_t *vertices)
+{
+    eng_mesh *o = &eng_meshes_of[id];
+    memcpy(o->v, vertices, (size_t)count * sizeof *o->v);
+    mesh_send(o, vertices, count);
+}
+
+void npce_mesh_write(npce_mesh m, const npce_mesh_vertex *v, uint32_t count)
+{
+    static const char call[] = "npce_mesh_write";
+    eng_mesh *o;
+    if (!eng_on(call, ENG_GAME))
+        return;
+    if (!m.id || m.id >= eng_nmeshes || (count && !v) || count % 3 || count > eng_meshes_of[m.id].max) {
+        eng_report(call, "mesh %u, %u vertices", m.id, count);
+        return;
+    }
+    o = &eng_meshes_of[m.id];
+    if (o->v) {
+        /* what is replaced: all it held, as its count goes back too */
+        if (eng_art_undone(ENG_ART_MESH, m.id))
+            memcpy(eng_undo_note(ENG_ART_MESH, m.id, 0, 0, o->count, 0, (size_t)o->count * sizeof *v), o->v, (size_t)o->count * sizeof *v);
+        if (count)
+            memcpy(o->v, v, (size_t)count * sizeof *v);
+    }
+    mesh_send(o, v, count);
 }
 
 void npce_draw_mesh(npce_draw_list d, npce_mesh m, const npce_view *view, const npce_instance *inst, uint32_t count,
@@ -505,7 +630,8 @@ static void material_put(const eng_list_cmd *c, FILE *f)
 void eng_draw_inspect(FILE *f, const uint32_t *lists, uint32_t nl, const uint32_t *images, uint32_t ni)
 {
     static uint32_t img[NPCE_OVERLAYS + 2 + 4096], meshes[4096];      /* the game thread's */
-    uint32_t k, i, nimg = 0, nm = 0;
+    uint32_t all[2 + NPCE_PICTURE_LISTS + 64];
+    uint32_t k, i, nimg = 0, nm = 0, nall = 0;
     size_t c;
     for (k = 0; k < NPCE_OVERLAYS; k++)
         if (eng_overlays[k].image) {
@@ -516,9 +642,30 @@ void eng_draw_inspect(FILE *f, const uint32_t *lists, uint32_t nl, const uint32_
         }
     for (k = 0; k < ni && nimg < sizeof img / sizeof *img; k++)
         img[nimg++] = images[k];
-    for (k = 0; k < nl; k++) {
+    if (plain) {
+        fprintf(f, "picture_lists.over %08x\npicture_lists.count %u\npicture_lists.lists", plain_over, nplain);
+        for (k = 0; k < nplain; k++)
+            fprintf(f, " %u", plain_lists[k]);
+        fputc('\n', f);
+    }
+    for (c = 0; c < nto_images; c++) {
+        fprintf(f, "to_image.%zu draw_list %u image %u\n", c, to_images[c].list, to_images[c].image);
+        if (nimg < sizeof img / sizeof *img)
+            img[nimg++] = to_images[c].image;
+    }
+    /* the lists: the layers', those of a picture of them alone, those drawn into images */
+    for (k = 0; k < nl; k++)
+        all[nall++] = lists[k];
+    for (k = 0; plain && k < nplain; k++)
+        all[nall++] = plain_lists[k];
+    for (c = 0; c < nto_images && nall < sizeof all / sizeof *all; c++)
+        all[nall++] = to_images[c].list;
+    lists = all;
+    for (k = 0; k < nall; k++) {
         const eng_list *l;
-        if (k == 1 && lists[1] == lists[0])
+        for (i = 0; i < k && all[i] != all[k]; i++)
+            ;
+        if (i < k)
             continue;
         l = &eng_lists_of[lists[k]];
         fprintf(f, "draw_list.%u width %u height %u rule %s samples %u depth_own %u depth_order %u\n", lists[k], l->w, l->h,

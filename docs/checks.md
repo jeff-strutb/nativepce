@@ -24,6 +24,9 @@ cmake -B build/checks -DNPCE_TESTS=ON -DNPCE_RENDER=metal && cmake --build build
 | `tests/modules/modules.py` | the three modules (section 6) | for the half against the record, the user's card image |
 | `tests/kit/kit.py` | the two conversion guides and their tools (section 7) | for the card's own tables, the user's card image |
 | `tests/draw/draw.py` | the drawing pipeline (section 8) | `glslangValidator`, `spirv-cross`, and `dxc` for Direct3D 12 |
+| `tests/ahead/ahead.py` | run-ahead (section 16) | a renderer |
+| `tests/parts/parts.py` | the network, the pace of pictures, Sony's controllers, a game's own sound (section 17) | nothing |
+| `tests/cathode/cathode.py` | Cathode, the television (section 18) | a renderer; for `--prove`, what `draw.py` needs |
 | `tests/docs/docs.py` | the documents themselves (section 11) | nothing |
 | `tests/inspect/inspect.py` | the inspection: known content field by field, and nothing disturbed (section 13) | a build with `NPCE_EXAMPLES` for the second half |
 | `tests/speed/speed.py` | the engine's work per thread, measured, judged by nothing (section 14) | a Release build with `NPCE_EXAMPLES`; `flac` |
@@ -379,7 +382,7 @@ python3 tests/kit/kit.py --prove
 ## 8. The drawing pipeline
 
 `tests/draw/draw.py` compiles the check shaders (`tests/draw/shaders`) with
-`tools/npce-shaders` for every backend and runs five programs headless, each holding its pictures to values worked out
+`tools/npce-shaders` for every backend and runs its programs headless, each holding its pictures to values worked out
 by hand in its own comment; each run's pictures are kept, so `--compare` sets two backends' side by side:
 
 ```bash
@@ -403,6 +406,11 @@ python3 tests/draw/draw.py --compare build/draw-metal build/draw-d3d12
   across it, under each of the three SuperGrafx orders, at each pixel width with a border, at one sample and with a
   depth of its own; a list on layer 1; two lists at once in the plain order and in another; an image as a layer scrolled
   and split by line (V-5's value + 1); and a line of another pixel width cutting a list by its own picture.
+- `to_image`, `rewrite` and `shades_smooth` (1.3) are nativeshvc's too: lists drawn into images and read there, by other
+  lists, a layer and an overlay; a map and a tile written more than once between two pictures; a backdrop and a border by
+  line drawn as one shade, never more than half a step from the game's, an edge staying an edge.
+- `lists` (1.3) is this engine's: a picture of draw lists alone, each with its own depth in its own order over the ones
+  before, with a border, `over` and an overlay, and nothing of the console's picture though all of it is set.
 - Every run writes its pictures with `--shots` into a folder not yet made, and must find them all there.
 - `--prove`: in a copy of the engine, each must fail the checks named: the exact rule not moving x; a list's z reversed
   in its slice; the front face's winding reversed; `depth_keep` writing depth; a mesh's instances at size 1; a list
@@ -577,4 +585,45 @@ path). What it found is [audit.md](audit.md).
 
 ```bash
 python3 tests/audit/audit.py --prove
+```
+
+## 16. Run-ahead
+
+`tests/ahead/ahead.py` runs `ahead.c`, a made-up world that changes every kind of object the engine keeps for a game, with
+its kept memory, a logged map, its own save and restore, messages, samples, a track and saves. Without steps ahead, and
+with 1, 2 and 3: the real world after every update, the messages, the end and the save are the same; each picture is the
+plain run's so many updates on, wherever the devices did not change between; with every step ahead stopped, each picture
+is the plain run's own; an image `draw` makes stays its own; steps set by the game as it runs (`npce_ahead_set`) are those
+of the pictures from then on, and a step ahead sets none. `--ahead-check` finds nothing, and with one variable left out of
+the kept memory it must. With the engine letting a step ahead set the steps, the check fails.
+
+```bash
+python3 tests/ahead/ahead.py --program build/checks/tests/ahead --out build/ahead
+```
+
+## 17. The parts that need no picture
+
+`tests/parts/parts.py` runs four programs. `net`: 40 packets of 1 to 1,200 bytes to this machine and back whole, one too large
+refused, and the same held back by `--net-lag`. `pace` (nativeshvc's): the updates each picture shows (`pace.h`), on
+made-up displays with late pictures and long stalls. `pad_sony` (nativeshvc's): the reports of Sony's controllers, each
+kind, button, stick and trigger. `mix`: a game's own sound, every sample of a saw on both sides, and silence while muted.
+
+```bash
+python3 tests/parts/parts.py --tests build/checks/tests --out build/parts
+```
+
+## 18. Cathode
+
+`tests/cathode/cathode.py` measures Cathode ([api.md](api.md) 5.1) headless, at window sizes from 1191 x 893 to 2560 x 1440, plain, on a display of
+2.2 times white (`RR_HDR`), and over 2 and 4 refreshes a picture (`RR_SCAN`). Its programs are nativeshvc's, their scenes made again
+from this console's picture, and `over`: `energy` (light, edges, gaps, the phosphor's tail, off again to the byte), `look` (tones, primaries,
+56 colours, dithers, strokes, lines of 512, of 341 and of 256 among them, the halo, the shape), `dots` (a layer or sprites
+on every other dot, see-through), `scroll` (a stroke at eleven parts of a dot each way), `shade` (a backdrop's steps),
+`surge`, `over` (an empty overlay changes nothing, an opaque one covers its place alone; a scene in three stretches of a
+line against ten rows; lines of 512 around one of 256), and `scan` (the refreshes add up to the steady picture).
+`RR_SAY=1` prints their numbers. `--prove` builds the engine with each of twelve faults, each of which must fail the
+programs named for it. What it cannot hold is taste, and what a display does: HDR and the beam are to be looked at.
+
+```bash
+python3 tests/cathode/cathode.py --tests build/checks/tests --prove
 ```

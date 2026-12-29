@@ -52,7 +52,22 @@
  *                 pixel, is the same; strips never overlap, so only each
  *                 strip's own order of draws, which is kept, decides any
  *
- * A picture is one pass into the window: a multisampled target with depth
+ *   whole dots    a picture of nothing finer than its own dots, every layer and
+ *                 sprite on whole ones, is drawn a texel a dot at the screen's
+ *                 own size, one sample, and that enlarged into the window by
+ *                 one draw (dots_picture)
+ *   shades        a backdrop or border drawn as the smooth shade its steps
+ *                 stand for (npce_shades_smooth): each of those lines two
+ *                 rectangles, their colour going from their top to their bottom
+ *   into images   a draw list drawn into an image of the game's
+ *                 (npce_draw_list_to_image) before the picture (image_passes)
+ *   lists alone   npce_picture_lists: each into the window over the ones before
+ *                 (lists_picture)
+ *   a picture shader (picture_shader.h) has the scene by its dots or on a
+ *                 raster of its own, never as a finished window: the passes
+ *                 above are turned to its targets (eng_scene_divert)
+ *
+ * Any other picture is one pass into the window: a multisampled target with depth
  * and stencil at the window's size, resolved into its drawable; before it, a
  * window-sized pass for each draw list drawn into a side target. The frame's
  * units are the screen's lines down and quarters of a NPCE_PIXEL_256 pixel
@@ -70,7 +85,7 @@
 #include <string.h>
 
 #include "engine.h"
-#include "picture.h"
+#include "picture_shader.h"
 #include "shaders/programs.h"
 
 /* by set. Where every region's order is NPCE_ORDER_FIRST_FRONT (every PC Engine picture), the order is depth alone:
@@ -90,7 +105,12 @@ static const float LIST_FAR[2] = { 0.5f, 0.875f };
 
 static rr_frame *F;
 static const eng_picture *P;
+/* the pass being filled has nearer greater (inpass_list): the depths above and below turned over */
+static int greater;
+static float at_depth(float d) { return greater ? 1.0f - d : d; }
 static uint32_t rows_at;        /* each row's palette versions and grey in the frame's words (common.glsl row_value), or 0 */
+static float raster_at[ENG_STRETCHES];  /* where in each line its rows are, a drawing each (eng_scene_stretches) */
+static int raster_times;        /* drawings: 1, but for that; 0 before it is asked */
 
 static void *grow(void *p, size_t *cap, size_t want, size_t size)
 {
@@ -152,9 +172,18 @@ static void pass_begin(int target)
     memset(p, 0, sizeof *p);
     p->target = (uint8_t)target;
     p->first = F->ncmds;
+    p->clear[3] = 1.0f;         /* opaque black: round the screen's shape */
 }
 
 static void pass_end(void) { F->passes[F->npasses - 1].count = F->ncmds - F->passes[F->npasses - 1].first; }
+
+/* For a picture shader's eng_scene_behind: the scene drawn to say which layer each dot shows (telling: each draw's alpha is
+   its layer's number in eighths, in i[7].x), or drawn again with the layer each dot shows kept from that dot (peeling), by a
+   stencil bit a layer (programs.h SB_PEEL): 1 set 0's layer, 2 set 1's, 3 set 0's sprites, 4 set 1's (3 too under a
+   SuperGrafx order that is not the plain one, whose bits leave three), 5 the backdrop, 6 the border */
+static int telling, peeling, GENERAL;
+#define TELL_BACK 5
+static int teller(int set, int sprites) { return !sprites ? 1 + set : GENERAL ? 3 : 3 + set; }
 
 static void rect_of(rr_uniform *u, float x0, float y0, float x1, float y1)
 {
@@ -251,7 +280,7 @@ static void strips(eq_fn eq, emit_fn emit)
 static uint32_t *fills;
 static size_t nfills, cap_fills;
 
-static void fill_add(uint32_t entry, int32_t version, int grey, int x0, int y0, int x1, int y1)
+static void fill_rect(uint32_t a, uint32_t b, float x0, float y0, float x1, float y1)
 {
     uint32_t *w;
     float r[4];
@@ -259,13 +288,37 @@ static void fill_add(uint32_t entry, int32_t version, int grey, int x0, int y0, 
         return;
     fills = (uint32_t *)grow(fills, &cap_fills, (nfills + 1) * FILL_WORDS, 4);
     w = &fills[nfills++ * FILL_WORDS];
-    r[0] = (float)x0;
-    r[1] = (float)y0;
-    r[2] = (float)x1;
-    r[3] = (float)y1;
+    r[0] = x0;
+    r[1] = y0;
+    r[2] = x1;
+    r[3] = y1;
     memcpy(w, r, sizeof r);
-    w[4] = entry | (uint32_t)(grey != 0) << 31;      /* grey: fill.frag */
-    w[5] = (uint32_t)version;
+    w[4] = a;
+    w[5] = b;
+}
+
+/* part of a shade (fill.vert): from colour `top` to colour `bottom`, 10 bits a channel, red lowest */
+#define FILL_SHADE (1u << 30)
+static void fill_shade(uint32_t top, uint32_t bottom, int border, int grey, float x0, float y0, float x1, float y1)
+{
+    fill_rect(top | FILL_SHADE | (uint32_t)(grey != 0) << 31, bottom | (uint32_t)border << 30, x0, y0, x1, y1);
+}
+
+/* entry 0 or 256 over a rectangle: its colour, or on the lines drawn as a smooth shade that, a half line at a time, as each
+   line's colour is that of its middle */
+static void fill_add(uint32_t entry, int32_t version, int grey, int x0, int y0, int x1, int y1)
+{
+    const eng_shade *shade = P->shade[entry != 0];
+    uint32_t e = entry | (uint32_t)(grey != 0) << 31;      /* grey: fill.frag */
+    int y, from = y0;
+    for (y = y0; shade && y < y1; y++)
+        if (shade[y].on) {
+            fill_rect(e, (uint32_t)version, (float)x0, (float)from, (float)x1, (float)y);
+            fill_shade(shade[y].top, shade[y].middle, entry != 0, grey, (float)x0, (float)y, (float)x1, (float)y + 0.5f);
+            fill_shade(shade[y].middle, shade[y].bottom, entry != 0, grey, (float)x0, (float)y + 0.5f, (float)x1, (float)y + 1.0f);
+            from = y + 1;
+        }
+    fill_rect(e, (uint32_t)version, (float)x0, (float)from, (float)x1, (float)y1);
 }
 
 static int eq_edges(const eng_state *a, const eng_state *b) { return a->pal == b->pal && a->grey == b->grey && same_span(a, b); }
@@ -283,20 +336,24 @@ static void emit_edges(const eng_state *s, int x0, int y0, int x1, int y1)
     fill_add(256, s->pal, s->grey, x0 > r ? x0 : r, y0, x1, y1);
 }
 
-static void fills_draw(void)
+static rr_cmd *fills_draw(rr_uniform **un)
 {
     rr_uniform *u;
     rr_cmd *d;
     uint32_t at;
     if (!nfills)
-        return;
+        return NULL;
     at = words(nfills * FILL_WORDS);
     memcpy(&F->data[at], fills, nfills * FILL_WORDS * 4);
     d = draw(P_FILL, &u);
     u->i[0][0] = (int32_t)at;
-    u->f[3][0] = DEPTH_BACK;
+    u->f[3][0] = at_depth(DEPTH_BACK);
+    u->i[7][0] = telling ? TELL_BACK : 0;
     d->instances = (uint32_t)nfills;
     nfills = 0;
+    if (un)
+        *un = u;
+    return d;
 }
 
 /* ---- the windows and regions (api.md 3.5) ---- */
@@ -363,13 +420,13 @@ static int shown_parts(const eng_state *s, int x0, int x1, int *a, int *b, uint8
                  the pixel for its set by SB_SPRITE (EQUAL_INC), taken afresh for set 1
    MODE_RESOLVE  another order somewhere: each set drawn into depth and stencil alone, its sprites first, to record
                  what wins in it (V-15) at each sample: SB_SPRITE where a sprite of the set has a texel (the first of
-                 them keeps it), then SB_LAYER where the layer is drawn, not hidden by depth (EQUAL_SET), so where it is
+                 them keeps it), then SB_LAYER where the layer is drawn, not hidden by depth (MARK), so where it is
                  not under a sprite in front of it; then SB_SPRITE_WON where a sprite has the pixel and the layer does
-                 not (a rectangle, EQUAL_SET), and SB_SPRITE cleared (SET)
+                 not (a rectangle, MARK), and SB_SPRITE cleared (SET)
    MODE_COLOUR   then each set's colour, depth off, each draw passing only where its set's winner is its kind and the
                  other set's winner is one the region's order puts it in front of: a single stencil equality each */
 enum { MODE_DEPTH, MODE_RESOLVE, MODE_COLOUR };
-static int MODE, GENERAL;
+static int MODE;
 #define SB_SPRITE_WON(set) ((set) ? SB_SPRITE_WON_1 : SB_SPRITE_WON_0)
 #define SB_LAYER(set) ((set) ? SB_LAYER_1 : SB_LAYER_0)
 
@@ -396,13 +453,18 @@ static uint8_t order_mask(int set, int kind, int order)
 /* a draw of SET's sprites (kind 0) or layer (kind 1) in a region of value `reg`, as the mode makes it */
 static void draw_state(rr_cmd *d, int kind, uint8_t reg)
 {
-    uint8_t m;
+    uint8_t m, off = peeling ? (uint8_t)SB_PEEL(teller(SET, kind == 0), GENERAL) : 0;    /* where it is, the draw is not */
     switch (MODE) {
     case MODE_DEPTH:
         if (kind == 0) {
             d->stencil = RR_STENCIL_EQUAL_INC;
             d->ref = 0;
-            d->read_mask = d->write_mask = SB_SPRITE;
+            d->read_mask = SB_SPRITE | off;
+            d->write_mask = SB_SPRITE;
+        } else if (off) {
+            d->stencil = RR_STENCIL_EQUAL;
+            d->ref = 0;
+            d->read_mask = off;
         }
         return;
     case MODE_RESOLVE:
@@ -410,11 +472,12 @@ static void draw_state(rr_cmd *d, int kind, uint8_t reg)
         if (kind == 0) {
             d->stencil = RR_STENCIL_EQUAL_INC;
             d->ref = 0;
-            d->read_mask = d->write_mask = SB_SPRITE;
+            d->read_mask = SB_SPRITE | off;
+            d->write_mask = SB_SPRITE;
         } else {
-            d->stencil = RR_STENCIL_EQUAL_SET;
+            d->stencil = RR_STENCIL_MARK;
             d->ref = d->write_mask = SB_LAYER(SET);
-            d->read_mask = 0;
+            d->read_mask = off;
         }
         return;
     default:
@@ -547,8 +610,9 @@ static void tiles_flush(void)
                 if (pass == 0 && !all)
                     continue;           /* two planes: no tile is solid for certain, all drawn by tiles */
                 d = draw(pass == 0 ? P_TILES_SOLID : P_TILES, &u);
-                u->f[3][0] = DEPTH_LAYER[GENERAL][SET];
+                u->f[3][0] = at_depth(DEPTH_LAYER[GENERAL][SET]);
                 u->f[4][3] = (float)P->top;
+                u->i[7][0] = telling ? teller(SET, 0) : 0;
                 u->i[0][0] = (int32_t)at;
                 u->i[0][1] = (int32_t)g->n;
                 u->i[1][0] = (int32_t)m->w;
@@ -626,11 +690,12 @@ static void image_flush(void)
         if (!g->n)
             continue;
         d = draw(P_IMAGE, &u);
-        u->f[3][0] = DEPTH_LAYER[GENERAL][SET];
+        u->f[3][0] = at_depth(DEPTH_LAYER[GENERAL][SET]);
         u->f[4][3] = (float)P->top;
         /* the image over the picture as the screen gives it: its texels a layer pixel */
         u->f[5][1] = (float)im->w / (float)P->w;
         u->f[5][2] = (float)im->h / (float)P->h;
+        u->i[7][0] = telling ? teller(SET, 0) : 0;
         u->i[0][0] = (int32_t)im->w;
         u->i[0][1] = (int32_t)im->h;
         u->i[0][2] = rgba;
@@ -658,11 +723,27 @@ static uint32_t list_on(int k)
     return layer_valid[k] == K_LIST ? P->layer[k].draw_list.id : 0;
 }
 
+/* the frame's side targets: the layers' lists' (one a layer), or in a picture that shows none those of the picture's own dots;
+   those the lists drawn into images go through (image_passes); and the scene's on a picture shader's raster */
+#define LIST_SIDES 4
+enum { DOTS_MAIN, DOTS_WHO, DOTS_UNDER, DOTS_BEHIND };      /* the last three a picture shader's (eng_scene_behind) */
+#define IMAGE_SIDES 12
+enum { SCENE_MAIN = IMAGE_SIDES, SCENE_ROUND, SCENE_OVER, SCENE_MORE };
+_Static_assert(SCENE_MORE + ENG_STRETCHES - 1 <= RR_SIDES && DOTS_BEHIND < LIST_SIDES, "a side target for each");
+
 /* lists drawn into a side target first: by list, 1 + its side target, or 0 (drawn in the picture's pass) */
 static uint8_t list_side[ENG_LISTS];
-static uint8_t side_samples[RR_SIDES], side_own[RR_SIDES];     /* side_own: 0 none, 1 a depth of its own with NEAR_0, 2 with NEAR_1 */
-static uint32_t side_list[RR_SIDES];
+static uint8_t side_samples[LIST_SIDES], side_own[LIST_SIDES];     /* side_own: 0 none, 1 a depth of its own with NEAR_0, 2 with NEAR_1 */
+static uint32_t side_list[LIST_SIDES];
 static int nsides;
+/* The list drawn in the picture's own pass with a depth of its own, not in a side target: 0 none. One a picture, in the plain
+   order, reversed (NPCE_DEPTH_NEAR_1), at the picture's samples, on one layer alone, where the picture's depth is float. The
+   pass's depth is then reversed too (greater): the list is drawn first in it, its z kept as it is but scaled by a power of
+   two no greater than its layer's depth (rr_cmd.depth_max), so its order and steps are as exact as in a target of its own;
+   the samples it covers, marked by a stencil bit, are then set to its layer's depth, as a placed list's are. A multisampled
+   window-sized target, its clear and resolve, saved each picture. Adapted from nativeshvc's (same owner and licence) */
+static uint32_t inpass_list;
+static int inpass_set;
 
 /* whether any row shows layer k (its list): a list on a layer not shown is not drawn at all (api.md 4) */
 static int layer_shown(int k)
@@ -681,18 +762,18 @@ static int layer_shown(int k)
 /* each list this picture shows that is drawn into a side target: one with fewer samples than the picture's, one with a
    depth of its own, and, under an order other than the plain one, every list (its colour is then drawn with depth off,
    and the depth held by the other set's, so the list's own depths could not be kept in the picture's pass: drawn apart,
-   it is to the picture what a layer's texels are). More than RR_SIDES: the rest said so, and drawn in the picture's
-   pass, with its depth */
+   it is to the picture what a layer's texels are) */
 static void side_lists(void)
 {
-    static int said, said_depth;
+    static int said_depth;
     int k;
     memset(list_side, 0, sizeof list_side);
     nsides = 0;
+    inpass_list = 0;
     for (k = 0; k < 2; k++) {
         uint32_t id = list_on(k);
         int c, own;
-        if (!id || list_side[id] || !layer_shown(k))
+        if (!id || list_side[id] || id == inpass_list || !layer_shown(k))
             continue;
         c = list_samples(&eng_lists_of[id]);
         own = eng_lists_of[id].own != 0;
@@ -703,9 +784,10 @@ static void side_lists(void)
         }
         if (c >= rr_samples() && !own && !GENERAL)
             continue;
-        if (nsides == RR_SIDES) {
-            if (!said++)
-                eng_report("nativepce", "more than %d draw lists to draw apart in one picture: the rest are drawn in its pass", RR_SIDES);
+        if (!inpass_list && own && c >= rr_samples() && !GENERAL && eng_lists_of[id].order == NPCE_DEPTH_NEAR_1 && rr_depth_float() &&
+            !(list_on(1 - k) == id && layer_shown(1 - k))) {
+            inpass_list = id;
+            inpass_set = k;
             continue;
         }
         list_side[id] = (uint8_t)(1 + nsides);
@@ -743,15 +825,22 @@ static int pal_over(float fx0, float fy0, float fx1, float fy1)
 static uint32_t list_at[ENG_LISTS], list_mw_at[ENG_LISTS];   /* and its meshes' view and instance words */
 static uint8_t list_put[ENG_LISTS];
 
+/* a list drawn into an image (S_IMAGE): whether its target's depth is 32-bit float, kept as given, and the palette version its
+   indexed images read through */
+static int image_own, image_pal;
+
 /* a list's commands kept to the box (the frame's units): for layer k in the picture's pass (its depth slice, kept to
-   its group of strips by SB_GROUP), or, with `side`, into its side target (alpha 1, its depth of its own, or the slice
-   at the far end of the target's) */
+   its group of strips by SB_GROUP); or, S_SIDE, into its side target (alpha 1, its depth of its own, or the slice at the
+   far end of the target's); or, S_IMAGE, into a side target the size of an image it is drawn into, its pixels covering the
+   whole of it; or, S_ALONE, into the window of a picture of lists alone, a depth of its own, nearer greater */
+enum { S_LAYER, S_SIDE, S_IMAGE, S_ALONE };
 static void list_draws(uint32_t id, const float *box, int k, int side)
 {
     const eng_list *l = &eng_lists_of[id];
-    float z = side ? 1.0f : LIST_FAR[k];
+    float z = side ? 1.0f : at_depth(LIST_FAR[k]);
     uint32_t c;
-    int pal = pal_over(box[0], box[1], box[2], box[3]);     /* the box's one palette version, or -1: by row */
+    /* the box's one palette version, or -1: by row. An image's pixels are no rows of the picture, and lists alone have one */
+    int pal = side == S_IMAGE ? image_pal : side == S_ALONE ? 0 : pal_over(box[0], box[1], box[2], box[3]);
     if (!list_put[id]) {
         size_t i;
         list_at[id] = words(l->nv * 7);
@@ -796,17 +885,37 @@ static void list_draws(uint32_t id, const float *box, int k, int side)
         u->f[7][0] = (float)(P->left * ENG_UNITS(P->pixel_width));
         u->f[7][1] = (float)P->top;
         /* the list's depths within its slice: in front of what is behind its layer, behind what is in front */
-        if (side && side_own[list_side[id] - 1]) {
+        if (side == S_IMAGE) {
+            /* its units the list's own pixels over the whole target, z over the whole range, as given in a float depth
+               (nearer greater with NEAR_1: the pass's compare); else reversed for NEAR_1, nearer less */
+            d->space = RR_SPACE_TARGET;
+            u->f[1][0] = (float)l->w;
+            u->f[1][1] = (float)l->h;
+            u->f[6][0] = u->f[6][1] = 1.0f;
+            u->f[7][0] = u->f[7][1] = 0.0f;
+            u->f[6][2] = !image_own && l->order == NPCE_DEPTH_NEAR_1 ? 1.0f : 0.0f;
+            u->f[6][3] = 1.0f - u->f[6][2];
+        } else if (side == S_ALONE) {
+            /* the list's z over the whole range, as given with NEAR_1, turned over with NEAR_0 */
+            u->f[6][2] = l->order == NPCE_DEPTH_NEAR_1 ? 0.0f : 1.0f;
+            u->f[6][3] = 1.0f - u->f[6][2];
+        } else if (!side && id == inpass_list) {
+            /* its z as it is, scaled by the power of two at or below its layer's depth (list_group) */
+            int e;
+            u->f[6][2] = 0.0f;
+            u->f[6][3] = 1.0f;
+            frexpf(at_depth(DEPTH_LAYER[0][k]), &e);
+            d->depth_max = ldexpf(0.5f, e);
+        } else if (side && side_own[list_side[id] - 1]) {
             /* a depth of its own: the list's z as it is, over the whole range */
             u->f[6][2] = 0.0f;
             u->f[6][3] = 1.0f;
-        } else if (l->order == NPCE_DEPTH_NEAR_1) {
-            /* the picture's slice is nearer-is-less: the list's order reversed into it, z = 1 nearest at its near end */
-            u->f[6][2] = z;
-            u->f[6][3] = z - LIST_SLICE;
         } else {
-            u->f[6][2] = z - LIST_SLICE;
-            u->f[6][3] = z;
+            /* the slice, a sixteenth nearer than its far end (nearer less, or greater in a reversed pass); the list's nearest
+               z at the slice's near end: 0, or for NEAR_1 1 */
+            float nearz = !side && greater ? z + LIST_SLICE : z - LIST_SLICE;
+            u->f[6][2] = l->order == NPCE_DEPTH_NEAR_1 ? z : nearz;
+            u->f[6][3] = l->order == NPCE_DEPTH_NEAR_1 ? nearz : z;
         }
         u->i[0][0] = (int32_t)(list_at[id] + cm->first * 7);
         if (cm->image) {
@@ -843,9 +952,13 @@ static void list_draws(uint32_t id, const float *box, int k, int side)
         d->slope = cm->slope;
         if (!side) {
             /* kept to its group's strips */
-            d->stencil = RR_STENCIL_EQUAL;
+            d->stencil = id == inpass_list ? RR_STENCIL_MARK : RR_STENCIL_EQUAL;
             d->read_mask = SB_GROUP;
             d->ref = SB_GROUP;
+            if (id == inpass_list) {
+                d->ref |= SB_SPRITE;            /* the samples it covers: no sprite is drawn yet */
+                d->write_mask = SB_SPRITE;
+            }
         }
     }
 }
@@ -864,7 +977,7 @@ static void list_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_
         rr_uniform *u;
         rr_cmd *d = draw(P_PLACED, &u);
         rect_of(u, (float)x0, (float)y0, (float)x1, (float)y1);
-        u->f[3][0] = DEPTH_LAYER[GENERAL][SET];
+        u->f[3][0] = at_depth(DEPTH_LAYER[GENERAL][SET]);
         d->tex[0] = RR_TEX_SIDE0 - (list_side[id] - 1);
         draw_state(d, 1, reg);
         return;
@@ -878,7 +991,9 @@ static void list_rect(const eng_state *s, int x0, int y0, int x1, int y1, uint8_
 }
 
 /* the gathered rectangles of layer SET's list (plain order: drawn in the picture's pass), the list drawn once over them:
-   SB_GROUP set over them, the list's draws kept to it, then cleared. A list's draws hang on no strip's values (its
+   SB_GROUP set over them, the list's draws kept to it, then cleared; and before that, for the list drawn first with a
+   depth of its own (inpass_list), the samples it marked set to its layer's depth, nearer than all its own (depth_max), and
+   the mark cleared (SB_SPRITE is bit 0, so adding 1 where it is set clears it). A list's draws hang on no strip's values (its
    palette is read by row), so all its strips are one group */
 static void list_group(void)
 {
@@ -904,9 +1019,18 @@ static void list_group(void)
         if (gs[k * 4 + 3] > box[3]) box[3] = gs[k * 4 + 3];
     }
     for (pass = 0; pass < 2; pass++) {
+        if (pass && id == inpass_list) {
+            d = draw(P_FILL, &u);
+            u->i[0][0] = (int32_t)at;
+            u->f[3][0] = at_depth(DEPTH_LAYER[0][SET]);
+            d->instances = (uint32_t)ngs;
+            d->blend = RR_BLEND_NOCOLOUR;
+            d->stencil = RR_STENCIL_EQUAL_INC;
+            d->read_mask = d->write_mask = d->ref = SB_SPRITE;
+        }
         d = draw(P_FILL, &u);
         u->i[0][0] = (int32_t)at;
-        u->f[3][0] = DEPTH_BACK;
+        u->f[3][0] = at_depth(DEPTH_BACK);
         d->instances = (uint32_t)ngs;
         d->blend = RR_BLEND_NOCOLOUR;
         d->depth = RR_DEPTH_OFF;
@@ -914,7 +1038,7 @@ static void list_group(void)
         d->write_mask = SB_GROUP;
         d->ref = pass == 0 ? SB_GROUP : 0;
         if (pass == 0)
-            list_draws(id, box, SET, 0);
+            list_draws(id, box, SET, S_LAYER);
     }
     ngs = 0;
 }
@@ -931,12 +1055,80 @@ static void side_passes(void)
         box[3] = (float)P->sh;
         pass_begin(RR_TARGET_SIDE);
         ps = &F->passes[F->npasses - 1];
+        ps->clear[3] = 0.0f;
         ps->layer = (uint32_t)k;
         ps->samples = side_samples[k];
         ps->depth_own = side_own[k] != 0;
         ps->depth_greater = side_own[k] == 2;
         ps->depth_clear = side_own[k] == 2 ? 0.0f : 1.0f;     /* the farthest */
-        list_draws(side_list[k], box, 0, 1);
+        list_draws(side_list[k], box, 0, S_SIDE);
+        pass_end();
+    }
+}
+
+/* ---- lists drawn into images ---- */
+/* Each, in the order the game asked: the list into a side target of the image's size (one for each size and samples this
+   picture uses, drawn into in turn), at its samples a texel, with a depth of its own over z's whole range, cleared; then
+   the target, resolved, copied into the image (straight), which it replaces. All before the picture's passes, so what
+   draws after reads the image as drawn. Adapted from nativeshvc's (same owner and licence) */
+static void image_passes(void)
+{
+    struct { uint32_t w, h; int samples; } slot[IMAGE_SIDES - LIST_SIDES];
+    int nslots = 0, said = 0;
+    uint32_t t;
+    image_own = rr_depth_own();
+    image_pal = !P->plain && P->h > 0 ? P->states[P->parts[P->rows[P->top].first].state].pal : 0;
+    for (t = 0; t < P->nto_images; t++) {
+        const eng_list *l = &eng_lists_of[P->to_images[t].list];
+        const eng_image *im = &eng_images_of[P->to_images[t].image];
+        int k, samples = rr_samples_at_most((int)l->samples), near1 = image_own && l->order == NPCE_DEPTH_NEAR_1;
+        float box[4];
+        rr_uniform *u;
+        rr_cmd *d;
+        rr_pass *ps;
+        if (!l->w) {
+            eng_report("npce_draw_list_to_image", "list %u has never been cleared: it has no size, and image %u is left as it was",
+                       P->to_images[t].list, P->to_images[t].image);
+            continue;
+        }
+        for (k = 0; k < nslots; k++)
+            if (slot[k].w == im->w && slot[k].h == im->h && slot[k].samples == samples)
+                break;
+        if (k == nslots) {
+            if (nslots == IMAGE_SIDES - LIST_SIDES) {
+                if (!said++)
+                    eng_report("npce_draw_list_to_image", "images of more than %d sizes and samples in one picture: the rest are left as they were",
+                               IMAGE_SIDES - LIST_SIDES);
+                continue;
+            }
+            slot[nslots].w = im->w;
+            slot[nslots].h = im->h;
+            slot[nslots].samples = samples;
+            nslots++;
+        }
+        pass_begin(RR_TARGET_SIDE);
+        ps = &F->passes[F->npasses - 1];
+        ps->clear[3] = 0.0f;
+        ps->layer = (uint32_t)(LIST_SIDES + k);
+        ps->samples = (uint32_t)samples;
+        ps->width = im->w;
+        ps->height = im->h;
+        ps->depth_own = (uint8_t)image_own;
+        ps->depth_greater = (uint8_t)near1;
+        ps->depth_clear = near1 ? 0.0f : 1.0f;     /* the farthest */
+        box[0] = box[1] = 0.0f;
+        box[2] = (float)l->w;
+        box[3] = (float)l->h;
+        list_draws(P->to_images[t].list, box, 0, S_IMAGE);
+        pass_end();
+        pass_begin(RR_TARGET_TEXTURE);
+        ps = &F->passes[F->npasses - 1];
+        ps->clear[3] = 0.0f;
+        ps->texture = im->tex;
+        d = draw(P_STRAIGHT, &u);
+        d->depth = RR_DEPTH_OFF;
+        d->space = RR_SPACE_TARGET;
+        d->tex[0] = RR_TEX_SIDE0 - (LIST_SIDES + k);
         pass_end();
     }
 }
@@ -1116,8 +1308,9 @@ static void sprites_flush(void)
             const eng_tiles *t = &eng_tiles_of[runs[SET][k].tiles];
             rr_uniform *u;
             rr_cmd *d = draw(P_SPRITES, &u);
-            u->f[3][0] = DEPTH_FRONT[GENERAL][SET];
-            u->f[3][1] = DEPTH_BEHIND[GENERAL][SET];
+            u->f[3][0] = at_depth(DEPTH_FRONT[GENERAL][SET]);
+            u->f[3][1] = at_depth(DEPTH_BEHIND[GENERAL][SET]);
+            u->i[7][0] = telling ? teller(SET, 1) : 0;
             u->f[4][1] = (float)P->top;
             u->i[0][0] = (int32_t)(pieces_at + runs[SET][k].first * PIECE_WORDS);
             u->i[0][1] = (int32_t)t->cols;
@@ -1153,10 +1346,9 @@ static void stencil_rect(uint8_t ref, uint8_t read, uint8_t mask)
     w[5] = 0;
     d = draw(P_FILL, &u);
     u->i[0][0] = (int32_t)at;
-    u->f[3][0] = DEPTH_BACK;
     d->blend = RR_BLEND_NOCOLOUR;
     d->depth = RR_DEPTH_OFF;
-    d->stencil = read ? RR_STENCIL_EQUAL_SET : RR_STENCIL_SET;
+    d->stencil = read ? RR_STENCIL_MARK : RR_STENCIL_SET;
     d->ref = ref;
     d->read_mask = read;
     d->write_mask = mask;
@@ -1205,67 +1397,34 @@ static void layer_strips(void)
     list_group();
 }
 
-void eng_compose(rr_frame *f, const eng_picture *p)
+/* the scene's draws, all but what lies over it, into the pass begun */
+static void scene_draws(void)
 {
     int k;
-    F = f;
-    P = p;
-    f->data_words = f->nuniforms = f->npasses = f->ncmds = 0;
-    rows_at = 0;
-    for (k = 0; k < 2; k++) {
-        const npce_layer *l = &p->layer[k];
-        if (l->image.id && l->image.id < eng_nimages)
-            layer_valid[k] = K_IMAGE;
-        else if (l->draw_list.id && l->draw_list.id < eng_nlists)
-            layer_valid[k] = eng_lists_of[l->draw_list.id].w ? K_LIST : K_NONE;
-        else if (l->tiles.id && l->tiles.id < eng_ntiles && eng_tiles_of[l->tiles.id].size == 8 && l->map.id &&
-                 l->map.id < eng_nmaps)
-            layer_valid[k] = K_TILES;
-        else
-            layer_valid[k] = K_NONE;
-    }
-    nfills = 0;
-    npieces = 0;
-    ngs = 0;
-    for (k = 0; k < 2; k++) {
-        nruns[k] = pieces_set[k] = 0;
-        if (!p->blank && p->nsprites[k])
-            sprite_pieces(k);
-    }
-    if (npieces) {
-        pieces_at = words(npieces * PIECE_WORDS);
-        memcpy(&F->data[pieces_at], pieces, npieces * PIECE_WORDS * 4);
-    }
-    /* another order than FIRST_FRONT anywhere in the picture */
-    GENERAL = 0;
-    if (layer_valid[1] || pieces_set[1]) {
-        int r;
-        for (r = 0; r < p->sh && !GENERAL; r++) {
-            uint32_t i;
-            for (i = 0; i < p->rows[r].count && !GENERAL; i++) {
-                const eng_state *st = &p->states[p->parts[p->rows[r].first + i].state];
-                for (k = 0; k < 4; k++)
-                    if (st->region[k] >> 2)
-                        GENERAL = 1;
-            }
+    if (peeling)
+        for (k = 1; k <= (GENERAL ? 3 : 4); k++) {
+            /* the dots that show layer k, marked: it is not drawn there */
+            rr_uniform *u;
+            rr_cmd *d = draw(RR_PEEL, &u);
+            u->i[0][0] = k;
+            d->tex[0] = RR_TEX_SIDE0 - DOTS_WHO;
+            d->space = RR_SPACE_TARGET;
+            d->blend = RR_BLEND_NOCOLOUR;
+            d->depth = RR_DEPTH_OFF;
+            d->stencil = RR_STENCIL_SET;
+            d->ref = 0xFF;
+            d->write_mask = (uint8_t)SB_PEEL(k, GENERAL);
         }
-    }
-    /* the draw lists: their palette by row, and those drawn apart first, each into a side target of its own */
-    memset(list_put, 0, sizeof list_put);
-    if (list_on(0) || list_on(1)) {
-        rows_table();
-        side_lists();
-        side_passes();
-    } else {
-        nsides = 0;
-        memset(list_side, 0, sizeof list_side);
-    }
-    pass_begin(RR_TARGET_WINDOW);
     if (!GENERAL) {
         /* front to back, so what is hidden is not shaded. Every draw has a depth of its own, set 1's all behind set
            0's, and each capability's strips are apart, so no result hangs on the order of the draws but the sprites'
            own within a set, which the stencil keeps: set 1's sprites take the bit afresh, once set 0's have been drawn */
         MODE = MODE_DEPTH;
+        if (inpass_list) {
+            SET = inpass_set;       /* before all else, as its depths are its own */
+            strips(eq_layer, emit_layer);
+            list_group();
+        }
         SET = 0;
         sprite_strips();
         layer_strips();
@@ -1303,7 +1462,562 @@ void eng_compose(rr_frame *f, const eng_picture *p)
         layer_strips();
     }
     strips(eq_edges, emit_edges);
-    fills_draw();
+    fills_draw(NULL);
+}
+
+/* ---- a picture of draw lists alone (npce_picture_lists): each into the window over the ones before. A list has the whole of
+   the depth: between two, every sample's is set back to the farthest. Adapted from nativeshvc's (same owner and licence) */
+static void lists_picture(void)
+{
+    const float un = (float)ENG_UNITS(P->pixel_width), l = (float)P->left * un, t = (float)P->top, r = l + (float)P->w * un, b = t + (float)P->h;
+    const float box[4] = { l, t, r, b }, uw = (float)P->uw, sh = (float)P->sh;
+    rr_uniform *u;
+    rr_cmd *d;
+    uint32_t k;
+    int drawn = 0;
+    image_passes();
+    pass_begin(RR_TARGET_WINDOW);
+    F->passes[F->npasses - 1].depth_greater = 1;
+    for (k = 0; k < P->nlists; k++) {
+        if (!eng_lists_of[P->lists[k]].nc)
+            continue;
+        if (drawn) {
+            fill_shade(0, 0, 0, 0, 0.0f, 0.0f, uw, sh);
+            d = fills_draw(&u);
+            u->f[3][0] = 0.0f;
+            d->blend = RR_BLEND_NOCOLOUR;
+            d->depth = RR_DEPTH_SET;
+        }
+        list_draws(P->lists[k], box, 0, S_ALONE);
+        drawn = 1;
+    }
+    if (P->over >> 24) {
+        /* the game's fade or flash: premultiplied over the lists */
+        const float a = (float)(P->over >> 24) / 255.0f;
+        uint32_t c = 0;
+        int i;
+        for (i = 0; i < 3; i++)         /* red, green, blue */
+            c |= (uint32_t)((float)(P->over >> (16 - 8 * i) & 255) / 255.0f * a * 1023.0f + 0.5f) << 10 * i;
+        fill_shade(c, c, 0, 0, l, t, r, b);
+        d = fills_draw(&u);
+        u->f[3][1] = a;
+        d->blend = RR_BLEND_OVER;
+        d->depth = RR_DEPTH_OFF;
+    }
+    /* what a list drew past its picture, under the border: black */
+    fill_shade(0, 0, 1, 0, 0.0f, 0.0f, uw, t);
+    fill_shade(0, 0, 1, 0, 0.0f, t, l, b);
+    fill_shade(0, 0, 1, 0, r, t, uw, b);
+    fill_shade(0, 0, 1, 0, 0.0f, b, uw, sh);
+    if ((d = fills_draw(NULL)))
+        d->depth = RR_DEPTH_OFF;
     overlay_draws();
     pass_end();
+}
+
+/* ---- a picture of whole dots ---- */
+static int raster_w, raster_h, raster_points, dots_only;    /* a picture shader's (eng_scene_size, eng_scene_dots_only) */
+
+/* whether some part of a row the picture has is one that `is` says */
+static int any_state(int (*is)(const eng_state *s))
+{
+    int r;
+    for (r = 0; r < P->sh; r++) {
+        uint32_t i;
+        for (i = 0; i < P->rows[r].count; i++)
+            if (is(&P->states[P->parts[P->rows[r].first + i].state]))
+                return 1;
+    }
+    return 0;
+}
+
+/* whether the state shows layer k */
+static int shows(const eng_state *s, int k)
+{
+    int was = SET, on;
+    SET = k;
+    on = layer_on(s);
+    SET = was;
+    return on;
+}
+
+/* an image that is not the picture a texel a dot, or whose alpha is how much of a pixel it covers, which takes samples */
+static int image_finer(int k)
+{
+    const eng_image *im = &eng_images_of[P->layer[k].image.id];
+    return im->format == NPCE_IMAGE_RGBA || (int)im->w != P->w || (int)im->h != P->h;
+}
+
+/* which way anything state s shows lies between dots, or is finer than one (bits: 1 along the rows, 2 down them): that is drawn
+   at the window's resolution */
+static int between(const eng_state *s)
+{
+    int k, ways = s->width > 0 && s->pixel_width != P->pixel_width;
+    for (k = 0; k < 2; k++) {
+        if (!shows(s, k))
+            continue;
+        if (layer_valid[k] == K_LIST || (layer_valid[k] == K_IMAGE ? image_finer(k) : eng_tiles_of[P->layer[k].tiles.id].tpp != 1))
+            return 3;
+        ways |= (s->scroll_x_sub[k] != 0) | (s->scroll_y_sub[k] != 0) << 1;
+    }
+    return ways;
+}
+static int between_rows(const eng_state *s) { return between(s) & 1; }
+static int between_lines(const eng_state *s) { return between(s) & 2; }
+
+/* the same of the whole picture: 0 for one of whole dots */
+static int picture_between(void)
+{
+    uint32_t i;
+    int k, ways;
+    if ((P->shade[0] || P->shade[1]) && !eng_shader_now())
+        return 3;
+    ways = (any_state(between_rows) ? 1 : 0) | (any_state(between_lines) ? 2 : 0);
+    for (k = 0; k < 2; k++)
+        for (i = 0; ways != 3 && pieces_set[k] && i < P->nsprites[k]; i++) {
+            const npce_sprite *s = &P->sprites[k][i];
+            if (eng_tiles_of[s->tiles.id].tpp != 1)
+                return 3;
+            ways |= (s->x_sub != 0) | (s->y_sub != 0) << 1;
+        }
+    return ways;
+}
+static int whole_dots(void) { return picture_between() == 0; }
+
+/* the scene at its own lines, `wide` pixels along each, into side target k */
+static void dots_pass(uint32_t k, int wide)
+{
+    rr_pass *ps;
+    size_t i;
+    pass_begin(RR_TARGET_SIDE);
+    scene_draws();
+    pass_end();
+    ps = &F->passes[F->npasses - 1];
+    ps->layer = k;
+    ps->samples = 1;
+    ps->width = (uint32_t)wide;
+    ps->height = (uint32_t)P->sh;
+    /* the whole target, whatever shape the picture is shown at */
+    for (i = ps->first; i < ps->first + ps->count; i++) {
+        F->cmds[i].space = RR_SPACE_TARGET;
+        if (raster_points)
+            F->uniforms[F->cmds[i].uniform].i[7][1] = 1;        /* the raster's own samples (common.glsl sharp) */
+    }
+}
+
+/* The picture drawn at its own size, then into the window by one draw, sharp: only a window pixel that an edge between
+   dots crosses is mixed, by how much of it each covers. The overlays are the window's own, at its resolution. Adapted
+   from nativeshvc's (same owner and licence) */
+static void dots_picture(void)
+{
+    rr_uniform *u;
+    rr_cmd *d;
+    uint32_t at;
+    dots_pass(DOTS_MAIN, P->sw);
+    pass_begin(RR_TARGET_WINDOW);
+    at = words(IREC);           /* an image's record (image.vert): over the whole screen, a texel a dot */
+    memset(&F->data[at], 0, IREC * 4);
+    wordf(at + 2, (float)P->uw);
+    wordf(at + 3, (float)P->sh);
+    wordf(at + 7, (float)ENG_UNITS(P->pixel_width));
+    d = draw(P_IMAGE_DOTS, &u);
+    u->f[5][1] = u->f[5][2] = 1.0f;
+    u->i[0][0] = P->sw;
+    u->i[0][1] = P->sh;
+    u->i[1][0] = (int32_t)at;
+    d->tex[0] = RR_TEX_SIDE0 - DOTS_MAIN;
+    d->depth = RR_DEPTH_OFF;
+    overlay_draws();
+    pass_end();
+}
+
+/* what each layer is, the sprites' pieces, and whether a SuperGrafx order other than the plain one is anywhere in it: what the
+   rest goes by, a picture shader's plan too */
+static void scene_start(void)
+{
+    int k;
+    nfills = npieces = ngs = 0;
+    rows_at = 0;
+    telling = peeling = greater = GENERAL = 0;
+    nsides = 0;
+    inpass_list = 0;
+    memset(list_put, 0, sizeof list_put);
+    memset(list_side, 0, sizeof list_side);
+    words(1);                   /* the frame's words are never empty, and 0 is no place in them */
+    F->data[0] = 0;
+    layer_valid[0] = layer_valid[1] = K_NONE;
+    nruns[0] = nruns[1] = pieces_set[0] = pieces_set[1] = 0;
+    if (P->plain)
+        return;
+    for (k = 0; k < 2; k++) {
+        const npce_layer *l = &P->layer[k];
+        if (l->image.id && l->image.id < eng_nimages)
+            layer_valid[k] = K_IMAGE;
+        else if (l->draw_list.id && l->draw_list.id < eng_nlists)
+            layer_valid[k] = eng_lists_of[l->draw_list.id].w ? K_LIST : K_NONE;
+        else if (l->tiles.id && l->tiles.id < eng_ntiles && eng_tiles_of[l->tiles.id].size == 8 && l->map.id &&
+                 l->map.id < eng_nmaps)
+            layer_valid[k] = K_TILES;
+        if (!P->blank && P->nsprites[k])
+            sprite_pieces(k);
+    }
+    if (npieces) {
+        pieces_at = words(npieces * PIECE_WORDS);
+        memcpy(&F->data[pieces_at], pieces, npieces * PIECE_WORDS * 4);
+    }
+    /* another order than FIRST_FRONT anywhere in the picture */
+    if (layer_valid[1] || pieces_set[1]) {
+        int r;
+        for (r = 0; r < P->sh && !GENERAL; r++) {
+            uint32_t i;
+            for (i = 0; i < P->rows[r].count && !GENERAL; i++) {
+                const eng_state *st = &P->states[P->parts[P->rows[r].first + i].state];
+                for (k = 0; k < 4; k++)
+                    if (st->region[k] >> 2)
+                        GENERAL = 1;
+            }
+        }
+    }
+}
+
+static void compose_scene(void)
+{
+    if (P->plain) {
+        lists_picture();
+        return;
+    }
+    image_passes();
+    if (whole_dots()) {
+        dots_picture();
+        return;
+    }
+    /* the draw lists: their palette by row, and those drawn apart first, each into a side target of its own */
+    if (list_on(0) || list_on(1)) {
+        rows_table();
+        side_lists();
+        side_passes();
+    }
+    pass_begin(RR_TARGET_WINDOW);
+    greater = inpass_list != 0;
+    F->passes[F->npasses - 1].depth_greater = (uint8_t)greater;
+    scene_draws();
+    greater = 0;
+    overlay_draws();
+    pass_end();
+}
+
+/* ---- for the picture shaders (picture_shader.h). Adapted from nativeshvc's (same owner and licence) ---- */
+int eng_scene_between(void) { return P->plain ? 3 : picture_between(); }
+static int overlaid(void)
+{
+    int k;
+    for (k = 0; k < NPCE_OVERLAYS; k++)
+        if (P->overlays[k].image && P->overlays[k].alpha > 0)
+            return 1;
+    return 0;
+}
+
+
+/* Tiles and sprites between dots need no smoothed edges on a raster: it has more rows, one sample a pixel, and each pixel is a
+   dot's own colour. A list, an image with an alpha, or a texel narrower than half a dot of 256 is drawn with samples on fewer. */
+static int least_units;         /* the narrowest dot of the picture's lines */
+static int not_points(const eng_state *s)
+{
+    int k, un = units_of(s);
+    if (s->width > 0 && un < least_units)
+        least_units = un;
+    for (k = 0; k < 2; k++)
+        if (shows(s, k) && (layer_valid[k] == K_LIST || (layer_valid[k] == K_IMAGE && image_finer(k)) ||
+                            (layer_valid[k] == K_TILES && eng_tiles_of[P->layer[k].tiles.id].tpp * 2 > (uint32_t)un)))
+            return 1;
+    return 0;
+}
+
+int eng_scene_points(void)
+{
+    uint32_t i;
+    int k;
+    least_units = ENG_UNITS(NPCE_PIXEL_256);
+    if (P->plain || any_state(not_points))
+        return 0;
+    for (k = 0; k < 2; k++)
+        for (i = 0; pieces_set[k] && i < P->nsprites[k]; i++)
+            if (eng_tiles_of[P->sprites[k][i].tiles.id].tpp * 2 > (uint32_t)least_units)
+                return 0;
+    return 1;
+}
+
+void eng_scene_size(int w, int h, int points)
+{
+    raster_w = w;
+    raster_h = h;
+    raster_points = points;
+}
+
+/* The heights in a line at which something changes, all of them: where a dot's edge lies, for each layer and sprite between lines */
+static int cuts[ENG_STRETCHES], ncuts;
+static void cut_at(int sub)
+{
+    int k, j;
+    sub &= 255;
+    for (k = 0; k < ncuts && cuts[k] < sub; k++) {}
+    if (!sub || ncuts >= ENG_STRETCHES || (k < ncuts && cuts[k] == sub))
+        return;
+    for (j = ncuts++; j > k; j--)
+        cuts[j] = cuts[j - 1];
+    cuts[k] = sub;
+}
+static int cuts_of(const eng_state *s)
+{
+    int k;
+    for (k = 0; k < 2; k++) {
+        if (!shows(s, k))
+            continue;
+        cut_at(-s->scroll_y_sub[k]);
+        if (layer_valid[k] == K_TILES && eng_tiles_of[P->layer[k].tiles.id].tpp > 1)
+            cut_at(128 - s->scroll_y_sub[k]);
+    }
+    return 0;       /* every state is looked at */
+}
+int eng_scene_stretches(float *part)
+{
+    uint32_t i;
+    int k;
+    ncuts = 0;
+    any_state(cuts_of);
+    for (k = 0; k < 2; k++)
+        for (i = 0; pieces_set[k] && i < P->nsprites[k] && ncuts < ENG_STRETCHES; i++) {
+            const npce_sprite *s = &P->sprites[k][i];
+            cut_at(s->y_sub);
+            if (eng_tiles_of[s->tiles.id].tpp > 1)
+                cut_at(s->y_sub + 128);
+        }
+    if (ncuts >= ENG_STRETCHES)
+        return 0;
+    for (k = 0; k <= ncuts; k++) {
+        float from = k ? (float)cuts[k - 1] / 256.0f : 0.0f, to = k < ncuts ? (float)cuts[k] / 256.0f : 1.0f;
+        raster_at[k] = 0.5f * (from + to);
+        part[k] = to - from;
+    }
+    return raster_times = ncuts + 1;
+}
+
+void eng_scene_dots_only(void) { dots_only = 1; }
+
+/* the side target of the scene drawn at stretch k of the lines */
+static int scene_at(int k) { return k ? SCENE_MORE + k - 1 : SCENE_MAIN; }
+
+/* Every pass that draws a part of the scene at the window's size (the lists' sides, the window's own) is drawn at the raster's
+   instead, and what reads them reads those. */
+void eng_scene_divert(int fresh)
+{
+    size_t p, i, kept = 0;
+    int k;
+    for (p = 0; p < F->npasses; p++) {
+        rr_pass *ps = &F->passes[p];
+        int window = ps->target == RR_TARGET_WINDOW;
+        if (!fresh && ps->target == RR_TARGET_SIDE && ps->layer < LIST_SIDES && ps->width)
+            continue;
+        if (dots_only && window)
+            continue;       /* the dots enlarged: the shader reads them as they are */
+        if (window || (ps->target == RR_TARGET_SIDE && !ps->width)) {
+            if (!fresh)
+                continue;
+            if (window) {
+                ps->target = RR_TARGET_SIDE;
+                ps->layer = SCENE_MAIN;
+                ps->samples = raster_points ? 1 : (uint32_t)rr_samples();
+            }
+            ps->width = (uint32_t)raster_w;
+            ps->height = (uint32_t)raster_h;
+            while (window && ps->count && F->cmds[ps->first + ps->count - 1].program == P_OVERLAY)
+                ps->count--;        /* the overlays are put on after (eng_scene_over) */
+            for (i = ps->first; i < ps->first + ps->count; i++) {
+                rr_cmd *d = &F->cmds[i];
+                d->space = RR_SPACE_TARGET;
+                if (raster_points)
+                    F->uniforms[d->uniform].i[7][1] = 1;        /* common.glsl sharp */
+            }
+        }
+        if (raster_times && ps->layer == SCENE_MAIN && ps->target == RR_TARGET_SIDE)
+            ps->down = 0.5f - raster_at[0];
+        F->passes[kept++] = *ps;
+    }
+    F->npasses = kept;
+    /* the same again for each further stretch of the lines, at its height */
+    for (k = 1; k < raster_times && fresh; k++)
+        for (p = 0; p < kept; p++) {
+            const rr_pass from = F->passes[p];
+            rr_pass *to;
+            if (from.target != RR_TARGET_SIDE || from.layer != SCENE_MAIN)
+                continue;
+            pass_begin(RR_TARGET_SIDE);
+            to = &F->passes[F->npasses - 1];
+            *to = from;
+            to->first = F->ncmds;
+            to->layer = (uint32_t)scene_at(k);
+            to->down = 0.5f - raster_at[k];
+            F->cmds = (rr_cmd *)grow(F->cmds, &F->cap_cmds, F->ncmds + from.count, sizeof *F->cmds);
+            for (i = from.first; i < from.first + from.count; i++)
+                F->cmds[F->ncmds++] = F->cmds[i];
+            pass_end();
+        }
+    pass_begin(RR_TARGET_SIDE);
+    F->passes[F->npasses - 1].layer = SCENE_ROUND;
+    F->passes[F->npasses - 1].round = 1;
+    F->passes[F->npasses - 1].samples = 1;
+    overlay_draws();
+    pass_end();
+}
+
+int32_t eng_scene_over(int w, int h)
+{
+    rr_pass *ps;
+    size_t i;
+    if (!overlaid())
+        return 0;
+    pass_begin(RR_TARGET_SIDE);
+    ps = &F->passes[F->npasses - 1];
+    ps->clear[3] = 0.0f;
+    ps->layer = SCENE_OVER;
+    ps->samples = 1;
+    ps->width = (uint32_t)w;
+    ps->height = (uint32_t)h;
+    i = F->ncmds;
+    overlay_draws();
+    for (; i < F->ncmds; i++)
+        F->cmds[i].space = RR_SPACE_RASTER;
+    pass_end();
+    return RR_TEX_SIDE0 - SCENE_OVER;
+}
+
+int32_t eng_scene_picture(int k) { return k && k >= raster_times ? 0 : RR_TEX_SIDE0 - (dots_only ? DOTS_MAIN : scene_at(k)); }
+int32_t eng_scene_round(void) { return RR_TEX_SIDE0 - SCENE_ROUND; }
+
+int eng_scene_behind(int wide, eng_behind *b)
+{
+    int k;
+    if (P->plain)
+        return 0;
+    for (k = 0; k < 2; k++)
+        if (list_on(k) && layer_shown(k))
+            return 0;
+    telling = 1;
+    dots_pass(DOTS_WHO, wide);
+    peeling = 1;
+    dots_pass(DOTS_UNDER, wide);
+    telling = 0;
+    dots_pass(DOTS_BEHIND, wide);
+    peeling = 0;
+    b->who = RR_TEX_SIDE0 - DOTS_WHO;
+    b->under = RR_TEX_SIDE0 - DOTS_UNDER;
+    b->behind = RR_TEX_SIDE0 - DOTS_BEHIND;
+    return 1;
+}
+
+/* the part of row r that is the widest: whose dots a row of the tube's is of, if it has more than one kind */
+static const eng_state *widest(int r)
+{
+    const eng_row *row = &P->rows[r];
+    const eng_state *s = NULL;
+    uint32_t i;
+    int most = -1;
+    for (i = 0; i < row->count; i++) {
+        const eng_part *pt = &P->parts[row->first + i];
+        int wide = (i + 1 < row->count ? pt[1].x0 : P->uw) - pt->x0;
+        if (wide > most) {
+            most = wide;
+            s = &P->states[pt->state];
+        }
+    }
+    return s;
+}
+
+int32_t eng_scene_across(int *most)
+{
+    uint32_t at;
+    int r, wide = 0, un = ENG_UNITS(P->pixel_width);
+    for (r = 0; !P->plain && r < P->sh && units_of(widest(r)) == un; r++)
+        ;
+    if (P->plain || r == P->sh)
+        return 0;
+    at = words((size_t)P->sh);
+    for (r = 0; r < P->sh; r++) {
+        const int n = (P->uw + units_of(widest(r)) / 2) / units_of(widest(r));
+        F->data[at + (uint32_t)r] = (uint32_t)n;
+        wide = n > wide ? n : wide;
+    }
+    *most = wide;
+    return (int32_t)at;
+}
+
+/* a layer it shows is of tiles with more than one texel to a dot */
+static int fine_tiles(const eng_state *s)
+{
+    int k;
+    for (k = 0; k < 2; k++)
+        if (shows(s, k) && layer_valid[k] == K_TILES && eng_tiles_of[P->layer[k].tiles.id].tpp > 1)
+            return 1;
+    return 0;
+}
+
+int32_t eng_scene_finer(int light, int w, int h)
+{
+    rr_pass *ps;
+    rr_cmd *d;
+    int r;
+    for (r = 0; !P->plain && r < P->sh; r++)
+        if (fine_tiles(widest(r)))
+            fill_shade(0, 0, 0, 0, 0.0f, (float)r, (float)P->uw, (float)(r + 1));
+    if (!nfills)
+        return 0;
+    pass_begin(RR_TARGET_LIGHT);
+    ps = &F->passes[F->npasses - 1];
+    ps->clear[3] = 0.0f;
+    ps->layer = (uint32_t)light;
+    ps->width = (uint32_t)w;
+    ps->height = (uint32_t)h;
+    if ((d = fills_draw(NULL))) {
+        d->space = RR_SPACE_TARGET;
+        d->depth = RR_DEPTH_OFF;
+    }
+    pass_end();
+    return RR_TEX_LIGHT0 - light;
+}
+
+rr_cmd *eng_shader_pass(int program, int light, int w, int h, rr_uniform **u)
+{
+    rr_cmd *d;
+    rr_pass *ps;
+    pass_begin(light < 0 ? RR_TARGET_WINDOW : RR_TARGET_LIGHT);
+    ps = &F->passes[F->npasses - 1];
+    if (light >= 0) {
+        ps->layer = (uint32_t)light;
+        ps->width = (uint32_t)w;
+        ps->height = (uint32_t)h;
+    } else {
+        ps->samples = 1;
+    }
+    d = draw(program, u);
+    memset(*u, 0, sizeof **u);
+    d->space = RR_SPACE_TARGET;
+    d->depth = RR_DEPTH_OFF;
+    pass_end();
+    return d;
+}
+
+void eng_compose(rr_frame *f, const eng_picture *p)
+{
+    const eng_picture_shader *shader = eng_shader_now();
+    F = f;
+    P = p;
+    f->data_words = f->nuniforms = f->npasses = f->ncmds = 0;
+    raster_w = raster_h = raster_points = raster_times = dots_only = 0;
+    scene_start();
+    if (shader)
+        shader->plan(f, p);
+    compose_scene();
+    if (shader)
+        shader->show(f, p);
+    eng_shader_shown(shader);
 }

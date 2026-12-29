@@ -26,6 +26,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "host.h"
@@ -81,17 +83,22 @@ static int (*pXSendEvent)(Display *, XWindow, int, long, XEvent *);
 static int (*pXGetWindowProperty)(Display *, XWindow, Atom, long, long, int, Atom, Atom *, int *, unsigned long *, unsigned long *,
                                   unsigned char **);
 static int (*pXFree)(void *);
+typedef struct { unsigned long pixel; unsigned short red, green, blue; char flags, pad; } XColor;
+static unsigned long (*pXCreateBitmapFromData)(Display *, XWindow, const char *, unsigned, unsigned);
+static unsigned long (*pXCreatePixmapCursor)(Display *, unsigned long, unsigned long, XColor *, XColor *, unsigned, unsigned);
+static int (*pXDefineCursor)(Display *, XWindow, unsigned long);
+static int (*pXUndefineCursor)(Display *, XWindow);
 
 static Display *dpy;
 static XWindow win, root;
 static Atom wm_delete, wm_state, wm_full;
 static int win_w, win_h;               /* the event thread's own */
 static _Atomic uint64_t win_px;         /* the size published for every thread: w << 32 | h, never half new */
-static _Atomic float scale_now = 1;     /* (6.9) Xft.dpi over 96, from the root window's RESOURCE_MANAGER; 1 where it has none */
+static _Atomic float scale_now = 1;     /* Xft.dpi over 96, from the root window's RESOURCE_MANAGER; 1 where it has none */
 static Atom wm_resources;
 static void scale_read(void);
 static char app_dir[128] = "game", app_title[256] = "nativepce", save_dir[1024], res_dir[1024];
-static int want_in_game, in_game;     /* (6.12) the save folder in the program's own folder: asked, and got */
+static int want_in_game, in_game;     /* the save folder in the program's own folder: asked, and got */
 
 static int load_x11(void)
 {
@@ -106,6 +113,11 @@ static int load_x11(void)
     /* a held key's repeats as presses alone, not a release and a press */
     pXkbSetDetectableAutoRepeat = (int (*)(Display *, int, int *))dlsym(h, "XkbSetDetectableAutoRepeat");
     pXChangeProperty = (int (*)(Display *, XWindow, Atom, Atom, int, int, const unsigned char *, int))dlsym(h, "XChangeProperty");
+    /* the blank pointer (pointer_idle): without these the pointer is never hidden */
+    pXCreateBitmapFromData = (unsigned long (*)(Display *, XWindow, const char *, unsigned, unsigned))dlsym(h, "XCreateBitmapFromData");
+    pXCreatePixmapCursor = (unsigned long (*)(Display *, unsigned long, unsigned long, XColor *, XColor *, unsigned, unsigned))dlsym(h, "XCreatePixmapCursor");
+    pXDefineCursor = (int (*)(Display *, XWindow, unsigned long))dlsym(h, "XDefineCursor");
+    pXUndefineCursor = (int (*)(Display *, XWindow))dlsym(h, "XUndefineCursor");
     return 1;
 }
 
@@ -279,6 +291,9 @@ static void scale_read(void)
     atomic_store(&scale_now, s);
 }
 float host_display_scale(void) { return atomic_load(&scale_now); }
+/* Linux says no display's own white to a game: never brighter than white */
+void host_display_light(host_light *l) { l->hdr = 0; l->headroom = l->white = 1; }
+double host_display_hz(void) { return 0; }
 
 void host_window_close(void)
 {
@@ -403,6 +418,8 @@ void host_window_set_full_screen(int on)
 void host_message_box(const char *text, const char *caption) { fprintf(stderr, "%s: %s\n", caption ? caption : "message", text ? text : ""); }
 void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b = 0; }
 void host_text_input(int on) { (void)on; }
+void host_knock(float strength) { (void)strength; }
+
 /* ---- the keyboards attached: the kernel's input devices that udev's own rule calls a keyboard (its input_id: every
    key from Esc to D, bits 1 to 31 of the device's key capabilities), read from sysfs, which needs no permission on the
    nodes. Counted at the first call and again 300 ms after /dev/input changes (inotify, as pad_evdev.c's controllers;
@@ -545,6 +562,36 @@ static int vk_of(KeySym k)
     return 0;
 }
 
+/* The pointer over the game's window is hidden once it has been still (no move, no button) for POINTER_IDLE_NS, and shown at its
+   next move: a game is played with keys and pads, and a pointer left over the picture is in the way; a menu the pointer can use
+   gets it back as soon as the mouse moves. */
+#define POINTER_IDLE_NS 2000000000ull
+static uint64_t pointer_moved;          /* when the pointer last moved or a button changed (the event thread's) */
+static int pointer_hidden;
+static unsigned long blank_cursor;
+
+/* the window's pointer blank (on) or the system's (off) */
+static void pointer_blank(int on)
+{
+    if (!pXDefineCursor || !pXUndefineCursor)
+        return;
+    if (on && !blank_cursor && pXCreateBitmapFromData && pXCreatePixmapCursor) {
+        static const char none[1] = { 0 };
+        XColor black = { 0, 0, 0, 0, 0, 0 };
+        unsigned long pm = pXCreateBitmapFromData(dpy, win, none, 1, 1);
+        if (pm)
+            blank_cursor = pXCreatePixmapCursor(dpy, pm, pm, &black, &black, 0, 0);
+    }
+    if (on && !blank_cursor)
+        return;
+    if (on)
+        pXDefineCursor(dpy, win, blank_cursor);
+    else
+        pXUndefineCursor(dpy, win);
+    pointer_hidden = on;
+    pXFlush(dpy);
+}
+
 static int last_x, last_y, buttons;
 static uint8_t key_held[256];        /* by X key code: a repeat is not a new press */
 static uint8_t key_switch[256];      /* by X key code: down as the full-screen switch, its release the game's no more */
@@ -556,6 +603,8 @@ int host_poll_event(host_event *ev, uint32_t wait_ms)
             host_sleep_ms(wait_ms);
         return 0;
     }
+    if (!pointer_hidden && host_ticks_ns() - pointer_moved > POINTER_IDLE_NS)
+        pointer_blank(1);           /* the window's own pointer: shown over the window alone, so no test of where it is */
     if (!pXPending(dpy)) {
         if (wait_ms && wait_ms != 0xFFFFFFFFu)
             host_sleep_ms(wait_ms);
@@ -603,6 +652,9 @@ int host_poll_event(host_event *ev, uint32_t wait_ms)
                 ev->dx = e.button.button == 7 ? 1.0f : e.button.button == 6 ? -1.0f : 0.0f;
                 return 1;
             }
+            pointer_moved = host_ticks_ns();
+            if (pointer_hidden)
+                pointer_blank(0);
             b = e.button.button == 1 ? 1 : e.button.button == 3 ? 2 : e.button.button == 2 ? 4 : 0;
             if (e.type == X_ButtonPress)
                 buttons |= b;
@@ -615,6 +667,9 @@ int host_poll_event(host_event *ev, uint32_t wait_ms)
             return 1;
         }
         case X_MotionNotify:
+            pointer_moved = host_ticks_ns();
+            if (pointer_hidden)
+                pointer_blank(0);
             ev->type = HOST_EV_MOUSE;
             ev->x = (float)e.motion.x;
             ev->y = (float)e.motion.y;
@@ -679,59 +734,160 @@ static int (*p_set)(void *, int, int, unsigned, unsigned, int, unsigned);
 static long (*p_writei)(void *, const void *, unsigned long);
 static int (*p_recover)(void *, int, int);
 static int (*p_close)(void *);
+static const char *(*p_strerror)(int);
 static void *pcm;
 static host_audio_fn afn;
 static void *auser;
+static unsigned arate;
 static volatile int astop;
+static int aruns;
 static pthread_t athread;
 
+#define AUDIO_FRAMES 512
+
+static const char *alsa_error(int e)
+{
+    return p_strerror ? p_strerror(e) : "no message";
+}
+
+/* ALSA's default device as the engine wants it: stereo float (FLOAT_LE 14, RW_INTERLEAVED 3), 40 ms. 0, or ALSA's error, with
+   *opened saying whether it was the open that worked. */
+static int device_open(int *opened)
+{
+    int e = p_open(&pcm, "default", 0, 0);
+
+    *opened = e >= 0;
+    if (e < 0) {
+        pcm = NULL;
+        return e;
+    }
+    if ((e = p_set(pcm, 14, 3, 2, arate, 1, 40000)) < 0) {
+        p_close(pcm);
+        pcm = NULL;
+        return e;
+    }
+    return 0;
+}
+
+/* The whole block to the device: what is left of it after a short write or an underrun is written again, so none of the sound
+   is skipped. 0, or the error the device could not be recovered from. */
+static int block_write(const float *buf)
+{
+    unsigned long done = 0;
+    int tries = 0;
+
+    while (done < AUDIO_FRAMES && !astop) {
+        long r = p_writei(pcm, buf + 2 * done, AUDIO_FRAMES - done);
+        if (r > 0) {
+            done += (unsigned long)r;
+            tries = 0;
+            continue;
+        }
+        if (r < 0 && p_recover(pcm, (int)r, 1) < 0)
+            return (int)r;
+        if (++tries == 8)               /* it says it is well and takes nothing */
+            return r < 0 ? (int)r : -5;
+    }
+    return 0;
+}
+
+/* The sound a block at a time. A device that is gone or held by another program is said once, and opened again as soon as it
+   can be, tried once a second; until then each block's time is waited, so the music goes on at its own rate, as with no
+   device, and the thread does not spin. */
 static void *audio_main(void *arg)
 {
-    float buf[512 * 2];
+    float buf[AUDIO_FRAMES * 2];
+    struct sched_param first = { .sched_priority = 10 };
+    int told = 0, wait = 0;
     (void)arg;
+    /* before the game's own threads, where the system lets a program ask for it */
+    if (pthread_setschedparam(pthread_self(), SCHED_RR, &first) != 0)
+        setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), -11);
     while (!astop) {
-        long r;
-        afn(buf, 512, auser);
-        r = p_writei(pcm, buf, 512);
-        if (r < 0)
-            p_recover(pcm, (int)r, 1);
+        int e;
+        afn(buf, AUDIO_FRAMES, auser);
+        if (pcm) {
+            if ((e = block_write(buf)) == 0)
+                continue;
+            if (!told)
+                fprintf(stderr, "nativepce: the sound device stopped taking sound (ALSA: %s); it is opened again when it can be\n",
+                        alsa_error(e));
+            told = 1;
+            p_close(pcm);
+            pcm = NULL;
+            wait = 0;
+        }
+        if (--wait <= 0) {
+            int opened;
+            wait = (int)arate / AUDIO_FRAMES;
+            if (device_open(&opened) == 0)
+                continue;
+        }
+        {
+            struct timespec ts = { 0, (long)(AUDIO_FRAMES * 1000000000ull / arate) };
+            nanosleep(&ts, NULL);
+        }
     }
     return NULL;
 }
 
+/* ALSA's "default" device (a sound server's, when its ALSA plugin is installed: pipewire-alsa or pulseaudio-alsa).
+   Each way it can fail is said on stderr, so a player with no sound can tell which: the engine then runs the music
+   on a thread of its own, silent. */
 int host_audio_open(int rate, host_audio_fn fn, void *user)
 {
     void *h = dlopen("libasound.so.2", RTLD_NOW);
-    if (rate <= 0)
-        rate = 48000;           /* ALSA's default device is not asked its own rate */
-    if (!h)
+    int e, opened;
+
+    if (!h) {
+        fprintf(stderr, "nativepce: no sound: libasound.so.2 (ALSA) could not be loaded: %s\n", dlerror());
         return 0;
+    }
     p_open = dlsym(h, "snd_pcm_open");
     p_set = dlsym(h, "snd_pcm_set_params");
     p_writei = dlsym(h, "snd_pcm_writei");
     p_recover = dlsym(h, "snd_pcm_recover");
     p_close = dlsym(h, "snd_pcm_close");
-    if (!p_open || !p_set || !p_writei || !p_recover || !p_close)
+    p_strerror = dlsym(h, "snd_strerror");
+    if (!p_open || !p_set || !p_writei || !p_recover || !p_close) {
+        fprintf(stderr, "nativepce: no sound: libasound.so.2 lacks the functions the engine uses\n");
         return 0;
-    if (p_open(&pcm, "default", 0, 0) < 0)
-        return 0;
-    /* FLOAT_LE 14, RW_INTERLEAVED 3, stereo, 40 ms */
-    if (p_set(pcm, 14, 3, 2, (unsigned)rate, 1, 40000) < 0)
-        return 0;
+    }
     afn = fn;
     auser = user;
-    return pthread_create(&athread, NULL, audio_main, NULL) == 0 ? rate : 0;
+    if (rate <= 0)
+        rate = 48000;           /* ALSA's default device is not asked its own rate */
+    arate = (unsigned)rate;
+    if ((e = device_open(&opened)) < 0) {
+        if (!opened)
+            fprintf(stderr, "nativepce: no sound: ALSA's default device could not be opened: %s\n", alsa_error(e));
+        else
+            fprintf(stderr, "nativepce: no sound: ALSA's default device does not take stereo float at %d Hz: %s\n", rate,
+                    alsa_error(e));
+        return 0;
+    }
+    if (pthread_create(&athread, NULL, audio_main, NULL) != 0) {
+        fprintf(stderr, "nativepce: no sound: the sound thread could not be started\n");
+        p_close(pcm);
+        pcm = NULL;
+        return 0;
+    }
+    aruns = 1;
+    return rate;
 }
 
 void host_audio_close(void)
 {
-    if (!pcm)
+    if (!aruns)
         return;
     astop = 1;
     pthread_join(athread, NULL);
-    p_close(pcm);
+    aruns = 0;
+    if (pcm)
+        p_close(pcm);
     pcm = NULL;
 }
+void host_audio_hold(int on) { (void)on; }
 
 void *host_vulkan_loader(void)
 {

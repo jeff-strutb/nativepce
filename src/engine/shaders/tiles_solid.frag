@@ -23,5 +23,5 @@ void main()
             ivec2 q = clamp(k - 1 + ivec2(i, j), v_r.xy, v_r.zw);
             acc += vec4(palette_of(v_pal * 16u + texelFetch(ti0, v_o + q, 0).r, v_vp.x) * wt, wt);
         }
-    o = vec4(grey_if(acc.rgb / acc.a, v_vp.z != 0), 1.0);
+    o = vec4(grey_if(acc.rgb / acc.a, v_vp.z != 0), shown_alpha());
 }

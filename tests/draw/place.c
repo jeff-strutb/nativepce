@@ -2,7 +2,7 @@
  * checked against values worked out by hand from api.md's rules. Headless, the picture read back is the screen's size,
  * a pixel of the screen's pixel width for a pixel, its border included; one scenario a picture:
  *
- *   place --headless --updates 14
+ *   place --headless --updates 15
  *
  * Prints FAIL and exits 1 on any difference. The palette (9-bit: blue bits 0-2, red 3-5, green 6-8; each 3-bit step n
  * shown as n x 255 / 7): 0 the backdrop black; 1 BLUE (0x007), the second layer's tiles; 3 GREEN (0x1C0), a list's
@@ -10,7 +10,7 @@
  * 258 YELLOW (0x1F8) and 259 WHITE (0x1FF), the sprites' colours 1 to 3 (cells 0-3, 4-7 and 8-11 all of one colour).
  * Places are the picture's pixel (x, y); with a border, the screen's pixel (border_left + x, border_top + y).
  *
- * The list in a layer's place, between its set's sprites and the other set (scenarios 0-6, 12, 13). Layer 0 is a list
+ * The list in a layer's place, between its set's sprites and the other set (scenarios 0-6, 12 to 14). Layer 0 is a list
  * of 256 x 240 (the picture's size) with an indexed 4 x 4 image of entry 3 over (40, 40) to (216, 200); layer 1 is BLUE
  * tiles everywhere. Set 0: a RED sprite in front of its layer, 32 x 32 at (16, 48); a YELLOW one behind it at (176, 184).
  * Set 1: a WHITE sprite in front of its layer at (60, 140). Window 1 ends at column 161, window 2 at 100; the region in
@@ -35,7 +35,10 @@
  *   (180, 184) CYAN              the list in front of set 0's sprite behind it (line 184, before the width changes)
  *   scenario   0, 1, 2: the three orders, NPCE_PIXEL_256, no border; 3, 4, 5, 6: FIRST_FRONT at 341, SECOND at 512, BEHIND
  *   at 341 and FIRST_FRONT at 512, with a border of 16 pixels left and right and 8 lines above and below; 12: as 0 with
- *   the list at one sample a pixel; 13: as 0 with a depth of its own (both drawn into a side target and placed).
+ *   the list at one sample a pixel; 13: as 0 with a depth of its own (both drawn into a side target and placed);
+ *   14: as 13 with z = 1 nearest, which is drawn in the picture's own pass: its image at z 0.02, almost its farthest, and
+ *   a RED quad over the same place drawn after it at 0.01, hidden. Its samples then stand at its layer's depth among the
+ *   sprites and the other layer.
  *
  * 7: a list on layer 1, between the two sets. Layer 0: CYAN tiles in its first 8 columns of tiles (x 0 to 63), tile 0
  *   (see-through) elsewhere; layer 1 a list, a GREEN quad over all of it. Set 0: RED sprites behind layer 0 at (70, 60)
@@ -69,7 +72,7 @@
 
 #include "npce/npce.h"
 
-#define SCENARIOS 14
+#define SCENARIOS 15
 static int failed;
 #define CHECK(c, ...) do { if (!(c)) { failed = 1; printf("FAIL %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -88,7 +91,7 @@ static npce_tiles bg, cells;
 static npce_map blue_map, cyan_map;
 static int pics, checked;
 
-/* scenario 0-6, 12, 13's order, pixel width and border */
+/* scenario 0-6, 12 to 14's order, pixel width and border */
 typedef struct { int order, pw, border, samples, own; } S2;
 static const S2 s2_of[SCENARIOS] = {
     [0] = { NPCE_ORDER_FIRST_FRONT, NPCE_PIXEL_256, 0, 8, 0 },
@@ -100,8 +103,9 @@ static const S2 s2_of[SCENARIOS] = {
     [6] = { NPCE_ORDER_FIRST_FRONT, NPCE_PIXEL_512, 1, 8, 0 },
     [12] = { NPCE_ORDER_FIRST_FRONT, NPCE_PIXEL_256, 0, 1, 0 },
     [13] = { NPCE_ORDER_FIRST_FRONT, NPCE_PIXEL_256, 0, 8, 1 },
+    [14] = { NPCE_ORDER_FIRST_FRONT, NPCE_PIXEL_256, 0, 8, 1 },
 };
-static int is_s2(int sc) { return sc <= 6 || sc == 12 || sc == 13; }
+static int is_s2(int sc) { return sc <= 6 || (sc >= 12 && sc <= 14); }
 
 /* entry e's 9-bit colour as the window shows it: each 3-bit step n as n x 255 / 7, rounded to the nearest */
 static uint32_t shown(uint32_t e)
@@ -176,17 +180,20 @@ static npce_sprite sprite(int x, int y, int cell, int in_front)
     return s;
 }
 
-static void quad(npce_draw_list d, float x0, float y0, float x1, float y1, uint32_t c)
+static void quad_at(npce_draw_list d, float x0, float y0, float x1, float y1, float z, uint32_t c, const npce_material *m)
 {
     npce_vertex v[6];
     int k;
     memset(v, 0, sizeof v);
-    for (k = 0; k < 6; k++)
+    for (k = 0; k < 6; k++) {
         v[k].colour = c;
+        v[k].z = z;
+    }
     v[0].x = x0; v[0].y = y0; v[1].x = x1; v[1].y = y0; v[2].x = x0; v[2].y = y1;
     v[3].x = x1; v[3].y = y0; v[4].x = x1; v[4].y = y1; v[5].x = x0; v[5].y = y1;
-    npce_draw_tris(d, v, 6, NULL);
+    npce_draw_tris(d, v, 6, m);
 }
+static void quad(npce_draw_list d, float x0, float y0, float x1, float y1, uint32_t c) { quad_at(d, x0, y0, x1, y1, 0, c, NULL); }
 
 static void layer_list(int n, npce_draw_list d)
 {
@@ -227,7 +234,13 @@ static void draw(float between)
         npce_draw_list_clear(la, 256, 240);
         npce_draw_samples(la, (uint32_t)q->samples);
         npce_draw_depth_own(la, (uint32_t)q->own);
-        npce_draw_image(la, idx3, &r, NULL);
+        npce_draw_depth_order(la, sc == 14 ? NPCE_DEPTH_NEAR_1 : NPCE_DEPTH_NEAR_0);
+        if (sc == 14) {
+            npce_material m = { idx3, { 0 }, { 0 } };
+            quad_at(la, r.x0, r.y0, r.x1, r.y1, 0.02f, 0, &m);
+            quad_at(la, r.x0, r.y0, r.x1, r.y1, 0.01f, 0xFFFF0000u, NULL);
+        } else
+            npce_draw_image(la, idx3, &r, NULL);
         layer_list(0, la);
         layer_tiles(1, blue_map);
         sp[0] = sprite(16, 48, 0, 1);

@@ -6,10 +6,15 @@
  * descriptor table. The multisampled targets are resolved with
  * ResolveSubresource; the window's straight into the swapchain's back buffer.
  * Pipelines are made when first used and kept (a failure too), found by
- * hashing. The programs are DXIL (rr_dxil.h). One frame is in flight. A frame
- * read back (rr_read) is run again: the backend keeps a reference to the last
- * frame it ran, and its passes are recorded again, the window's into a
- * texture.
+ * hashing. The programs are DXIL (rr_dxil.h). Two frames are in flight:
+ * each has its own command allocator, upload buffers and
+ * shader-visible heap (Slot), and the fence's value its end signals; a
+ * texture let go is released once the GPU is past every frame that could use
+ * it. A frame read back (rr_read) is run again: the backend keeps a reference to the last
+ * frame it ran, and its passes but the textures' are recorded again, the
+ * window's into a texture. d3d12.dll is loaded when the renderer opens, not
+ * linked: a program with Direct3D 11 built in too (rr_pick.c) starts on a
+ * system without it.
  */
 #define COBJMACROS
 #define WIN32_LEAN_AND_MEAN
@@ -22,10 +27,15 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef RR_PICK
+#define RR_PICK_AS d3d12
+#include "rr_pick.h"
+#endif
 #include "rr.h"
 #include "rr_window.h"
 #include "rr_dxil.h"
 #include "host.h"
+#include "../../engine/shaders/programs.h"
 
 typedef struct { const void *vs; size_t vs_size; const void *fs; size_t fs_size; } Program;
 static const Program programs[RR_PROGRAMS] = { RR_PROGRAM_TABLE };
@@ -34,28 +44,53 @@ static const Program programs[RR_PROGRAMS] = { RR_PROGRAM_TABLE };
 #define MAX_TEXTURES 16384
 #define MAX_SHADERS 256
 #define SCREENS (1 + RR_SIDES)          /* the screens by index: 0 the window's, 1 and on the side targets */
+#define RTVS (SCREENS + RR_LIGHTS)      /* the shared views: the screens', then the light targets' */
 #define MAX_TABLES (1000000 / RR_TEX_SLOTS)    /* a shader-visible heap's most descriptors, every binding tier, in tables */
 #define MIN_TABLES 1024
-#define UNUSED_FRAMES 120               /* a side target unused this many frames is let go */
+#define UNUSED_FRAMES 120               /* a target unused this many frames is let go */
+#define INFLIGHT 2                      /* frames in flight, each with a Slot of its own */
 #define COLOUR DXGI_FORMAT_B8G8R8A8_UNORM
-#define DEPTH DXGI_FORMAT_D24_UNORM_S8_UINT
+#define LIGHT DXGI_FORMAT_R16G16B16A16_FLOAT    /* a light target's */
+#define DEPTH DXGI_FORMAT_D32_FLOAT_S8X24_UINT   /* the screens' depth: float, with its stencil (rr_depth_float) */
 #define DEPTH_OWN DXGI_FORMAT_D32_FLOAT   /* a side target with a depth of its own (rr_pass.depth_own): float, reversed, no stencil */
 #define SHADER_READ (D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)
 
+/* what a pass draws into: the multisampled screens (the window's too) with depth
+   and stencil, a colour texture, or a light target */
+enum { KIND_SCREEN, KIND_COLOUR, KIND_LIGHT, KINDS };
+
 typedef struct { ID3D12Resource *r; void *at; UINT64 size; } Buf;
-/* a texture of one level and one layer (`array`: viewed as an array of it, the empty array the array bindings read) */
+/* a texture: a target's render-target view, a frame's texture's in a heap of its own (rh), a light target's at rtv in the
+   shared one; fresh: a light target not drawn into yet */
 typedef struct {
     ID3D12Resource *r;
-    int w, h, format, array;
+    ID3D12DescriptorHeap *rh;
+    int w, h, format, rtv, array, fresh;
     D3D12_RESOURCE_STATES state;
     uint64_t made_frame;        /* the frame it was last made in, and that frame's op that made it */
     size_t made_at;
 } Tex;
 typedef struct { void *code; size_t size; } Code;
+/* what a frame in flight has of its own: its commands' memory, its uniforms, words and texture writes, its tables'
+   heap, the fence's value its end signals, and what was let go while it was recorded, released once that value is
+   reached again (the frame after it having finished before that) */
+typedef struct {
+    ID3D12CommandAllocator *alloc;
+    Buf ubuf, dbuf, staging;
+    ID3D12DescriptorHeap *heap;
+    UINT tables;                        /* the heap's room, in tables */
+    UINT64 done_at;
+    IUnknown **gone;
+    size_t ngone, cap_gone;
+} Slot;
 
 static ID3D12Device *dev;
+static HMODULE d3d12_dll;               /* d3d12.dll, and the two calls of it the renderer makes */
+static PFN_D3D12_CREATE_DEVICE create_device;
+static PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize_root;
 static ID3D12CommandQueue *queue;
-static ID3D12CommandAllocator *alloc;
+static Slot slots[INFLIGHT];
+static Slot *S = &slots[0];             /* the frame being recorded's, or read's: the last one run */
 static ID3D12GraphicsCommandList *list;
 static ID3D12Fence *fence;
 static HANDLE fence_event;
@@ -120,31 +155,44 @@ static void present_watch(const rr_frame *f)
 static ID3D12Resource *sc_img[FRAMES];
 static D3D12_RESOURCE_STATES sc_state[FRAMES];
 static int sc_w, sc_h;
+static int sc_wide, sc_no_wide;         /* the swap chain's buffers are of floats, in scRGB; it cannot have them so */
 static ID3D12RootSignature *root;
-static ID3D12DescriptorHeap *rtv_heap, *dsv_heap, *srv_heap;
-static UINT rtv_step, dsv_step, srv_step, srv_tables;
+static ID3D12DescriptorHeap *rtv_heap, *dsv_heap;
+static UINT rtv_step, dsv_step, srv_step;
 static Tex tex[MAX_TEXTURES];
 static Tex none_colour, none_index, none_array;
 /* the screens: each resolved into screen_res (the window's into the back buffer, which has none); a side target at one
    sample is drawn into its screen_res and has no screen_ms */
 static Tex screen_ms[SCREENS], screen_ds[SCREENS], screen_res[SCREENS];
 static int screen_w[SCREENS], screen_h[SCREENS], screen_samp[SCREENS], screen_own[SCREENS];
+static int screen_sized[SCREENS];       /* a side target made at a size of its own (rr_pass.width), not the window's */
 static int draw_all;                    /* RR_DRAW, read at rr_open: with no window, the window's pass is run too, into draw_tex (never read or shown) */
 static Tex draw_tex;
 static int pass_samples, samples_have;  /* the screens' samples a pixel; the counts the device has (a bit each) */
-static uint64_t screen_used[SCREENS], frame_no;
+static Tex light[RR_LIGHTS];            /* the light targets */
+static uint64_t screen_used[SCREENS], light_used[RR_LIGHTS], frame_no;
 static const rr_frame *last_frame;      /* the last frame run, for rr_read: its owner leaves it whole until a later one is run */
 static float last_aspect;
-static Buf ubuf, dbuf, staging, readback;
+static Buf readback;
 static Code game_ps[MAX_SHADERS];
 static int last_w, last_h, ever;
 
-/* the shared RTV slots: the screens', by their index */
+/* a view in the shared heap: a screen's by its index, then the light targets' */
 static D3D12_CPU_DESCRIPTOR_HANDLE rtv(int i)
 {
     D3D12_CPU_DESCRIPTOR_HANDLE h;
     rtv_heap->lpVtbl->GetCPUDescriptorHandleForHeapStart(rtv_heap, &h);
     h.ptr += (SIZE_T)i * rtv_step;
+    return h;
+}
+
+/* texture t's render-target view */
+static D3D12_CPU_DESCRIPTOR_HANDLE tex_rtv(const Tex *t)
+{
+    D3D12_CPU_DESCRIPTOR_HANDLE h;
+    if (!t->rh)
+        return rtv(t->rtv);
+    t->rh->lpVtbl->GetCPUDescriptorHandleForHeapStart(t->rh, &h);
     return h;
 }
 
@@ -173,15 +221,15 @@ static void check(const char *what, HRESULT hr)
 
 static int removed(HRESULT hr) { return hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET; }
 
-/* the work sent so far finished: waited for a second at a time; a device
+/* the work sent up to the fence's value `at` finished: waited for a second at a time; a device
    removed (its fence then reads as done) or nothing finished in 10 seconds
    said so, and the end */
-static void wait_gpu(void)
+static void wait_until(UINT64 at)
 {
     int k;
     for (k = 0; k <= 10; k++) {
         /* checked once more after the tenth second's wait, so work done in it is not called lost */
-        if (ID3D12Fence_GetCompletedValue(fence) >= fence_at) {
+        if (ID3D12Fence_GetCompletedValue(fence) >= at) {
             HRESULT why = ID3D12Device_GetDeviceRemovedReason(dev);
             if (FAILED(why))
                 lost("the GPU's work", why);
@@ -189,10 +237,43 @@ static void wait_gpu(void)
         }
         if (k == 10)
             break;
-        check("ID3D12Fence_SetEventOnCompletion", ID3D12Fence_SetEventOnCompletion(fence, fence_at, fence_event));
+        check("ID3D12Fence_SetEventOnCompletion", ID3D12Fence_SetEventOnCompletion(fence, at, fence_event));
         WaitForSingleObject(fence_event, 1000);
     }
     lost("the GPU's work (none finished in 10 seconds)", ID3D12Device_GetDeviceRemovedReason(dev));
+}
+
+/* what a slot let go, released: its frame (and so every frame before it) finished */
+static void slot_gone(Slot *sl)
+{
+    size_t i;
+    for (i = 0; i < sl->ngone; i++)
+        IUnknown_Release(sl->gone[i]);
+    sl->ngone = 0;
+}
+
+/* all the work sent so far finished, and everything let go released */
+static void wait_gpu(void)
+{
+    int k;
+    wait_until(fence_at);
+    for (k = 0; k < INFLIGHT; k++)
+        slot_gone(&slots[k]);
+}
+
+/* a resource or heap let go: released once no frame in flight can use it */
+static void gone(IUnknown *u)
+{
+    if (!u)
+        return;
+    if (S->ngone == S->cap_gone) {
+        IUnknown **n = (IUnknown **)realloc(S->gone, (S->cap_gone ? S->cap_gone * 2 : 64) * sizeof *n);
+        if (!n)
+            exit(70);
+        S->gone = n;
+        S->cap_gone = S->cap_gone ? S->cap_gone * 2 : 64;
+    }
+    S->gone[S->ngone++] = u;
 }
 
 static uint64_t mix64(uint64_t x)
@@ -256,17 +337,17 @@ static void transition(ID3D12Resource *r, D3D12_RESOURCE_STATES *state, D3D12_RE
     *state = to;
 }
 
-/* a texture let go */
+/* a texture let go, and its own render-target view: released once no frame in flight can use them */
 static void tex_free(Tex *t)
 {
-    if (t->r)
-        ID3D12Resource_Release(t->r);
+    gone((IUnknown *)t->r);
     t->r = NULL;
+    gone((IUnknown *)t->rh);
+    t->rh = NULL;
 }
 
-/* a texture of one level and one layer (`array`: viewed as an array of it); samples > 1 or flags make it a target: RT
-   (colour), DS (depth) */
-static void tex_make_as(Tex *t, DXGI_FORMAT f, int w, int h, int samples, int array, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state)
+/* a texture; samples > 1 or flags make it a target: RT (colour), DS (depth) */
+static void tex_make(Tex *t, DXGI_FORMAT f, int w, int h, int samples, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state)
 {
     D3D12_HEAP_PROPERTIES hp;
     D3D12_RESOURCE_DESC d;
@@ -293,18 +374,20 @@ static void tex_make_as(Tex *t, DXGI_FORMAT f, int w, int h, int samples, int ar
         fprintf(stderr, "rr: d3d12: a texture of %d x %d could not be made\n", w, h);
         exit(70);
     }
+    t->fresh = 1;
+    t->array = 0;
     t->w = w;
     t->h = h;
-    t->array = array;
     t->state = state;
 }
 
-static void tex_make(Tex *t, DXGI_FORMAT f, int w, int h, int samples, D3D12_RESOURCE_FLAGS flags, D3D12_RESOURCE_STATES state)
-{
-    tex_make_as(t, f, w, h, samples, 0, flags, state);
-}
-
-static DXGI_FORMAT format_of(int f) { return f == RR_R8U ? DXGI_FORMAT_R8_UINT : f == RR_R32U ? DXGI_FORMAT_R32_UINT : COLOUR; }
+static DXGI_FORMAT format_of(int f) { return f == RR_R8U ? DXGI_FORMAT_R8_UINT : f == RR_R32U ? DXGI_FORMAT_R32_UINT : f == RR_RGBA16F ? LIGHT : COLOUR; }
+/* the window of the frame being drawn is of floats (rr_window.h rr_glow), as are the pipeline and the target of
+   a picture shader's last program, the
+   one program ever drawn into such a window */
+static int win_wide;
+static size_t read_block;               /* a picture shader's last program's uniforms for a read of the last frame */
+static DXGI_FORMAT window_format(void) { return win_wide ? LIGHT : COLOUR; }
 static int bytes_of(int f) { return f == RR_R8U ? 1 : 4; }
 
 static void swapchain_buffers(void)
@@ -317,13 +400,34 @@ static void swapchain_buffers(void)
     }
 }
 
-/* the shader-visible heap: room for exactly `tables` tables of RR_TEX_SLOTS
-   views (at most MAX_TABLES), made again when that differs (the GPU idle) */
+/* the swap chain's buffers made w x h, of floats taken as scRGB when `wide`, else as they ever were. One that cannot be so is not
+   asked again: sc_no_wide, and plain */
+static HRESULT swapchain_size(int w, int h, int wide)
+{
+    HRESULT hr = IDXGISwapChain3_ResizeBuffers(swapchain, FRAMES, (UINT)w, (UINT)h, wide == sc_wide ? DXGI_FORMAT_UNKNOWN : wide ? LIGHT : COLOUR, SC_FLAGS);
+    if (SUCCEEDED(hr) && wide != sc_wide) {
+        if (FAILED(IDXGISwapChain3_SetColorSpace1(swapchain, wide ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709 : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709)) && wide) {
+            hr = IDXGISwapChain3_ResizeBuffers(swapchain, FRAMES, (UINT)w, (UINT)h, COLOUR, SC_FLAGS);
+            sc_no_wide = 1;
+            wide = 0;
+        }
+    } else if (FAILED(hr) && wide && !sc_wide && !removed(hr)) {
+        hr = IDXGISwapChain3_ResizeBuffers(swapchain, FRAMES, (UINT)w, (UINT)h, DXGI_FORMAT_UNKNOWN, SC_FLAGS);
+        sc_no_wide = 1;
+        wide = 0;
+    }
+    if (SUCCEEDED(hr))
+        sc_wide = wide;
+    return hr;
+}
+
+/* this slot's shader-visible heap: room for exactly `tables` tables of RR_TEX_SLOTS
+   views (at most MAX_TABLES), made again when that differs (the slot's last frame finished) */
 static int srv_heap_make(UINT tables)
 {
     D3D12_DESCRIPTOR_HEAP_DESC hd;
     ID3D12DescriptorHeap *h = NULL;
-    if (srv_heap && srv_tables == tables)
+    if (S->heap && S->tables == tables)
         return 1;
     memset(&hd, 0, sizeof hd);
     hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -333,10 +437,10 @@ static int srv_heap_make(UINT tables)
         fprintf(stderr, "rr: d3d12: a descriptor heap of %u tables could not be made\n", tables);
         return 0;
     }
-    if (srv_heap)
-        ID3D12DescriptorHeap_Release(srv_heap);
-    srv_heap = h;
-    srv_tables = tables;
+    if (S->heap)
+        ID3D12DescriptorHeap_Release(S->heap);
+    S->heap = h;
+    S->tables = tables;
     return 1;
 }
 
@@ -347,27 +451,60 @@ static int open_failed(void)
     return 0;
 }
 
+static ID3D12PipelineState *pipe_of(const rr_cmd *c, int kind, int samples, int own);
+
+/* whether this device runs the engine's programs. They are DXIL, shader model 6.0, which a device of feature level
+   11_0 need not have: an older GPU's driver, or a Windows 10 from before it, opens Direct3D 12 and then makes none of the
+   pipelines, so that every draw is left out and the window stays black. Asked, and then tried with the program that fills
+   rectangles, as a driver can say yes and still refuse. Before the swap chain is made: a window that has had one of
+   Direct3D 12's is not sure to take Direct3D 11's */
+static int runs_programs(void)
+{
+    D3D12_FEATURE_DATA_SHADER_MODEL m;
+    HRESULT hr;
+    rr_cmd c;
+    memset(&m, 0, sizeof m);
+    m.HighestShaderModel = D3D_SHADER_MODEL_6_0;    /* the highest asked about; the answer is that or lower */
+    hr = ID3D12Device_CheckFeatureSupport(dev, D3D12_FEATURE_SHADER_MODEL, &m, sizeof m);
+    if (FAILED(hr) || m.HighestShaderModel < D3D_SHADER_MODEL_6_0) {
+        fprintf(stderr, "rr: d3d12: no shader model 6.0 here (0x%08lx, the highest %x)\n", (unsigned long)hr,
+                FAILED(hr) ? 0u : (unsigned)m.HighestShaderModel);
+        return 0;
+    }
+    memset(&c, 0, sizeof c);
+    c.program = P_FILL;
+    return pipe_of(&c, KIND_SCREEN, pass_samples, 0) != NULL;
+}
+
 int rr_open(void)
 {
     D3D12_COMMAND_QUEUE_DESC qd;
     D3D12_DESCRIPTOR_HEAP_DESC hd;
     HWND hwnd;
+    int i;
     {
         const char *e = getenv("RR_DRAW");
         draw_all = e && *e && strcmp(e, "0");
     }
 
+    if (!d3d12_dll && !(d3d12_dll = LoadLibraryA("d3d12.dll")))
+        return open_failed();           /* no Direct3D 12 on this system */
+    create_device = (PFN_D3D12_CREATE_DEVICE)(void (*)(void))GetProcAddress(d3d12_dll, "D3D12CreateDevice");
+    serialize_root = (PFN_D3D12_SERIALIZE_ROOT_SIGNATURE)(void (*)(void))GetProcAddress(d3d12_dll, "D3D12SerializeRootSignature");
+    if (!create_device || !serialize_root)
+        return open_failed();
     if (FAILED(CreateDXGIFactory1(&IID_IDXGIFactory4, (void **)&factory)))
         return open_failed();
-    if (FAILED(D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev)))
+    if (FAILED(create_device(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev)))
         return open_failed();
     memset(&qd, 0, sizeof qd);
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     if (FAILED(ID3D12Device_CreateCommandQueue(dev, &qd, &IID_ID3D12CommandQueue, (void **)&queue)))
         return open_failed();
-    if (FAILED(ID3D12Device_CreateCommandAllocator(dev, D3D12_COMMAND_LIST_TYPE_DIRECT, &IID_ID3D12CommandAllocator, (void **)&alloc)))
-        return open_failed();
-    if (FAILED(ID3D12Device_CreateCommandList(dev, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, alloc, NULL, &IID_ID3D12GraphicsCommandList, (void **)&list)))
+    for (i = 0; i < INFLIGHT; i++)
+        if (FAILED(ID3D12Device_CreateCommandAllocator(dev, D3D12_COMMAND_LIST_TYPE_DIRECT, &IID_ID3D12CommandAllocator, (void **)&slots[i].alloc)))
+            return open_failed();
+    if (FAILED(ID3D12Device_CreateCommandList(dev, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, slots[0].alloc, NULL, &IID_ID3D12GraphicsCommandList, (void **)&list)))
         return open_failed();
     if (FAILED(ID3D12GraphicsCommandList_Close(list)))
         return open_failed();
@@ -377,7 +514,7 @@ int rr_open(void)
         return open_failed();
 
     {
-        /* the samples the screens have: the counts the device fills for the colour and depth-stencil formats, 8 if it has them, else 4 */
+        /* the samples the screens have: the counts the device fills for the colour and depth-stencil formats, 4 if it has them (8 doubles the bandwidth of every window-sized target on a GPU that keeps its samples in memory), else fewer */
         int c;
         samples_have = 1;
         for (c = 2; c <= 16; c *= 2) {
@@ -394,11 +531,11 @@ int rr_open(void)
             if (ok)
                 samples_have |= c;
         }
-        pass_samples = samples_have & 8 ? 8 : samples_have & 4 ? 4 : samples_have & 2 ? 2 : 1;
+        pass_samples = samples_have & 4 ? 4 : samples_have & 2 ? 2 : 1;
     }
     memset(&hd, 0, sizeof hd);
     hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
-    hd.NumDescriptors = SCREENS;
+    hd.NumDescriptors = RTVS;
     if (FAILED(ID3D12Device_CreateDescriptorHeap(dev, &hd, &IID_ID3D12DescriptorHeap, (void **)&rtv_heap)))
         return open_failed();
     rtv_step = ID3D12Device_GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
@@ -408,13 +545,17 @@ int rr_open(void)
         return open_failed();
     dsv_step = ID3D12Device_GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
     srv_step = ID3D12Device_GetDescriptorHandleIncrementSize(dev, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    if (!srv_heap_make(MIN_TABLES))
-        return open_failed();
+    for (i = 0; i < INFLIGHT; i++) {
+        S = &slots[i];
+        if (!srv_heap_make(MIN_TABLES))
+            return open_failed();
+    }
+    S = &slots[0];
 
     {
         /* b0 the draw's uniforms, t1 the frame's words, t2-t12 its textures, s2-s12 their samplers:
-           s3, s4 and s8-s10 filtered and anisotropic, s3 and s8 repeating, s4, s9 and s10
-           transparent outside the texture; the rest (s11 and s12 too) at texels */
+           s3, s4 and s8-s11 filtered and anisotropic, s3 and s8 repeating, s4 and s9-s11
+           transparent outside the texture; the rest (s12 too) at texels */
         D3D12_ROOT_PARAMETER p[3];
         D3D12_DESCRIPTOR_RANGE r;
         D3D12_STATIC_SAMPLER_DESC s[RR_TEX_SLOTS];
@@ -437,7 +578,7 @@ int rr_open(void)
         p[2].DescriptorTable.pDescriptorRanges = &r;
         p[0].ShaderVisibility = p[1].ShaderVisibility = p[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
         for (k = 0; k < RR_TEX_SLOTS; k++) {
-            int f = k == 1 || k == 2 || (k >= 6 && k < 9);
+            int f = k == 1 || k == 2 || (k >= 6 && k < 10);
             s[k].Filter = f ? D3D12_FILTER_ANISOTROPIC : D3D12_FILTER_MIN_MAG_MIP_POINT;
             s[k].MaxAnisotropy = f ? 16 : 1;
             s[k].AddressU = s[k].AddressV = s[k].AddressW = !f ? D3D12_TEXTURE_ADDRESS_MODE_CLAMP
@@ -451,7 +592,7 @@ int rr_open(void)
         rs.pParameters = p;
         rs.NumStaticSamplers = RR_TEX_SLOTS;
         rs.pStaticSamplers = s;
-        if (FAILED(D3D12SerializeRootSignature(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err))) {
+        if (FAILED(serialize_root(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err))) {
             if (err)
                 ID3D10Blob_Release(err);
             return open_failed();
@@ -463,9 +604,12 @@ int rr_open(void)
         }
         ID3D10Blob_Release(blob);
     }
+    if (!runs_programs())
+        return open_failed();
     tex_make(&none_colour, COLOUR, 1, 1, 1, D3D12_RESOURCE_FLAG_NONE, SHADER_READ);
     tex_make(&none_index, DXGI_FORMAT_R8_UINT, 1, 1, 1, D3D12_RESOURCE_FLAG_NONE, SHADER_READ);
-    tex_make_as(&none_array, COLOUR, 1, 1, 1, 1, D3D12_RESOURCE_FLAG_NONE, SHADER_READ);
+    tex_make(&none_array, COLOUR, 1, 1, 1, D3D12_RESOURCE_FLAG_NONE, SHADER_READ);
+    none_array.array = 1;               /* viewed as an array of its one layer */
     none_colour.format = RR_BGRA8;
     none_index.format = RR_R8U;
     none_array.format = RR_BGRA8;
@@ -478,7 +622,7 @@ int rr_open(void)
         host_window_pixels(&w, &h);
         memset(&sd, 0, sizeof sd);
         sd.Width = (UINT)(w > 0 ? w : 256);
-        sd.Height = (UINT)(h > 0 ? h : 240);       /* (before the window gives one: the engine's own screen, npce_screen's) */
+        sd.Height = (UINT)(h > 0 ? h : 240);
         sd.Format = COLOUR;
         sd.SampleDesc.Count = 1;
         sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
@@ -506,6 +650,7 @@ int rr_open(void)
 
 const char *rr_name(void) { return "d3d12"; }
 int rr_depth_own(void) { return 1; }      /* D32_FLOAT is a required depth-stencil format of every feature level this opens */
+int rr_depth_float(void) { return 1; }    /* D32_FLOAT_S8X24_UINT: required as well */
 int rr_samples(void) { return pass_samples ? pass_samples : 4; }
 int rr_samples_at_most(int n)
 {
@@ -516,9 +661,9 @@ int rr_samples_at_most(int n)
     return 1;
 }
 const char *rr_shader_ext(void) { return "dxil"; }
+const char *rr_shader_ext_source(void) { return NULL; }
 
 /* ---- pipelines: made when first asked for, a failure kept too, found by hashing ---- */
-/* blending: every target is a colour one */
 static void blend_of(D3D12_RENDER_TARGET_BLEND_DESC *a, int blend)
 {
     memset(a, 0, sizeof *a);
@@ -558,28 +703,33 @@ static PipeSlot *pipe_slot(UINT64 key, UINT64 key2)
     return &pipes[i];
 }
 
-/* own: 0 the frame's depth; 1 a depth of its own (rr_pass.depth_own), nearer less; 2 the same, nearer greater. The rasteriser's
+static DXGI_FORMAT kind_format(int kind) { return kind == KIND_LIGHT ? LIGHT : COLOUR; }
+
+/* own: 0 the frame's depth; 1 a depth of its own (rr_pass.depth_own), nearer less; 2 the same, nearer greater; 3 the frame's
+   depth, nearer greater (rr_pass.depth_greater in a screen's pass). The rasteriser's
    state is part of the pipeline: the cull (three bits), own, the bias as a whole number and the slope's bits: a pipeline for
    each different set a game uses */
-static ID3D12PipelineState *pipe_of(const rr_cmd *c, int samples, int own)
+static ID3D12PipelineState *pipe_of(const rr_cmd *c, int kind, int samples, int own)
 {
-    int depth = c->depth, stencil = !own ? c->stencil : 0;
-    int cull = c->cull, bias_i = 0;
+    int depth = kind == KIND_SCREEN ? c->depth : 0, stencil = kind == KIND_SCREEN && (own == 0 || own == 3) ? c->stencil : 0;
+    int up = own == 2 || own == 3;
+    int cull = kind == KIND_SCREEN ? c->cull : 0, bias_i = 0;
     float slope = 0.0f;
     UINT64 key2;
-    if (c->bias != 0.0f || c->slope != 0.0f) {
+    if (kind == KIND_SCREEN && (c->bias != 0.0f || c->slope != 0.0f)) {
         /* positive is nearer: added where nearer is greater (reversed), taken where less */
-        float b = own == 2 ? c->bias : -c->bias;
+        float b = up ? c->bias : -c->bias;
         bias_i = (int)(b < -32767.0f ? -32767.0f : b > 32767.0f ? 32767.0f : b);
-        slope = own == 2 ? c->slope : -c->slope;
+        slope = up ? c->slope : -c->slope;
     }
     {
         UINT32 sb;
         memcpy(&sb, &slope, sizeof sb);
-        key2 = (UINT64)cull | (UINT64)(c->front_ccw != 0) << 2 | (UINT64)own << 3 | (UINT64)(UINT16)(INT16)bias_i << 5 | (UINT64)sb << 21;
+        key2 = (UINT64)cull | (UINT64)(kind == KIND_SCREEN && c->front_ccw != 0) << 2 | (UINT64)own << 3 | (UINT64)(UINT16)(INT16)bias_i << 5 | (UINT64)sb << 21;
     }
+    int glows = win_wide && kind == KIND_SCREEN && rr_picture_shader_last(c->program);
     UINT64 key = (UINT64)c->program | (UINT64)c->shader << 8 | (UINT64)c->blend << 24 | (UINT64)depth << 28 | (UINT64)stencil << 30 |
-                 (UINT64)(stencil ? c->read_mask : 0) << 40 | (UINT64)(stencil ? c->write_mask : 0) << 48 | (UINT64)samples << 56;
+                 (UINT64)kind << 33 | (UINT64)(stencil ? c->read_mask : 0) << 40 | (UINT64)(stencil ? c->write_mask : 0) << 48 | (UINT64)glows << 63 | (UINT64)samples << 56;
     PipeSlot *slot = pipe_slot(key, key2);
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d;
     D3D12_DEPTH_STENCILOP_DESC so;
@@ -607,34 +757,40 @@ static ID3D12PipelineState *pipe_of(const rr_cmd *c, int samples, int own)
     /* Direct3D judges the front by the render target's winding as an image, which the engine's programs draw upright
        (clip y up, no turn or mirror here): the view's */
     d.RasterizerState.CullMode = cull == RR_CULL_BACK ? D3D12_CULL_MODE_BACK : cull == RR_CULL_FRONT ? D3D12_CULL_MODE_FRONT : D3D12_CULL_MODE_NONE;
-    d.RasterizerState.FrontCounterClockwise = c->front_ccw != 0;
+    d.RasterizerState.FrontCounterClockwise = kind == KIND_SCREEN && c->front_ccw != 0;
     d.RasterizerState.DepthBias = bias_i;
     d.RasterizerState.SlopeScaledDepthBias = slope;
     d.RasterizerState.DepthClipEnable = TRUE;
     d.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     d.NumRenderTargets = 1;
-    d.RTVFormats[0] = COLOUR;
-    d.SampleDesc.Count = (UINT)samples;
-    d.DSVFormat = own ? DEPTH_OWN : DEPTH;
-    d.DepthStencilState.DepthEnable = depth == RR_DEPTH_LEQUAL || depth == RR_DEPTH_KEEP;
-    d.DepthStencilState.DepthWriteMask = depth == RR_DEPTH_LEQUAL ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
-    d.DepthStencilState.DepthFunc = own == 2 ? D3D12_COMPARISON_FUNC_GREATER_EQUAL : D3D12_COMPARISON_FUNC_LESS_EQUAL;
-    d.DepthStencilState.StencilEnable = stencil != RR_STENCIL_OFF;
-    d.DepthStencilState.StencilReadMask = c->read_mask;
-    d.DepthStencilState.StencilWriteMask = c->write_mask;
-    so.StencilFailOp = so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_KEEP;
-    so.StencilFunc = D3D12_COMPARISON_FUNC_EQUAL;
-    if (stencil == RR_STENCIL_EQUAL_INC)
-        so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_INCR_SAT;
-    else if (stencil == RR_STENCIL_SET) {
-        so.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
-        so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
-    } else if (stencil == RR_STENCIL_EQUAL_SET)
-        so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
-    d.DepthStencilState.FrontFace = d.DepthStencilState.BackFace = so;
-    if (FAILED(ID3D12Device_CreateGraphicsPipelineState(dev, &d, &IID_ID3D12PipelineState, (void **)&p))) {
-        fprintf(stderr, "rr: d3d12: pipeline %u could not be made\n", c->program);
-        p = NULL;
+    d.RTVFormats[0] = glows ? window_format() : kind_format(kind);
+    d.SampleDesc.Count = kind == KIND_SCREEN ? (UINT)samples : 1;
+    if (kind == KIND_SCREEN) {
+        d.DSVFormat = own == 1 || own == 2 ? DEPTH_OWN : DEPTH;
+        d.DepthStencilState.DepthEnable = depth != RR_DEPTH_OFF;
+        d.DepthStencilState.DepthWriteMask = depth == RR_DEPTH_LEQUAL || depth == RR_DEPTH_SET ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
+        d.DepthStencilState.DepthFunc = depth == RR_DEPTH_SET ? D3D12_COMPARISON_FUNC_ALWAYS
+                        : up ? D3D12_COMPARISON_FUNC_GREATER_EQUAL : D3D12_COMPARISON_FUNC_LESS_EQUAL;
+        d.DepthStencilState.StencilEnable = stencil != RR_STENCIL_OFF;
+        d.DepthStencilState.StencilReadMask = c->read_mask;
+        d.DepthStencilState.StencilWriteMask = c->write_mask;
+        so.StencilFailOp = so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_KEEP;
+        so.StencilFunc = D3D12_COMPARISON_FUNC_EQUAL;
+        if (stencil == RR_STENCIL_EQUAL_INC)
+            so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_INCR_SAT;
+        else if (stencil == RR_STENCIL_SET) {
+            so.StencilFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+            so.StencilDepthFailOp = so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
+        } else if (stencil == RR_STENCIL_MARK)
+            so.StencilPassOp = D3D12_STENCIL_OP_REPLACE;
+        d.DepthStencilState.FrontFace = d.DepthStencilState.BackFace = so;
+    }
+    {
+        HRESULT hr = ID3D12Device_CreateGraphicsPipelineState(dev, &d, &IID_ID3D12PipelineState, (void **)&p);
+        if (FAILED(hr)) {
+            fprintf(stderr, "rr: d3d12: pipeline %u could not be made (0x%08lx): its draws are left out\n", c->program, (unsigned long)hr);
+            p = NULL;
+        }
     }
     slot->p = p;
     return p;
@@ -655,19 +811,25 @@ static size_t peak_distinct, prev_distinct;
 static uint64_t peak_frame;
 static UINT failed_need;                /* the need a heap could not be grown to: not tried again until it changes */
 
-/* the texture binding `slot` reads: one of another kind than the binding's
-   (colour, integer, array of colour) reads as none, said once a frame */
+/* the light targets drawn by the passes gone through so far, a bit each, while the tables are made (tables_prepare): one made
+   this frame is empty to the passes before the one that draws it, and not to those after */
+static unsigned light_drawn;
+
+/* the texture binding `slot` reads: one of another kind than the binding's (colour, integer; the array bindings have
+   none) reads as none, said once a frame */
 static const Tex *slot_tex(int32_t t, int slot)
 {
     static uint64_t said;
     const Tex *r = NULL;
     if (t <= RR_TEX_SIDE0 && t > RR_TEX_SIDE0 - RR_SIDES)
         r = &screen_res[1 + (RR_TEX_SIDE0 - t)];
+    else if (t <= RR_TEX_LIGHT0 && t > RR_TEX_LIGHT0 - RR_LIGHTS)
+        r = light[RR_TEX_LIGHT0 - t].r && light[RR_TEX_LIGHT0 - t].fresh && !(light_drawn >> (RR_TEX_LIGHT0 - t) & 1) ? &none_colour : &light[RR_TEX_LIGHT0 - t];
     else if (t > 0 && t < MAX_TEXTURES)
         r = &tex[t];
     if (r && r->r) {
-        int integer = r->format != RR_BGRA8;
-        if (slot < 3 || slot >= 9 ? !r->array && !integer : slot < 6 ? !r->array && integer : r->array && !integer)
+        int integer = r->format < RR_BGRA8;
+        if (slot < 3 || slot >= 9 ? !integer : slot < 6 && integer)
             return r;
         if (said != frame_no) {
             said = frame_no;
@@ -693,7 +855,7 @@ static void srv_put(UINT at, const Tex *t)
     } else {
         sv.Texture2D.MipLevels = 1;
     }
-    srv_heap->lpVtbl->GetCPUDescriptorHandleForHeapStart(srv_heap, &h);
+    S->heap->lpVtbl->GetCPUDescriptorHandleForHeapStart(S->heap, &h);
     h.ptr += (SIZE_T)at * srv_step;
     ID3D12Device_CreateShaderResourceView(dev, t->r, &sv, h);
 }
@@ -753,12 +915,11 @@ static void slot_texes(const int32_t *ids, const Tex **t)
         t[k] = slot_tex(ids ? ids[k] : 0, k);
 }
 
-static int pass_target(const rr_pass *ps, int ow, int oh, int wok, int *tw, int *th);
+static int pass_target(const rr_pass *ps, int ow, int oh, int wok, int *kind, int *tw, int *th, Tex **to);
 
-/* the frame's tables: each different set of textures its draws bind, once;
-   the heap made just large enough
+/* the frame's tables: each different set of textures its draws bind, once; the heap made just large enough
    (within the device's most), and smaller again when it has long been far
-   larger than frames need. The GPU is idle. */
+   larger than frames need. This slot's last frame has finished. */
 static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
 {
     size_t p, i, k;
@@ -768,15 +929,19 @@ static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
     ntables = 0;
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        int tw, th;
-        if (!pass_target(ps, ow, oh, wok, &tw, &th))
+        Tex *to;
+        int kind, tw, th;
+        if (!pass_target(ps, ow, oh, wok, &kind, &tw, &th, &to))
             continue;
         for (i = ps->first; i < ps->first + ps->count; i++) {
             const Tex *t[RR_TEX_SLOTS];
             slot_texes(f->cmds[i].tex, t);
             table_slot(t);
         }
+        if (ps->target == RR_TARGET_LIGHT && ps->layer < RR_LIGHTS)
+            light_drawn |= 1u << ps->layer;
     }
+    light_drawn = 0;
     need = (UINT)(ndistinct + 1 < MAX_TABLES ? ndistinct + 1 : MAX_TABLES);
     if (ndistinct + 1 > MAX_TABLES)
         fprintf(stderr, "rr: d3d12: %zu sets of textures in a frame, past the %u a heap holds: the rest left out\n", ndistinct + 1,
@@ -797,7 +962,7 @@ static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
     {
         UINT most = peak_tables > prev_tables ? peak_tables : prev_tables;
         size_t most_distinct = peak_distinct > prev_distinct ? peak_distinct : prev_distinct;
-        size = srv_tables;
+        size = S->tables;
         if (size < need) {
             while (size < need)
                 size = size * 2 < MAX_TABLES ? size * 2 : MAX_TABLES;
@@ -806,11 +971,11 @@ static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
         }
         /* a heap that could not be made larger leaves the sets past its room out, said once: tried again
            only when the need changes */
-        if (size > srv_tables && need == failed_need)
-            size = srv_tables;
-        if (!srv_heap_make(size) && size > srv_tables)
+        if (size > S->tables && need == failed_need)
+            size = S->tables;
+        if (!srv_heap_make(size) && size > S->tables)
             failed_need = need;
-        else if (srv_tables >= need)
+        else if (S->tables >= need)
             failed_need = 0;
         /* the hash, smaller again when it has long been far larger than frames need */
         if (cap_table_slots > 1024 && cap_table_slots / 8 > most_distinct + 1) {
@@ -824,7 +989,7 @@ static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
     for (k = 0; k < cap_table_slots; k++)
         if (tables[k].gen == tables_gen) {
             int j;
-            if (ntables >= srv_tables) {
+            if (ntables >= S->tables) {
                 tables[k].at = NO_TABLE;
                 continue;
             }
@@ -837,7 +1002,7 @@ static void tables_prepare(const rr_frame *f, int ow, int oh, int wok)
 static D3D12_GPU_DESCRIPTOR_HANDLE table_at(UINT at)
 {
     D3D12_GPU_DESCRIPTOR_HANDLE g;
-    srv_heap->lpVtbl->GetGPUDescriptorHandleForHeapStart(srv_heap, &g);
+    S->heap->lpVtbl->GetGPUDescriptorHandleForHeapStart(S->heap, &g);
     g.ptr += (UINT64)at * srv_step;
     return g;
 }
@@ -856,11 +1021,27 @@ static int table_of(const int32_t *ids, D3D12_GPU_DESCRIPTOR_HANDLE *g)
 }
 
 /* ---- a frame ---- */
-/* the screen (screen_ms's index) a pass target is: the window's, a side target */
-static int screen_at(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE ? 1 + (int)(ps->layer % RR_SIDES) : 0; }
+/* the screen (screen_ms's index) a pass target is: the window, a side target; -1 none */
+static int screen_at(const rr_pass *ps)
+{
+    return ps->target == RR_TARGET_WINDOW ? 0 : ps->target == RR_TARGET_SIDE ? 1 + (int)(ps->layer % RR_SIDES) : -1;
+}
 
 /* the samples a pixel of what a pass draws into has */
-static int pass_n(const rr_pass *ps) { return screen_at(ps) == 0 ? pass_samples : (int)ps->samples; }
+static int pass_n(const rr_pass *ps)
+{
+    return ps->target == RR_TARGET_WINDOW ? pass_samples : ps->target == RR_TARGET_SIDE ? (int)ps->samples : 1;
+}
+
+/* a side target with a size of its own: it feeds textures, and runs as a texture's pass does (rr.h) */
+static int sized(const rr_pass *ps) { return ps->target == RR_TARGET_SIDE && ps->width && ps->height; }
+
+/* whether a pass is left out: a texture's (and a sized side target's) when the frame is run again for a read; the
+   window-sized ones' and the light targets' without `window` */
+static int pass_out(const rr_pass *ps, int window, int again)
+{
+    return ps->target == RR_TARGET_TEXTURE || sized(ps) ? again : !window;
+}
 
 static void screen_free(int k)
 {
@@ -870,23 +1051,24 @@ static void screen_free(int k)
     screen_w[k] = screen_h[k] = screen_samp[k] = screen_own[k] = 0;
 }
 
-/* a screen target (0 the window's, 1 and on side targets) of w x h and `samples` */
+/* a screen target (0 the window's, 1 and on the side targets) of w x h and `samples` */
+static int screen_wide;                 /* the window's target as it was made: win_wide */
 static void screen_fit(int k, int w, int h, int samples, int own)
 {
     D3D12_DEPTH_STENCIL_VIEW_DESC dv;
-    if (screen_w[k] == w && screen_h[k] == h && screen_samp[k] == samples && screen_own[k] == own)
+    if (screen_w[k] == w && screen_h[k] == h && screen_samp[k] == samples && screen_own[k] == own && (k || screen_wide == win_wide))
         return;
     screen_free(k);
     memset(&dv, 0, sizeof dv);
     dv.Format = own ? DEPTH_OWN : DEPTH;
     dv.ViewDimension = samples > 1 ? D3D12_DSV_DIMENSION_TEXTURE2DMS : D3D12_DSV_DIMENSION_TEXTURE2D;
     if (samples > 1) {
-        tex_make(&screen_ms[k], COLOUR, w, h, samples, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        tex_make(&screen_ms[k], k == 0 ? window_format() : COLOUR, w, h, samples, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, D3D12_RESOURCE_STATE_RENDER_TARGET);
         ID3D12Device_CreateRenderTargetView(dev, screen_ms[k].r, NULL, rtv(k));
     }
     tex_make(&screen_ds[k], own ? DEPTH_OWN : DEPTH, w, h, samples, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, D3D12_RESOURCE_STATE_DEPTH_WRITE);
     ID3D12Device_CreateDepthStencilView(dev, screen_ds[k].r, &dv, dsv(k));
-    if (k != 0) {
+    if (k) {
         /* at one sample the readable texture is what is drawn into */
         tex_make(&screen_res[k], COLOUR, w, h, 1, samples > 1 ? D3D12_RESOURCE_FLAG_NONE : D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, SHADER_READ);
         screen_res[k].format = RR_BGRA8;
@@ -897,29 +1079,49 @@ static void screen_fit(int k, int w, int h, int samples, int own)
     screen_h[k] = h;
     screen_samp[k] = samples;
     screen_own[k] = own;
+    if (!k)
+        screen_wide = win_wide;
 }
 
-/* the window-sized targets the passes draw into, made at this size, and only
-   while the passes run (`window`: the window's pass has a place to resolve
-   into); one not drawn into is let go when long unused, or no longer the
-   window's size, and reads of it read nothing */
-static void targets_fit(const rr_frame *f, int w, int h, int window)
+/* the targets the passes draw into, made at this size or their own, and only while passes use them (pass_out); one not
+   drawn into is let go when long unused, or no longer the window's size, and reads of it read nothing */
+static void targets_fit(const rr_frame *f, int w, int h, int window, int again)
 {
-    int k, used[SCREENS] = { 0 }, count[SCREENS] = { 0 }, own[SCREENS] = { 0 };
+    int k, used[SCREENS] = { 0 }, count[SCREENS] = { 0 }, own[SCREENS] = { 0 }, tw[SCREENS] = { 0 }, th[SCREENS] = { 0 };
     size_t p;
-    for (p = 0; window && p < f->npasses; p++) {
+    for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        int sc = screen_at(ps);
-        used[sc] = 1;
-        count[sc] = pass_n(ps);
-        own[sc] = ps->target == RR_TARGET_SIDE && ps->depth_own;
+        int t = ps->target, sc = screen_at(ps);
+        if (t == RR_TARGET_TEXTURE || pass_out(ps, window, again))
+            continue;
+        if (sc >= 0) {
+            used[sc] = 1;
+            count[sc] = pass_n(ps);
+            own[sc] = t == RR_TARGET_SIDE && ps->depth_own;
+            tw[sc] = sized(ps) ? (int)ps->width : w;
+            th[sc] = sized(ps) ? (int)ps->height : h;
+        } else if (t == RR_TARGET_LIGHT && ps->layer < RR_LIGHTS && ps->width && ps->height) {
+            Tex *l = &light[ps->layer];
+            if (!l->r || l->w != (int)ps->width || l->h != (int)ps->height) {
+                tex_make(l, LIGHT, (int)ps->width, (int)ps->height, 1, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, SHADER_READ);
+                l->format = RR_RGBA16F;
+                l->rtv = RTVS - RR_LIGHTS + (int)ps->layer;
+                ID3D12Device_CreateRenderTargetView(dev, l->r, NULL, rtv(l->rtv));
+            }
+            light_used[ps->layer] = frame_no;
+        }
     }
+    for (k = 0; k < RR_LIGHTS; k++)
+        if (light[k].r && frame_no - light_used[k] > UNUSED_FRAMES)
+            tex_free(&light[k]);
     for (k = 0; k < SCREENS; k++) {
         if (used[k]) {
-            screen_fit(k, w, h, count[k], own[k]);
+            screen_fit(k, tw[k], th[k], count[k], own[k]);
+            screen_sized[k] = tw[k] != w || th[k] != h;
             screen_used[k] = frame_no;
-        } else if (screen_w[k] && (frame_no - screen_used[k] > UNUSED_FRAMES || screen_w[k] != w || screen_h[k] != h)) {
-            /* not drawn into this frame: let go when long unused, or when no longer the window's size */
+        } else if (screen_w[k] && (frame_no - screen_used[k] > UNUSED_FRAMES || (!screen_sized[k] && (screen_w[k] != w || screen_h[k] != h)))) {
+            /* not drawn into this frame: let go when long unused, or when no longer the window's size (one of its own size
+               is kept: a frame run again for a read leaves it out, and it is what it was) */
             screen_free(k);
         }
     }
@@ -932,6 +1134,7 @@ static void make_textures(const rr_frame *f)
     for (i = 0; i < f->ntexops; i++) {
         const rr_tex_op *o = &f->texops[i];
         Tex *t;
+        int target;
         if (o->op != RR_TEX_CREATE)
             continue;
         if (o->id >= MAX_TEXTURES) {
@@ -939,10 +1142,24 @@ static void make_textures(const rr_frame *f)
             continue;
         }
         t = &tex[o->id];
-        tex_make(t, format_of(o->format), (int)o->w, (int)o->h, 1, D3D12_RESOURCE_FLAG_NONE, SHADER_READ);
+        target = o->flags & RR_TEX_TARGET && o->format == RR_BGRA8;
+        tex_make(t, format_of(o->format), (int)o->w, (int)o->h, 1, target ? D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET : D3D12_RESOURCE_FLAG_NONE,
+                 SHADER_READ);
         t->format = o->format;
         t->made_frame = frame_no;
         t->made_at = i;
+        if (target) {
+            /* its render-target view, in a heap of its own (made with it, let go with it): never short of room */
+            D3D12_DESCRIPTOR_HEAP_DESC hd;
+            memset(&hd, 0, sizeof hd);
+            hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+            hd.NumDescriptors = 1;
+            if (FAILED(ID3D12Device_CreateDescriptorHeap(dev, &hd, &IID_ID3D12DescriptorHeap, (void **)&t->rh))) {
+                fprintf(stderr, "rr: d3d12: no room for texture %u's view\n", o->id);
+                exit(70);
+            }
+            ID3D12Device_CreateRenderTargetView(dev, t->r, NULL, tex_rtv(t));
+        }
     }
 }
 
@@ -958,8 +1175,22 @@ static void record_texops(const rr_frame *f)
             need += 512 + ((UINT64)o->w * 4 + 255) / 256 * 256 * o->h;
     }
     if (need)
-        buf_fit(&staging, need);
-    /* a texture made reads 0 until written (rr.h): a committed one is made zeroed */
+        buf_fit(&S->staging, need);
+    /* a texture made reads 0 until written (rr.h): a committed one is made
+       zeroed, but one drawn into must be cleared before its first use */
+    for (i = 0; i < f->ntexops; i++) {
+        const rr_tex_op *o = &f->texops[i];
+        static const FLOAT zero[4] = { 0, 0, 0, 0 };
+        Tex *t;
+        if (o->op != RR_TEX_CREATE || o->id >= MAX_TEXTURES || !tex[o->id].r || !tex[o->id].rh)
+            continue;
+        t = &tex[o->id];
+        if (t->made_frame != frame_no || t->made_at != i)
+            continue;                   /* made again later this frame: that one is cleared */
+        transition(t->r, &t->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        ID3D12GraphicsCommandList_ClearRenderTargetView(list, tex_rtv(t), zero, 0, NULL);
+        transition(t->r, &t->state, SHADER_READ);
+    }
     for (i = 0; i < f->ntexops; i++) {
         const rr_tex_op *o = &f->texops[i];
         Tex *t;
@@ -979,10 +1210,10 @@ static void record_texops(const rr_frame *f)
         pitch = (row + 255) / 256 * 256;
         at = (at + 511) / 512 * 512;
         for (y = 0; y < o->h; y++)
-            memcpy((char *)staging.at + at + (UINT64)y * pitch, f->upload + o->at + (size_t)y * row, row);
+            memcpy((char *)S->staging.at + at + (UINT64)y * pitch, f->upload + o->at + (size_t)y * row, row);
         memset(&to, 0, sizeof to);
         memset(&from, 0, sizeof from);
-        from.pResource = staging.r;
+        from.pResource = S->staging.r;
         from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
         from.PlacedFootprint.Offset = at;
         from.PlacedFootprint.Footprint.Format = format_of(t->format);
@@ -999,13 +1230,43 @@ static void record_texops(const rr_frame *f)
     }
 }
 
-/* a pass's target: its size, and whether it can be drawn into (the window's: `wok`, a place to resolve it) */
-static int pass_target(const rr_pass *ps, int ow, int oh, int wok, int *tw, int *th)
+/* a pass's target: its kind, size, and whether it can be drawn into (the window's: `wok`, a place to resolve it) */
+static int pass_target(const rr_pass *ps, int ow, int oh, int wok, int *kind, int *tw, int *th, Tex **to)
 {
     int sc = screen_at(ps);
+    *to = NULL;
     *tw = ow;
     *th = oh;
-    return screen_w[sc] > 0 && (sc != 0 || wok);
+    if (sc >= 0) {
+        *kind = KIND_SCREEN;
+        if (sized(ps)) {
+            *tw = (int)ps->width;
+            *th = (int)ps->height;
+        }
+        return screen_w[sc] > 0 && (sc || wok);
+    }
+    if (ps->target == RR_TARGET_TEXTURE) {
+        Tex *t;
+        if (ps->texture >= MAX_TEXTURES)
+            return 0;
+        t = &tex[ps->texture];
+        if (!t->r || !t->rh)
+            return 0;                   /* a texture not made to be drawn into is no target */
+        *to = t;
+        *kind = KIND_COLOUR;
+        *tw = t->w;
+        *th = t->h;
+        return 1;
+    }
+    *tw = (int)ps->width;               /* a light target's own, made or not, or still of another size: with no window it is made only for a read */
+    *th = (int)ps->height;
+    *to = ps->layer < RR_LIGHTS ? &light[ps->layer] : NULL;
+    *kind = KIND_LIGHT;
+    if (!*to || !(*to)->r) {
+        *to = NULL;
+        return 0;
+    }
+    return 1;
 }
 
 /* the window lasts as long as the renderer: nothing kept on one that went */
@@ -1021,39 +1282,49 @@ static int has_window(const rr_frame *f)
     return 0;
 }
 
-/* the frame's passes recorded, when `window` (none run without it): the window's resolved into wres, in state *wstate,
-   left in wfinal */
-static void record_passes(const rr_frame *f, int ow, int oh, float aspect, int window, ID3D12Resource *wres, D3D12_RESOURCE_STATES *wstate,
-                          D3D12_RESOURCE_STATES wfinal)
+/* the frame's passes recorded: the textures' (not when `again`, a frame being run again for reading: they are what they
+   were), and the window's, resolved into wres (in state *wstate, left in wfinal), and those that feed it, when `window` */
+static void record_passes(const rr_frame *f, int ow, int oh, float aspect, int window, int again, ID3D12Resource *wres,
+                          D3D12_RESOURCE_STATES *wstate, D3D12_RESOURCE_STATES wfinal)
 {
     size_t i, p;
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        D3D12_CPU_DESCRIPTOR_HANDLE rt, ds;
-        int tw, th, vx, vy, vw, vh, sc = screen_at(ps), own = ps->target == RR_TARGET_SIDE && ps->depth_own ? (ps->depth_greater ? 2 : 1) : 0;
-        if (!window)
+        D3D12_CPU_DESCRIPTOR_HANDLE rt;
+        int kind, tw, th, vx, vy, vw, vh, sc = screen_at(ps), own = ps->target == RR_TARGET_SIDE && ps->depth_own ? (ps->depth_greater ? 2 : 1) : ps->depth_greater ? 3 : 0;
+        Tex *to;
+        if (pass_out(ps, window, again))
             continue;
-        if (!pass_target(ps, ow, oh, wres != NULL, &tw, &th)) {
+        if (!pass_target(ps, ow, oh, wres != NULL, &kind, &tw, &th, &to)) {
             if (ps->count)
-                fprintf(stderr, "rr: d3d12: a pass into no target (%u, layer %u) left out\n", ps->target, ps->layer);
+                fprintf(stderr, "rr: d3d12: a pass into no target (%u, texture %u, layer %u) left out\n", ps->target, ps->texture, ps->layer);
             continue;
         }
         /* the view: the frame's units shown at their aspect, centred in this target; a
            window-sized target with no window and no RR_SIZE is the units themselves, filled */
-        rr_view(aspect, tw, th, &vx, &vy, &vw, &vh);
-        ds = dsv(sc);
-        if (screen_samp[sc] <= 1)
-            transition(screen_res[sc].r, &screen_res[sc].state, D3D12_RESOURCE_STATE_RENDER_TARGET);     /* drawn straight into */
-        rt = rtv(sc);
-        ID3D12GraphicsCommandList_OMSetRenderTargets(list, 1, &rt, FALSE, &ds);
-        ID3D12GraphicsCommandList_ClearRenderTargetView(list, rt, ps->clear, 0, NULL);
-        if (own)
-            ID3D12GraphicsCommandList_ClearDepthStencilView(list, ds, D3D12_CLEAR_FLAG_DEPTH, ps->depth_clear, 0, 0, NULL);
-        else
-            ID3D12GraphicsCommandList_ClearDepthStencilView(list, ds, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 1.0f, 0, 0, NULL);
-        for (i = ps->first; i < ps->first + ps->count; i++) {
+        rr_view(ps->target == RR_TARGET_TEXTURE || ps->target == RR_TARGET_LIGHT || sized(ps) ? f->aspect : aspect, tw, th, &vx, &vy, &vw, &vh);
+        if (kind == KIND_SCREEN) {
+            D3D12_CPU_DESCRIPTOR_HANDLE ds = dsv(sc);
+            if (screen_samp[sc] <= 1)
+                transition(screen_res[sc].r, &screen_res[sc].state, D3D12_RESOURCE_STATE_RENDER_TARGET);     /* drawn straight into */
+            rt = rtv(sc);
+            ID3D12GraphicsCommandList_OMSetRenderTargets(list, 1, &rt, FALSE, &ds);
+            ID3D12GraphicsCommandList_ClearRenderTargetView(list, rt, ps->clear, 0, NULL);
+            if (own == 1 || own == 2)
+                ID3D12GraphicsCommandList_ClearDepthStencilView(list, ds, D3D12_CLEAR_FLAG_DEPTH, ps->depth_clear, 0, 0, NULL);
+            else
+                ID3D12GraphicsCommandList_ClearDepthStencilView(list, ds, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, own == 3 ? 0.0f : 1.0f, 0, 0, NULL);
+        } else {
+            transition(to->r, &to->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            rt = tex_rtv(to);
+            ID3D12GraphicsCommandList_OMSetRenderTargets(list, 1, &rt, FALSE, NULL);
+            ID3D12GraphicsCommandList_ClearRenderTargetView(list, rt, ps->clear, 0, NULL);
+            to->fresh = 0;
+        }
+        /* what is seen only round the picture, where the picture fills the window: cleared and no more */
+        for (i = ps->first; i < ps->first + ps->count && !(ps->round && vx <= 0 && vy <= 0 && vx + vw >= tw && vy + vh >= th); i++) {
             const rr_cmd *c = &f->cmds[i];
-            ID3D12PipelineState *pl = pipe_of(c, pass_n(ps), own);
+            ID3D12PipelineState *pl = pipe_of(c, kind, kind == KIND_SCREEN ? pass_n(ps) : 1, own);
             D3D12_VIEWPORT vp;
             D3D12_RECT sr;
             D3D12_GPU_DESCRIPTOR_HANDLE table;
@@ -1061,11 +1332,11 @@ static void record_passes(const rr_frame *f, int ow, int oh, float aspect, int w
             if (!pl || !c->vertices || !c->instances || !table_of(c->tex, &table))
                 continue;
             vp.TopLeftX = view ? (FLOAT)vx : 0.0f;
-            vp.TopLeftY = view ? (FLOAT)vy : 0.0f;
+            vp.TopLeftY = view ? (FLOAT)vy : (FLOAT)ps->down;
             vp.Width = view ? (FLOAT)vw : (FLOAT)tw;
             vp.Height = view ? (FLOAT)vh : (FLOAT)th;
             vp.MinDepth = 0;
-            vp.MaxDepth = 1;
+            vp.MaxDepth = c->depth_max > 0.0f ? c->depth_max : 1.0f;
             sr.left = sr.top = 0;
             sr.right = tw;
             sr.bottom = th;
@@ -1082,7 +1353,8 @@ static void record_passes(const rr_frame *f, int ow, int oh, float aspect, int w
                 sr.bottom = y1;
             }
             ID3D12GraphicsCommandList_SetPipelineState(list, pl);
-            ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(list, 0, ID3D12Resource_GetGPUVirtualAddress(ubuf.r) + (UINT64)c->uniform * 256);
+            ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(list, 0, ID3D12Resource_GetGPUVirtualAddress(S->ubuf.r) +
+                                                                            (UINT64)(again && rr_picture_shader_last(c->program) ? read_block : c->uniform) * 256);
             ID3D12GraphicsCommandList_SetGraphicsRootDescriptorTable(list, 2, table);
             ID3D12GraphicsCommandList_RSSetViewports(list, 1, &vp);
             ID3D12GraphicsCommandList_RSSetScissorRects(list, 1, &sr);
@@ -1090,19 +1362,23 @@ static void record_passes(const rr_frame *f, int ow, int oh, float aspect, int w
             ID3D12GraphicsCommandList_IASetPrimitiveTopology(list, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ID3D12GraphicsCommandList_DrawInstanced(list, c->vertices, c->instances, 0, 0);
         }
-        /* resolved into its texture, or the window's into the back buffer (or the texture read back); at one sample it was drawn into its texture */
-        ID3D12Resource *dres = sc == 0 ? wres : screen_res[sc].r;
-        D3D12_RESOURCE_STATES *dstate = sc == 0 ? wstate : &screen_res[sc].state;
-        Tex *src = &screen_ms[sc];
-        if (screen_samp[sc] <= 1) {
-            transition(screen_res[sc].r, &screen_res[sc].state, SHADER_READ);
+        if (kind == KIND_SCREEN) {
+            /* resolved into its texture, or the window's into the back buffer (or the texture read back); at one sample it was drawn into its texture */
+            ID3D12Resource *dres = sc == 0 ? wres : screen_res[sc].r;
+            D3D12_RESOURCE_STATES *dstate = sc == 0 ? wstate : &screen_res[sc].state;
+            Tex *src = &screen_ms[sc];
+            if (screen_samp[sc] <= 1) {
+                transition(screen_res[sc].r, &screen_res[sc].state, SHADER_READ);
+                continue;
+            }
+            transition(src->r, &src->state, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+            transition(dres, dstate, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+            ID3D12GraphicsCommandList_ResolveSubresource(list, dres, 0, src->r, 0, sc == 0 ? window_format() : COLOUR);
+            transition(src->r, &src->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+            transition(dres, dstate, sc == 0 ? wfinal : SHADER_READ);
             continue;
         }
-        transition(src->r, &src->state, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
-        transition(dres, dstate, D3D12_RESOURCE_STATE_RESOLVE_DEST);
-        ID3D12GraphicsCommandList_ResolveSubresource(list, dres, 0, src->r, 0, COLOUR);
-        transition(src->r, &src->state, D3D12_RESOURCE_STATE_RENDER_TARGET);
-        transition(dres, dstate, sc == 0 ? wfinal : SHADER_READ);
+        transition(to->r, &to->state, SHADER_READ);
     }
 }
 
@@ -1112,8 +1388,12 @@ int rr_draw(rr_frame *f)
     int ow = f->width, oh = f->height, paced = 0, back = 0, show = 0, sink, window;
     float aspect = f->aspect;
     ID3D12CommandList *lists[1];
+    rr_glow glow = rr_glow_of(f, swapchain != NULL, 1), plain = glow;
 
-    wait_gpu();
+    /* the next slot, free once the frame that had it (two before) has finished: what it let go released then */
+    S = &slots[(S - slots + 1) % INFLIGHT];
+    wait_until(S->done_at);
+    slot_gone(S);
     frame_no++;
     for (i = 0; i < f->nshaders; i++) {
         /* kept, for its pipelines to be made as they are needed; let go at the end */
@@ -1134,13 +1414,16 @@ int rr_draw(rr_frame *f)
         host_window_pixels(&ww, &wh);
         if (ww >= 1 && wh >= 1) {
             show = 1;
-            if (ww != sc_w || wh != sc_h) {
+            if (sc_no_wide)
+                glow.wide = 0;
+            if (ww != sc_w || wh != sc_h || glow.wide != sc_wide) {
                 UINT j;
                 HRESULT hr;
+                wait_gpu();             /* the buffers no frame's any more */
                 for (j = 0; j < FRAMES; j++)
                     if (sc_img[j])
                         ID3D12Resource_Release(sc_img[j]);
-                hr = IDXGISwapChain3_ResizeBuffers(swapchain, FRAMES, (UINT)ww, (UINT)wh, DXGI_FORMAT_UNKNOWN, SC_FLAGS);
+                hr = swapchain_size(ww, wh, glow.wide);
                 if (removed(hr))
                     lost("IDXGISwapChain3_ResizeBuffers", hr);
                 /* the buffers again, made at the new size or kept at the old */
@@ -1175,6 +1458,17 @@ int rr_draw(rr_frame *f)
     if (ow < 1 || oh < 1)
         ow = oh = 1;
 
+    if (swapchain) {
+        const rr_glow none = { 0, 0, 1.0f, 1.0f, 0, 0 };
+        plain = none;                       /* read, the picture is what a plain window has */
+        if (!sc_wide) {
+            int scans = glow.scans;
+            glow = none;
+            glow.scans = scans;
+        }
+    }
+    win_wide = sc_wide;
+
     /* everything this frame makes, made before anything reads a size */
     show = show && has_window(f);           /* a frame with no window pass shows nothing */
     /* with no window at all and RR_DRAW, the window's pass runs into a texture kept for it, never read or shown */
@@ -1184,36 +1478,45 @@ int rr_draw(rr_frame *f)
     else if (!sink && draw_tex.r)
         tex_free(&draw_tex);
     window = show || sink;
-    targets_fit(f, ow, oh, window);
+    targets_fit(f, ow, oh, window, 0);
     make_textures(f);
 
     /* the words and the uniforms, each block given its target's size and samples */
-    buf_fit(&dbuf, (f->data_words + 1) * 4);
-    memcpy(dbuf.at, f->data, f->data_words * 4);
-    buf_fit(&ubuf, (f->nuniforms + 1) * 256);
+    buf_fit(&S->dbuf, (f->data_words + 1) * 4);
+    memcpy(S->dbuf.at, f->data, f->data_words * 4);
+    /* and one past them, for a read */
+    buf_fit(&S->ubuf, (f->nuniforms + 1) * 256);
     for (p = 0; p < f->npasses; p++) {
         const rr_pass *ps = &f->passes[p];
-        int tw, th, samples = pass_n(ps);
-        pass_target(ps, ow, oh, 1, &tw, &th);
+        Tex *to;
+        int kind, tw, th, samples = pass_n(ps);
+        pass_target(ps, ow, oh, 1, &kind, &tw, &th, &to);
         for (i = ps->first; i < ps->first + ps->count; i++) {
             rr_uniform u = f->uniforms[f->cmds[i].uniform];
             u.f[0][0] = (float)tw;
             u.f[0][1] = (float)th;
             u.f[0][2] = (float)samples;
             u.f[0][3] = 0.0f;           /* the orientation code (rr.h): clip y up, not turned */
-            memcpy((char *)ubuf.at + (size_t)f->cmds[i].uniform * 256, &u, sizeof u);
+            rr_place(&u, &f->cmds[i], aspect, ow, oh, 0, glow);
+            memcpy((char *)S->ubuf.at + (size_t)f->cmds[i].uniform * 256, &u, sizeof u);
+            if (rr_picture_shader_last(f->cmds[i].program)) {
+                /* the block past the frame's: the same, for a read */
+                rr_place(&u, &f->cmds[i], aspect, ow, oh, 0, plain);
+                memcpy((char *)S->ubuf.at + f->nuniforms * 256, &u, sizeof u);
+                read_block = f->nuniforms;
+            }
         }
     }
     /* a table for each different set of textures */
     tables_prepare(f, ow, oh, window);
 
-    ID3D12CommandAllocator_Reset(alloc);
-    ID3D12GraphicsCommandList_Reset(list, alloc, NULL);
-    ID3D12GraphicsCommandList_SetDescriptorHeaps(list, 1, &srv_heap);
+    ID3D12CommandAllocator_Reset(S->alloc);
+    ID3D12GraphicsCommandList_Reset(list, S->alloc, NULL);
+    ID3D12GraphicsCommandList_SetDescriptorHeaps(list, 1, &S->heap);
     ID3D12GraphicsCommandList_SetGraphicsRootSignature(list, root);
-    ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(list, 1, ID3D12Resource_GetGPUVirtualAddress(dbuf.r));
+    ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(list, 1, ID3D12Resource_GetGPUVirtualAddress(S->dbuf.r));
     record_texops(f);
-    record_passes(f, ow, oh, aspect, window, show ? sc_img[back] : sink ? draw_tex.r : NULL, show ? &sc_state[back] : sink ? &draw_tex.state : NULL,
+    record_passes(f, ow, oh, aspect, window, 0, show ? sc_img[back] : sink ? draw_tex.r : NULL, show ? &sc_state[back] : sink ? &draw_tex.state : NULL,
                   show ? D3D12_RESOURCE_STATE_PRESENT : SHADER_READ);
     check("ID3D12GraphicsCommandList_Close", ID3D12GraphicsCommandList_Close(list));
     lists[0] = (ID3D12CommandList *)list;
@@ -1230,6 +1533,7 @@ int rr_draw(rr_frame *f)
         }
     }
     check("ID3D12CommandQueue_Signal", ID3D12CommandQueue_Signal(queue, fence, ++fence_at));
+    S->done_at = fence_at;
     ever = 1;
     last_w = ow;
     last_h = oh;
@@ -1251,23 +1555,24 @@ int rr_read(uint32_t *argb, int *w, int *h)
         UINT64 need = (UINT64)pitch * (UINT64)last_h;
         Tex img;
         int y;
-        wait_gpu();
+        wait_gpu();                     /* every frame finished: the last frame's slot (S) is this read's */
         if (readback.size < need) {
             buf_free(&readback);
             buf_make(&readback, need, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST);
         }
         /* the last frame's passes again (its buffers are as it left them), the window's into a texture
            of the window's size */
-        targets_fit(last_frame, last_w, last_h, 1);
+        win_wide = 0;
+        targets_fit(last_frame, last_w, last_h, 1, 1);
         memset(&img, 0, sizeof img);
         tex_make(&img, COLOUR, last_w, last_h, 1, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COPY_SOURCE);
         tables_prepare(last_frame, last_w, last_h, 1);
-        ID3D12CommandAllocator_Reset(alloc);
-        ID3D12GraphicsCommandList_Reset(list, alloc, NULL);
-        ID3D12GraphicsCommandList_SetDescriptorHeaps(list, 1, &srv_heap);
+        ID3D12CommandAllocator_Reset(S->alloc);
+        ID3D12GraphicsCommandList_Reset(list, S->alloc, NULL);
+        ID3D12GraphicsCommandList_SetDescriptorHeaps(list, 1, &S->heap);
         ID3D12GraphicsCommandList_SetGraphicsRootSignature(list, root);
-        ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(list, 1, ID3D12Resource_GetGPUVirtualAddress(dbuf.r));
-        record_passes(last_frame, last_w, last_h, last_aspect, 1, img.r, &img.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(list, 1, ID3D12Resource_GetGPUVirtualAddress(S->dbuf.r));
+        record_passes(last_frame, last_w, last_h, last_aspect, 1, 1, img.r, &img.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
         memset(&to, 0, sizeof to);
         memset(&from, 0, sizeof from);
         to.pResource = readback.r;
@@ -1284,8 +1589,9 @@ int rr_read(uint32_t *argb, int *w, int *h)
         lists[0] = (ID3D12CommandList *)list;
         ID3D12CommandQueue_ExecuteCommandLists(queue, 1, lists);
         check("ID3D12CommandQueue_Signal", ID3D12CommandQueue_Signal(queue, fence, ++fence_at));
-        wait_gpu();
+        S->done_at = fence_at;
         tex_free(&img);
+        wait_gpu();
         /* BGRA bytes are 0xAARRGGBB words */
         for (y = 0; y < last_h; y++)
             memcpy(argb + (size_t)y * last_w, (const char *)readback.at + (size_t)y * pitch, (size_t)last_w * 4);
@@ -1315,6 +1621,8 @@ void rr_close(void)
         tex_free(&tex[k]);
     for (k = 0; k < SCREENS; k++)
         screen_free(k);
+    for (k = 0; k < RR_LIGHTS; k++)
+        tex_free(&light[k]);
     tex_free(&draw_tex);
     tex_free(&none_colour);
     tex_free(&none_index);
@@ -1323,9 +1631,20 @@ void rr_close(void)
         free(game_ps[k].code);
         game_ps[k].code = NULL;
     }
-    buf_free(&ubuf);
-    buf_free(&dbuf);
-    buf_free(&staging);
+    for (k = 0; k < INFLIGHT; k++) {
+        Slot *sl = &slots[k];
+        slot_gone(sl);
+        free(sl->gone);
+        buf_free(&sl->ubuf);
+        buf_free(&sl->dbuf);
+        buf_free(&sl->staging);
+        if (sl->heap)
+            ID3D12DescriptorHeap_Release(sl->heap);
+        if (sl->alloc)
+            ID3D12CommandAllocator_Release(sl->alloc);
+    }
+    memset(slots, 0, sizeof slots);
+    S = &slots[0];
     buf_free(&readback);
     for (k = 0; k < FRAMES; k++)
         if (sc_img[k]) {
@@ -1338,8 +1657,6 @@ void rr_close(void)
     if (swapchain)
         IDXGISwapChain3_Release(swapchain);
     swapchain = NULL;
-    if (srv_heap)
-        ID3D12DescriptorHeap_Release(srv_heap);
     if (rtv_heap)
         ID3D12DescriptorHeap_Release(rtv_heap);
     if (dsv_heap)
@@ -1348,8 +1665,6 @@ void rr_close(void)
         ID3D12RootSignature_Release(root);
     if (list)
         ID3D12GraphicsCommandList_Release(list);
-    if (alloc)
-        ID3D12CommandAllocator_Release(alloc);
     if (fence)
         ID3D12Fence_Release(fence);
     if (fence_event)
@@ -1360,11 +1675,9 @@ void rr_close(void)
         ID3D12Device_Release(dev);
     if (factory)
         IDXGIFactory4_Release(factory);
-    srv_heap = rtv_heap = dsv_heap = NULL;
-    srv_tables = 0;
+    rtv_heap = dsv_heap = NULL;
     root = NULL;
     list = NULL;
-    alloc = NULL;
     fence = NULL;
     fence_event = NULL;
     queue = NULL;
@@ -1379,6 +1692,8 @@ void rr_close(void)
     memset(&none_index, 0, sizeof none_index);
     memset(&none_array, 0, sizeof none_array);
     memset(screen_used, 0, sizeof screen_used);
+    memset(light, 0, sizeof light);
+    memset(light_used, 0, sizeof light_used);
     memset(screen_w, 0, sizeof screen_w);
     memset(screen_h, 0, sizeof screen_h);
     memset(screen_samp, 0, sizeof screen_samp);
@@ -1386,6 +1701,7 @@ void rr_close(void)
     memset(&draw_tex, 0, sizeof draw_tex);
     memset(sc_img, 0, sizeof sc_img);
     sc_w = sc_h = 0;
+    sc_wide = sc_no_wide = win_wide = screen_wide = 0;
     last_w = last_h = ever = 0;
     last_frame = NULL;
     last_aspect = 0;

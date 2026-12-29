@@ -6,12 +6,22 @@
  * render thread never holds up the game: when it has not asked for a picture,
  * the game thread waits only for the next update's time.
  *
+ * Two pictures are in flight: the render thread asks for the next
+ * picture as soon as it takes one, so the game updates and draws picture N+1
+ * while N is recorded and on the GPU, and the backends keep two frames' worth
+ * of what they write (rr.h). The game is never more than one picture ahead:
+ * a picture is drawn at most one picture longer before it is shown.
+ *
  * Game state depends on the update count and the input alone. A machine too
  * slow for the update rate catches up on at most MAX_BACKLOG_NS of real time;
  * older time is dropped, so it runs slower instead of falling further behind.
  *
- * Headless, real time is not used at all: one update, then one draw, each
- * picture finished before the next update.
+ * A game may be run ahead (ahead.c): once the updates due have run, it is
+ * stepped on for the picture, and put back before its next update.
+ *
+ * Headless, real time is not used at all: one update, then one draw, the
+ * next update while that picture is drawn; every picture drawn and shot in
+ * order, so the shots are the same however the two threads run.
  */
 #include <stdatomic.h>
 #include <stdio.h>
@@ -21,6 +31,7 @@
 #include "engine.h"
 #include "host.h"
 #include "inspect.h"
+#include "pace.h"
 #include "rr.h"
 
 #define MAX_BACKLOG_NS 250000000ull
@@ -29,13 +40,16 @@
 static npce_game game;
 static int headless;
 static uint64_t max_updates = UINT64_MAX;
-static const char *sound_path, *input_path, *inspect_path, *inspect_at, *shots_dir;
+static const char *sound_path, *input_path, *inspect_path, *inspect_at, *shots_dir, *state_path;
+static int ahead_asked = -1, ahead_check, real_time;
+static const char *net_lag;
 
 /* the game thread's own */
 static uint64_t updates;
 static uint64_t started_ns;
 static int paused;
 static uint64_t paused_at, paused_total;
+static int returned;          /* the next update is the first after the background */
 
 /* the threads' handshake, all under hs_lock */
 static host_mutex *hs_lock;
@@ -46,11 +60,15 @@ static int hs_reading;       /* the game thread is reading the last picture from
 static int hs_window;        /* the window went, came or changed since the render thread last looked */
 static int hs_inited;        /* the game's init has returned */
 static int hs_shown;         /* the system thread has shown the window, after init */
+static int hs_gone;          /* the render thread has ended: no picture sent is drawn after */
 static uint64_t hs_updates;  /* the game's updates so far */
+static int hs_paced;         /* a display paced the last picture shown */
 static rr_frame *hs_packet;
 
 static atomic_int quit_asked;
 static atomic_int full_screen_asked = -1;
+static atomic_int away;      /* the app is in the background (HOST_EV_AWAY) */
+static int away_holds;       /* npce_background_hold; the game thread's own */
 
 static void ask_quit(void)
 {
@@ -64,7 +82,8 @@ static void ask_quit(void)
 
 /* ---- calls for the game ---- */
 
-uint64_t npce_updates(void) { return eng_on("npce_updates", ENG_GAME) ? updates : 0; }
+/* the world's own count: past the real one by the steps it is ahead */
+uint64_t npce_updates(void) { return eng_on("npce_updates", ENG_GAME) ? updates + eng_ahead_done() : 0; }
 
 double npce_seconds(void)
 {
@@ -75,13 +94,13 @@ double npce_seconds(void)
 
 void npce_quit(void)
 {
-    if (eng_on("npce_quit", ENG_GAME))
+    if (eng_on("npce_quit", ENG_GAME) && !eng_ahead)
         atomic_store(&quit_asked, 1);
 }
 
 void npce_pause(int on)
 {
-    if (!eng_on("npce_pause", ENG_GAME))
+    if (!eng_on("npce_pause", ENG_GAME) || eng_ahead)
         return;
     on = on != 0;
     if (on == paused)
@@ -91,6 +110,12 @@ void npce_pause(int on)
     else
         paused_total += host_ticks_ns() - paused_at;
     paused = on;
+}
+
+void npce_background_hold(int on)
+{
+    if (eng_on("npce_background_hold", ENG_GAME) && !eng_ahead)
+        away_holds = on != 0;
 }
 
 npce_display npce_display_info(void)
@@ -124,16 +149,22 @@ npce_display npce_display_info(void)
    (full_screen_asked: -1 nothing asked, else on, kept until switched) */
 void npce_full_screen(int on)
 {
-    if (eng_on("npce_full_screen", ENG_GAME) && host_full_screen_switch())
+    if (eng_on("npce_full_screen", ENG_GAME) && !eng_ahead && host_full_screen_switch())
         atomic_store(&full_screen_asked, on != 0);
 }
 
 void npce_text_input(int on)
 {
-    if (eng_on("npce_text_input", ENG_GAME)) {
+    if (eng_on("npce_text_input", ENG_GAME) && !eng_ahead) {
         eng_input_text_on(on != 0);
         host_text_input(on);
     }
+}
+
+void npce_knock(float strength)
+{
+    if (eng_on("npce_knock", ENG_GAME) && !eng_ahead && !headless && strength > 0)
+        host_knock(strength < 1 ? strength : 1);
 }
 
 /* ---- the render thread ---- */
@@ -201,8 +232,10 @@ static int show(rr_frame *p)
 {
     uint64_t t = host_ticks_ns();
     int paced = rr_draw(p);
+    uint64_t handed = host_ticks_ns();
+    eng_display_paced(handed, paced);
     host_mutex_lock(hs_lock);
-    render_ms = (double)(host_ticks_ns() - t) / 1e6;
+    render_ms = (double)(handed - t) / 1e6;
     host_mutex_unlock(hs_lock);
     if (shots_dir)
         write_shot();
@@ -223,14 +256,16 @@ static void render_thread(void *arg)
     (void)arg;
     eng_role = ENG_RENDER;
     host_thread_interactive();
+    host_mutex_lock(hs_lock);
+    /* the first picture asked for; each later one as the one before it is taken */
+    hs_want = 1;
+    host_cond_broadcast(game_wake);
+    host_mutex_unlock(hs_lock);
     for (;;) {
         rr_frame *p;
         uint64_t drawn, began;
         int paced;
         host_mutex_lock(hs_lock);
-        /* the next picture asked for once; the game may be drawing it already */
-        hs_want = 1;
-        host_cond_broadcast(game_wake);
         for (;;) {
             /* the renderer is the game thread's while it reads the picture: a
                picture to draw, a window change and the end all wait for that */
@@ -250,6 +285,8 @@ static void render_thread(void *arg)
             host_cond_broadcast(game_wake);
         }
         if (!hs_ready) {
+            hs_gone = 1;
+            host_cond_broadcast(game_wake);
             host_mutex_unlock(hs_lock);
             return;
         }
@@ -257,15 +294,20 @@ static void render_thread(void *arg)
         hs_busy = 1;
         p = hs_packet;
         drawn = p->update;
+        /* the next picture asked for now: the game updates and draws it while this one is drawn and on the GPU */
+        hs_want = 1;
+        host_cond_broadcast(game_wake);
         host_mutex_unlock(hs_lock);
         began = host_ticks_ns();
         paced = show(p);
         host_mutex_lock(hs_lock);
         hs_busy = 0;
+        hs_paced = paced;
         host_cond_broadcast(game_wake);
         /* nothing showed it and nothing paced it (no window, one minimised, a
-           host that shows nothing): the next picture once the game has moved
-           on, the window has changed, or a game update's time has passed since
+           host that shows nothing): the next picture (drawn already, as it was
+           asked for when this one was taken) taken once the game has moved on,
+           the window has changed, or a game update's time has passed since
            this one began, so pictures go on while paused at the game's own
            rate, never faster */
         if (!paced && !headless) {
@@ -334,6 +376,7 @@ npce_profile npce_profile_frame(void)
     r.update_ms = last_update_ms;
     r.draw_ms = last_draw_ms;
     r.engine_ms = last_engine_ms;
+    r.ahead_ms = eng_ahead_ms();
     host_mutex_lock(hs_lock);
     r.render_ms = render_ms;
     host_mutex_unlock(hs_lock);
@@ -353,14 +396,15 @@ const uint32_t *npce_picture_read(int *width, int *height)
     int w = 0, h = 0;
     if (!eng_on("npce_picture_read", ENG_GAME))
         return NULL;
-    /* the last finished picture: once the render thread is done with the
-       renderer (a picture, or a window let go), which it always is in time,
-       the run ending or not. While this thread reads (hs_reading) the render
-       thread touches the renderer for nothing, a picture already sent
-       included, so the two never use it at once (from update, draw or
+    /* the last picture this thread sent, finished: once the render thread has
+       drawn every picture sent (one may wait to be taken while another
+       is drawn) and is done with the renderer (a picture, or a window let
+       go), which it always is in time, the run ending or not. While this
+       thread reads (hs_reading) the render thread touches the renderer for
+       nothing, so the two never use it at once (from update, draw or
        shutdown alike) */
     host_mutex_lock(hs_lock);
-    while (hs_busy)
+    while (hs_busy || (hs_ready && !hs_gone))
         host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
     hs_reading = 1;
     host_mutex_unlock(hs_lock);
@@ -390,15 +434,28 @@ const uint32_t *npce_picture_read(int *width, int *height)
 }
 
 
+static npce_input in;          /* the last real update's */
+
 static void one_update(void)
 {
-    npce_input in;
     uint64_t t;
+    eng_ahead_back();
     eng_input_sample(&in, updates, headless);
+    if (returned)
+        in.returned = 1;
+    returned = 0;
     t = host_ticks_ns();
     game.update(&in);
     last_update_ms = (double)(host_ticks_ns() - t) / 1e6;
+    eng_ahead_updated(&in, updates);
     updates++;
+}
+
+/* the world run ahead for the picture, once the updates due have run: not while paused, and not past the end */
+static void run_ahead(void)
+{
+    if (!paused && !atomic_load(&quit_asked))
+        eng_ahead_run(&in);
 }
 
 static void one_draw(float between)
@@ -410,6 +467,7 @@ static void one_draw(float between)
     t0 = host_ticks_ns();
     game.draw(between);
     t1 = host_ticks_ns();
+    eng_shader_at(updates, between);
     p = eng_picture_end(updates);
     last_draw_ms = (double)(t1 - t0) / 1e6;
     last_engine_ms = (double)(host_ticks_ns() - t1) / 1e6;
@@ -424,7 +482,7 @@ static void one_draw(float between)
 
 static int ended(void) { return atomic_load(&quit_asked) || updates >= max_updates; }
 
-/* until the render thread has finished the last picture; 0 if the run ended */
+/* until the render thread has asked for the next picture (taking the last); 0 if the run ended */
 static int wait_for_render(void)
 {
     int ok;
@@ -439,16 +497,24 @@ static int wait_for_render(void)
 
 static void run_headless(void)
 {
+    uint64_t began = host_ticks_ns();
     while (!ended() && wait_for_render()) {
+        if (real_time) {
+            uint64_t due = began + updates * NS_PER_S / game.update_hz, now = host_ticks_ns();
+            if (now > due + MAX_BACKLOG_NS)
+                began += now - due;
+            else if (now < due)
+                host_sleep_ms((uint32_t)((due - now + 999999) / 1000000));
+        }
         one_update();
+        run_ahead();
         eng_sound_advance(updates, game.update_hz);
         eng_reports_print();            /* what the sound's calls reported, from this thread (report.c) */
         one_draw(0);
     }
-    /* the last picture finished; the render thread's request stands, for a
-       read of it at shutdown */
+    /* every picture drawn (and shot) before the game shuts down */
     host_mutex_lock(hs_lock);
-    while (!hs_want && !hs_quit)
+    while ((hs_busy || hs_ready) && !hs_gone)
         host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
     host_mutex_unlock(hs_lock);
 }
@@ -459,21 +525,71 @@ static uint64_t game_ns(void)
     return (paused ? paused_at : host_ticks_ns()) - paused_total;
 }
 
+/* The app is in the background and the game wants to be held there: until it is back nothing runs, no picture is made and the
+   device asks for no sound. The game's clock stands still, and its first update comes before the sound, which that may
+   have silenced. */
+static void hold_while_away(void)
+{
+    uint64_t from = host_ticks_ns();
+    host_audio_hold(1);
+    host_mutex_lock(hs_lock);
+    while (atomic_load(&away) && !hs_quit && !atomic_load(&quit_asked))
+        host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
+    host_mutex_unlock(hs_lock);
+    if (!paused)
+        paused_total += host_ticks_ns() - from;
+    returned = 1;
+    if (!paused && !ended())
+        one_update();
+    host_audio_hold(0);
+}
+
+/* on the system thread */
+static void went_away(int on)
+{
+    host_mutex_lock(hs_lock);
+    atomic_store(&away, on);
+    host_cond_broadcast(game_wake);
+    host_mutex_unlock(hs_lock);
+}
+
 static void run_live(void)
 {
     uint64_t base_ns = game_ns(), base_n = 0;
     const uint64_t hz = game.update_hz;
+    int stepped = 0;            /* an update has run since the last picture */
 #define DUE(n) (base_ns + ((n) - base_n) * NS_PER_S / hz)
+/* how far time t is past the next update's, in updates */
+#define LAG(t) ((double)(int64_t)((t) - DUE(updates)) * (double)hz / (double)NS_PER_S)
     while (!ended()) {
-        uint64_t now = game_ns();
-        int take = 0;
+        uint64_t now;
+        int take = 0, asked, steady;
+        if (away_holds && atomic_load(&away))
+            hold_while_away();
+        host_mutex_lock(hs_lock);
+        asked = hs_want;
+        steady = hs_paced;
+        host_mutex_unlock(hs_lock);
+        steady = steady && pace_same(host_display_hz(), (double)hz);
+        now = game_ns();
         if (!paused) {
             if (now > DUE(updates) + MAX_BACKLOG_NS) {
                 base_n = updates;
                 base_ns = now - MAX_BACKLOG_NS;
             }
-            while (DUE(updates) <= now && !ended())
-                one_update();
+            uint64_t before = updates;
+            if (steady) {
+                /* a picture an update (pace.h) */
+                while (!ended() && pace_due(LAG(now), asked, stepped)) {
+                    one_update();
+                    stepped = 1;
+                }
+            } else {
+                while (DUE(updates) <= now && !ended())
+                    one_update();
+            }
+            if (updates != before)
+                run_ahead();
         }
         host_mutex_lock(hs_lock);
         if (hs_updates != updates) {
@@ -484,14 +600,13 @@ static void run_live(void)
             if (paused) {
                 host_cond_wait(game_wake, hs_lock, HOST_WAIT_FOREVER);
             } else {
-                uint64_t t = game_ns(), due = DUE(updates);
+                uint64_t t = game_ns(), due = DUE(updates) + (steady ? (uint64_t)(PACE_BEHIND * (double)NS_PER_S / (double)hz) : 0);
                 if (due > t)
                     host_cond_wait(game_wake, hs_lock, due - t);
             }
         }
-        /* once the run has ended the render thread's request stands, for a read
-           of the last picture at shutdown */
-        if (hs_want && !ended()) {
+        /* once the run has ended the render thread's request stands: no picture is drawn after */
+        if (hs_want && (asked || !steady || paused) && !ended()) {
             hs_want = 0;
             take = 1;
         }
@@ -507,9 +622,15 @@ static void run_live(void)
                     between = b >= 1 ? 1.0f : (float)b;
                 }
             }
+            if (steady)
+                between = 1;            /* a picture an update: each at the same place between two */
             one_draw(between);
+            if (steady && !paused && !eng_net_is_open())
+                base_ns = (uint64_t)((double)base_ns + pace_slide(LAG(game_ns())) * (double)NS_PER_S / (double)hz);
+            stepped = 0;
         }
     }
+#undef LAG
 #undef DUE
 }
 
@@ -540,6 +661,7 @@ static void game_thread(void *arg)
         run_live();
     eng_sound_stop();
     eng_reports_stop();                 /* and what is left, the sound stopped */
+    eng_ahead_back();
     if (game.shutdown)
         game.shutdown();
     ask_quit();
@@ -569,7 +691,12 @@ int npce_run(const npce_game *g, int argc, char **argv)
                 call);
         return 2;
     }
+    if (g->run_ahead > NPCE_AHEAD_MOST) {
+        fprintf(stderr, "nativepce: %s: run_ahead %u: %d at most\n", call, g->run_ahead, NPCE_AHEAD_MOST);
+        return 2;
+    }
     game = *g;
+    eng_shader_start(game.update_hz);
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--headless"))
             headless = 1;
@@ -585,6 +712,16 @@ int npce_run(const npce_game *g, int argc, char **argv)
             inspect_at = argv[++i];
         else if (!strcmp(argv[i], "--shots") && i + 1 < argc)
             shots_dir = argv[++i], shots_folder();
+        else if (!strcmp(argv[i], "--state") && i + 1 < argc)
+            state_path = argv[++i];
+        else if (!strcmp(argv[i], "--ahead") && i + 1 < argc)
+            ahead_asked = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--ahead-check"))
+            ahead_check = 1;
+        else if (!strcmp(argv[i], "--real-time"))
+            real_time = 1;
+        else if (!strcmp(argv[i], "--net-lag") && i + 1 < argc)
+            net_lag = argv[++i];
     }
 
     host_set_app_name(game.id, game.title ? game.title : game.id);
@@ -594,10 +731,12 @@ int npce_run(const npce_game *g, int argc, char **argv)
     game_wake = host_cond_new();
     render_wake = host_cond_new();
     host_window_watch(window_changed);
+    eng_ahead_start(&game, ahead_asked, state_path, ahead_check);
     eng_jobs_start();
     eng_inspect_start(inspect_path, inspect_at);
     eng_input_start(input_path);
     eng_files_start();
+    eng_net_start(net_lag);
     if (!headless && !host_window_open(game.window_aspect > 0.0f ? (int)(222.0f * game.window_aspect + 0.5f) : 296, 222, game.title ? game.title : game.id)) {
         host_message_box("The window could not be opened.", game.title ? game.title : game.id);
         return 1;
@@ -641,6 +780,8 @@ int npce_run(const npce_game *g, int argc, char **argv)
             if (host_poll_event(&e, 4)) {
                 if (e.type == HOST_EV_CLOSE)
                     ask_quit();
+                else if (e.type == HOST_EV_AWAY)
+                    went_away(e.down);
                 else if (e.type == HOST_EV_KEY && e.vk == ENG_INSPECT_KEY && eng_inspecting()) {
                     /* the inspection's key while the run inspects: its press asks for one, and neither its press nor
                        its release reaches the game */
@@ -649,17 +790,19 @@ int npce_run(const npce_game *g, int argc, char **argv)
                 } else
                     eng_input_event(&e);
             }
+            eng_input_look();
         }
     }
 
     host_thread_join(game_t);
     host_thread_join(render_t);
     eng_jobs_stop();
+    eng_net_stop();
     eng_files_stop();
     eng_inspect_stop();
     rr_close();
     if (!headless)
         host_window_close();
     host_shutdown();
-    return 0;
+    return eng_ahead_end();
 }

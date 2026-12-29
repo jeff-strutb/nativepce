@@ -1,4 +1,4 @@
-# NativePCE's API, version 1.2
+# NativePCE's API, version 1.3
 
 **Status: written at stage 1 (2026-11-29), for the maintainer's review; built since.** Stage 0's loop, jobs, input,
 saves, game data, profiling and display (sections 1, 2, 5, 7 to 10) run as nativeshvc's do; the picture (section 3) is
@@ -39,6 +39,8 @@ typedef struct npce_game {
     float window_aspect;        /* the window's shape when it opens, width over height; 0: 4:3 */
     int   save_in_game_folder;  /* 1: saves in the game's own folder where the host can (section 8); 0: the system's */
     npce_music music;           /* the game's music code (section 6.2); zeroed if none */
+    uint32_t run_ahead;         /* (1.3) the most steps ahead of the real update a picture may be (1.1); 0: never */
+    void (*ahead)(const npce_input *input);    /* (1.3) a step ahead; NULL: update */
 } npce_game;
 
 int npce_run(const npce_game *game, int argc, char **argv);   /* returns at exit */
@@ -64,6 +66,62 @@ int npce_run(const npce_game *game, int argc, char **argv);   /* returns at exit
   updates are counted, not timed (section 10). **A game's own pause** (a screen the player opens and leaves with a key
   or button) is the game's own state: its `update` runs on, reads the input that ends the pause, and leaves the game's
   play where it was; so it replays like the rest of the game. Both examples pause so (`examples/*/README.md`).
+
+### 1.1 Run-ahead (1.3)
+
+```c
+void npce_ahead_keep(void *p, size_t bytes, const char *name);
+void npce_ahead_keep_calls(void (*save)(void), void (*restore)(void));
+void npce_ahead_log(void *p, size_t bytes);
+void npce_ahead_set(uint32_t steps);
+uint32_t npce_ahead(void);
+int npce_ahead_stop(void);
+```
+
+Some games answer a press a few updates after they read it, or draw what stood an update ago. Run-ahead shows the
+answer sooner. Once the updates that are due have run, the engine saves the game's state, steps the game `run_ahead`
+updates further with the same devices held, and `draw` draws that world; before the next real update all of it is put
+back. The real game is the same with it or without, and only the picture is ahead. A game that sets nothing runs as it
+did before 1.3.
+
+- **How many steps.** Count the updates between a press and the picture that shows it, and take away one: that is the
+  most that helps (`--input` and `--shots` count them). A game that answers in the update that reads the press and draws
+  its newest state gains nothing. When the devices change, the steps ahead guessed wrong and the next picture is put
+  right, by `run_ahead` updates at most, so more steps mean larger corrections. The most is `NPCE_AHEAD_MOST` (8).
+  `npce_ahead_set` changes the number as the game runs, up to `run_ahead`, from the picture of the update it is called in.
+- **What the game gives.** Only the game knows what its state is. `npce_ahead_keep` names memory its updates change,
+  once for each piece, in `init` or before `npce_run`; again with the new size when it has grown in place, and with 0
+  bytes before it is freed or moved. It is copied out and back around every run of steps, so 1 MB of it is 1 MB copied
+  twice an update. `npce_ahead_log` is for memory too large to copy whole: called before each write to it, it notes those
+  bytes in a step ahead and does nothing in a real update. `npce_ahead_keep_calls` is for state the game saves and puts
+  back itself, after the kept memory in both. `ahead` in `npce_game` is for a game whose step is not the whole of
+  `update` (without its menus, say).
+- **What must not be run ahead** (a level's load, a file, memory freed): `npce_ahead_stop()` there returns 1 in a step
+  ahead, the game returns at once, and the picture is the real update's. In a real update it returns 0.
+  `npce_ahead()` is the step that is running, from 1; 0 in a real update and in `draw`.
+
+| In a step ahead | |
+|---|---|
+| The devices | Held as the real update had them; nothing newly pressed or let go, no movement, wheel or typed text |
+| Tile sets, maps, images, meshes, the palette, overlays, draw lists | Written as usual, then put back with the real world |
+| Objects and samples made in a step | Their ids go back, and the real update's get the same ones; where `draw` made one of that kind in the meantime, its own stays and so do theirs |
+| `npce_music_send`, `npce_save_write`, `npce_save_delete`, `npce_quit`, `npce_pause`, `npce_full_screen`, `npce_text_input`, `npce_knock`, `npce_background_hold`, `npce_shades_smooth`, `npce_picture_shader_set`, the music player, the sound's and the saves' limits and the network (8.1) | Do nothing: the real update does them |
+| `npce_updates()` | The world's own count, in the steps and in `draw`: what the real update at that place will see |
+
+An object on the GPU cannot be read back, so for a game with `run_ahead` the engine keeps a copy of each one's contents
+in memory. No steps run while the game is paused, and `shutdown` has the real world.
+
+- `draw` is no part of run-ahead: what it writes to an object is not put back, and what it changes in kept memory is
+  lost. Write each object from the updates or from `draw`, never both.
+- An update waits for the jobs it begins (section 2): one still running would write into memory being saved.
+- An image a list is drawn into (`npce_draw_list_to_image`, section 4) is drawn each picture: its drawn contents are not
+  put back.
+- **Checking it.** `--ahead-check` holds each real update against the step ahead that guessed it, wherever the devices
+  did not change: the first byte of each piece that differs is printed by its name, and the run exits 1. A variable left
+  out shows there once it changes anything kept; so does anything an update reads that is not game state (real time,
+  `npce_track_read`), which is a wrong guess and no fault. `--state FILE` writes a hash of the kept memory after each real
+  update, and `--ahead N` starts with N steps, no more than `run_ahead`, so a run with `--ahead 0` can be held to one
+  without. `npce_profile.ahead_ms` is what the save and the steps cost.
 
 ## 2. Threads and jobs
 
@@ -91,8 +149,7 @@ uint32_t npce_cores(void);
 ## 3. The picture
 
 The game sets the picture in `draw` with these calls: the PC Engine's capabilities, in its units. The engine draws them
-natively on the GPU, at the window's own resolution, with nothing emulated and no picture made at the console's size
-(plan, section 3; principle 9):
+natively on the GPU, at the window's own resolution, with nothing emulated (plan, section 3; principle 9):
 
 | Capability | Drawn as |
 |---|---|
@@ -111,8 +168,9 @@ natively on the GPU, at the window's own resolution, with nothing emulated and n
 | Changes by line | Strips: the rows (and columns) where a capability's values are the same are drawn together, with those values |
 
 Texels are drawn sharp: a pixel a texel covers takes its colour whole, and only the pixel an edge between texels falls in
-mixes the two. Edges of geometry are smoothed by the picture's samples a pixel (8 where the GPU has them, else 4). The
-cost follows what the game draws.
+mixes the two. Edges of geometry are smoothed by the picture's samples a pixel: 4 where the GPU has them, else fewer (1.3;
+8 before). A picture whose layers and sprites are all on whole dots and have no such edge is drawn at its own size and
+enlarged once, the same to the eye and cheaper (1.3). The cost follows what the game draws.
 
 ### 3.1 Screen and settings
 
@@ -310,6 +368,12 @@ picture's first line, 0; the console's raster count began at 64 there (V-23), so
 - **Within a line**: `npce_line_from` changes a value from a column of a line on, for what the console changed during
   a line: a palette entry mid-line (C-4) above all. Which line and column a console write reached depends on its
   timing (OPEN in `hardware-rules.md` V-5, V-23, C-4): the conversion says where, the engine draws what it is told.
+- **Smooth shades** (1.3). `npce_shades_smooth(most)`: a sky or a border whose colour goes by the console's steps down the
+  picture (entry 0 or 256 written by line) is drawn as the shade the steps stand for. Each run of lines has its own
+  colour in its middle and meets the next halfway, so no line is more than half a step from what the game gave. `most` is
+  how many of a channel's 8 steps two lines beside each other may be apart in one shade (1 for a sky of single steps);
+  further apart is an edge, and stays one. A line whose colour changes within it ends a shade. 0, the default, draws the steps as they are. Kept
+  until the next call, and with it or without it Cathode (5.1) shows what it is given.
 - This replaces the raster interrupt (V-23), which the engine does not have.
 
 ## 4. Images, the drawing pipeline and shaders
@@ -347,10 +411,10 @@ typedef struct npce_vertex {
 - Each of a list's pixels has several samples, 8 unless the game sets otherwise with `npce_draw_samples`. Each sample is
   composed as a pixel is (palette, see-through 0, priorities, the SuperGrafx's windows and order) and the colours averaged, so
   polygon edges are smooth and nothing else changes. 1 gives hard edges. A count above what the GPU can fill is capped
-  to the most it can; the picture itself has 8 samples a pixel where the GPU has them, else 4. A list with that many
-  or more is drawn in the picture's own pass; one with fewer is drawn into a window-sized target of its own at its
+  to the most it can; the picture itself has 4 samples a pixel where the GPU has them, else fewer (1.3; 8 before). A list
+  with that many or more is drawn in the picture's own pass; one with fewer is drawn into a window-sized target of its own at its
   count and placed where its layer is, which costs one extra window-sized pass for that list, only on pictures where a
-  game asks for it (a picture draws at most eight such lists this way; the rest are drawn with the picture's samples
+  game asks for it (a picture draws at most four lists this way, 1.3, eight before; the rest are drawn with the picture's samples
   and the engine reports it). The setting is the list's, kept until changed. The picture `npce_picture_read` returns is
   made the same way. A pixel's alpha says how much of it a triangle covers. That share is kept as a whole number of the pixel's samples, so it is exact for an edge and, for a see-through surface, a step a sample: with 4 samples alphas of 0.25, 0.5, 0.75 and 1 are exact, with 8 every eighth, and anything between goes to the nearest. There is no blended drawing: a smooth fade is not available, and a game wanting the same picture on every GPU keeps its alphas to quarters. A line is a list pixel wide at any window size.
 - A material's image is full colour, or indexed through the palette with 0 see-through, its texels drawn sharp; without
@@ -423,17 +487,19 @@ void npce_draw_depth_order(npce_draw_list d, npce_depth_order order);    /* whic
   of the projected triangle. It is the same on every backend and however the display is turned or mirrored.
 - **Bias**, positive nearer whatever is stored, is a constant of `depth_bias` of the depth's smallest steps plus
   `depth_slope` times the triangle's greatest depth change a pixel, as a GPU's polygon offset. The step is the format's:
-  dependable only in a list with a depth of its own (32-bit float, the same on every backend); in the picture's depth it
-  is 2^-24 of the range on Vulkan and Direct3D 12 and float's on Metal, so there the same bias is a different amount.
+  dependable in a list with a depth of its own (32-bit float, the same on every backend), and in the picture's depth where
+  that is float too: Metal, Direct3D 12 and 11, and a Vulkan device that has it (1.3; 24 bits before but on Metal).
 - **`depth_keep`** is for a see-through surface (water): it is tested against the depth and does not write it, so what is
   drawn after it behind it shows through.
 - **A depth of its own** is for a list whose 3D needs the precision: it keeps the `z` it is given, unchanged, in 32-bit
   float over the whole range 0 to 1, cleared each picture. The list is drawn into a window-sized target of its own at its
   samples, then placed in its layer's place among the layers (its windows and order as any list's), the way a list with
-  fewer samples than the picture's is. A picture has room for 8 such targets together (the rest of the lists draw in the
+  fewer samples than the picture's is. A picture has room for 4 such targets together (1.3; 8 before; the rest of the lists draw in the
   picture's passes, with the picture's depth, and the engine says so once), and each costs a target of the window's size at
   the list's samples, with its depth. A device that has no 32-bit float depth attachment (a Vulkan device may lack it; Metal
-  and Direct3D 12 have it) draws the list in the picture's passes the same way, and says so once in the log.
+  and Direct3D have it) draws the list in the picture's passes the same way, and says so once in the log. One NEAR_1 list
+  a picture needs no target (1.3): at the picture's samples, on one layer alone, in a picture without the SuperGrafx's
+  other orders, it is drawn first in the picture's own pass, its `z` as exact.
 - **The depth order** says which end of `z` is nearer, kept until changed. `NPCE_DEPTH_NEAR_0` (the default): 0 nearest,
   cleared to 1, drawn where less or equal. `NPCE_DEPTH_NEAR_1`: 1 nearest, cleared to 0, drawn where greater or equal. Of
   equal depths the later in both; a positive bias is nearer in both. `z` of `npce_vertex` and the view of `npce_draw_mesh`
@@ -451,15 +517,63 @@ void npce_draw_depth_order(npce_draw_list d, npce_depth_order order);    /* whic
   near = 256, at Z = 17,000: z = 0.01506, in [2^-7, 2^-6), step 2^-30 = 9.3e-10, which in Z is step * Z^2 / near = 0.001 units.
   With NEAR_0 and z = 0.998 - 255.488 / Z = 0.98297, in [0.5, 1), step 2^-24 = 6e-8, in Z 6e-8 * Z^2 / b = 0.07 units (a
   mesh computes a * Z - b in float, a bit worse, about 0.14). The picture's shared slice, one sixteenth of 24 bits, is 1.2
-  units. A game that draws far away uses NEAR_1 with a depth that falls with distance, and a depth of its own.
+  units (1.3: that slice is in float now, where the device has it). A game that draws far away uses NEAR_1 with a depth that falls with distance, and a depth of its own.
 - A pipeline is made for each different cull and front a game draws with (Vulkan, Direct3D 12) and, on Direct3D 12 alone, for each
   different `depth_bias` and `depth_slope` it uses, since that backend holds them in the pipeline: a game should use a few fixed
   values, not a value that varies.
 
+**A list drawn into an image** (1.3) gives the game its own drawing back as an image on the GPU, for an effect of several
+passes (a backdrop blurred across and then down) without showing each pass or reading the picture back:
+
+```c
+void npce_draw_list_to_image(npce_draw_list d, npce_image target);   /* from draw: this picture, d into target */
+```
+
+- For this picture the list is drawn into `target`, a full-colour image, in place of what was in it, and not into the
+  picture. Its `width` x `height` pixels cover the image: of the same size, a pixel is a texel, and a smaller one is
+  stretched over it.
+- Its pixels are the list's own colours. None of a layer's place, the SuperGrafx's windows or grey applies, and an indexed
+  image read in it goes through the palette as the picture's first line starts. All else of the list applies: its
+  triangles, lines, images and meshes, a game shader and `npce_pixel()`, the fill rule, the draw state and its samples.
+- It has a depth of its own over `z`'s whole range in the list's order, cleared each time, in 32-bit float where the
+  device has it.
+- A texel's alpha is how much of it the list covers, and its colour the list's there, straight, as `npce_image_write` takes
+  them; one the list does not cover is 0x00000000. The samples are averaged in 8 bits and divided by the alpha, so the
+  colour is exact where the texel is wholly covered and within about 1 in 255 at half.
+- Lists drawn after it in this picture read the result as they read any image, and so do an image layer and an overlay.
+  Lists into images are drawn before the picture, in the order of the calls. A list may read the image it is drawn into:
+  it reads what the image held before.
+- It is the list as it stands when `draw` returns, so one list drawn into two images draws the same into both. One never
+  cleared has no size: the image stays as it was, and the engine says so.
+- Call it from `draw`, each picture the image is wanted drawn again; the image keeps what was last drawn into it or
+  written. Written in the same picture (`npce_image_write`), the drawing replaces the write.
+- It costs a pass at the image's size and one that copies it into the image; nothing waits or is read back. A picture can
+  draw into images of up to 8 different sizes and sample counts, with any number of images and calls of those; the rest
+  stay as they were, and the engine says so once.
+
+**A picture of draw lists alone** (1.3) is for a game, or a part of one, whose 2D is its own drawing:
+
+```c
+#define NPCE_PICTURE_LISTS 64
+void npce_picture_lists(const npce_draw_list *lists, uint32_t count, uint32_t over);
+```
+
+- The picture is `count` lists, each drawn over the ones before, and nothing of sections 3.2 to 3.6: layers, sprites,
+  windows, blanking, grey, limits and changes by line are not read, whatever was set. Call it from `draw`, each picture
+  wanted so. Of `npce_screen_set` it takes the size, the pixel width, the border's sizes (black here) and `aspect`.
+- Each list covers the picture, at the picture's samples (`npce_draw_samples` is not read), with a depth of its own over
+  `z`'s whole range in its order, so nothing in one hides anything in another. A list never cleared, or with nothing
+  drawn, is left out; `count` 0 is a black picture.
+- A pixel is what the list draws, its alpha how much of the pixel it covers. Then `over`, 0xAARRGGBB, is blended over all
+  of them by its alpha, under the overlays: a fade or a flash of the whole picture in one value, 0 none.
+- An indexed image reads palette entries 0 to 255 as they stand when `draw` returns; no line has a palette of its own.
+- On the GPU it is one pass into the window.
+
 ```c
 npce_shader npce_shader_load(const char *name);     /* a shader in the engine's shading language, a fragment-only subset
                                                          of GLSL 4.5, compiled at build time for every backend: to SPIR-V for Vulkan,
-                                                        Metal Shading Language for Metal and DXIL for Direct3D 12 */
+                                                        Metal Shading Language for Metal and DXIL (and, 1.3, DXBC for
+                                                        Direct3D 11) for Direct3D */
 ```
 
 A material names an image, an optional shader, and its inputs. A game's shader takes the place of the fragment stage of
@@ -487,7 +601,10 @@ void npce_full_screen(int on);            /* the window full screen, or a window
 void npce_overlay_set(uint32_t id, npce_image i, const float corners[6], float alpha);   /* the game's UI over the picture */
 void npce_text_input(int on);             /* the game takes text: typed text is kept while on; the system's keyboard where there is none */
 uint32_t npce_text_read(char *buffer, uint32_t max);   /* what has been typed, while text input was on, since the last read */
+uint32_t npce_text_typed(char *buffer, uint32_t max);  /* (1.3) what was typed on the on-screen keyboard, exactly as typed (7) */
 void npce_pause(int on);                  /* the system's suspension: no update, so no input, until draw turns it off (section 1) */
+void npce_background_hold(int on);        /* (1.3) on Android, everything stops while the game is in the background */
+void npce_knock(float strength);          /* (1.3) a short knock the player feels in a phone, 0 to 1 */
 ```
 
 `npce_display_info` reads the window and the display as they are at the call (its size, safe area, scale, keyboard and
@@ -524,6 +641,103 @@ The window is shown once the game's `init` returns, as `init` left it, and nothi
 the player's choice in its save reads it in `init` and calls `npce_full_screen` there (with 1 on a first launch, to
 open full screen by default): on Windows and Linux the window then opens full screen, with no window seen first; on
 macOS it is shown and then moves to full screen, as macOS's own full screen does for every app.
+
+**The safe area** is what is clear of a notch or a camera, rounded corners and the system's bars, in window pixels from
+each edge: iOS's `safeAreaInsets`, and on Android (1.3; 0 before) the display's cutout or the bars showing, whichever
+reaches farther; the on-screen keyboard is no part of it, and it is 0 elsewhere. A phone's window turns with the device
+at any time, so a game reads the size and the edges each update. Which ways it may turn is the package's:
+`UISupportedInterfaceOrientations` on iOS (an app that lists none, as `npce_game()` makes, stays on its side) and
+`android:screenOrientation` on Android, whose activity needs `orientation|screenSize` in its `configChanges`.
+
+**In the background on Android** (1.3). After `npce_background_hold(1)` the engine calls neither `update` nor `draw` while
+the device sleeps or another app is in front, and the device asks for no sound, so the music code stops too. The first
+`update` after has `returned` set in its input and runs before the sound starts again: the place to open a pause menu. Off
+until turned on; a game playing with other machines turns it off. iOS stops a background app itself, without `returned`,
+and a desktop game runs on.
+
+**A knock** (1.3). `npce_knock` is the short haptic tap a system's own controls give: on iOS a heavy impact of that
+strength (an iPad has none), on Android the view's haptic feedback, the stronger from 0.5 up. The phone's own setting
+decides whether it is felt, and it needs no permission. Nothing on a desktop, headless, or in a step ahead.
+
+### 5.1 Picture shaders, and Cathode (1.3)
+
+```c
+typedef enum npce_picture_shader { NPCE_SHADER_NONE, NPCE_SHADER_CATHODE, NPCE_SHADERS } npce_picture_shader;
+void npce_picture_shader_set(npce_picture_shader shader);
+const char *npce_picture_shader_name(npce_picture_shader shader);
+```
+
+`npce_picture_shader_set` picks what the finished picture is shown through, overlays included, from the next picture on,
+at any time, on the game thread; it holds until changed. `NPCE_SHADER_NONE`, the default, adds no pass, and the picture is
+the same to the byte. `npce_picture_shader_name` gives "None", "Cathode", and NULL past the last, so a settings menu lists
+them from 0 to `NPCE_SHADERS - 1` without knowing any. The game's coordinates and `npce_window_to_picture` do not change.
+
+**Cathode** (`NPCE_SHADER_CATHODE`) is a slot-mask television, simulated from the game's own dots and layers, the same
+engine work as nativeshvc's (its API 6.41.3). A picture shader is not a pass over a finished window: it says how the
+scene is to be drawn, and is given it by its dots, with what lies behind each. Each is a file of passes
+(`src/engine/cathode.c`), a folder of programs (`src/render/shaders/cathode`) and a line in the engine's table
+(`src/engine/picture_shader.h` has the steps to add another; the renderers do not change).
+
+- **How the scene is drawn.** Where every layer and sprite is on whole dots, the scene is kept a texel a dot and the beam
+  worked out from those exactly. An overlay does not change that: it is drawn by itself on the tube's own raster and laid
+  over the scene's light. Anything else, a picture of lists too, is drawn on that raster: 1,920 samples to a picture height
+  along each line, and four rows to a line (two above 300 lines). Tiles and sprites that only lie between dots get what
+  their movement needs, up to ten rows to a line, each sample taken from the one dot under it, so what scrolls is as
+  bright at every fraction of a dot. The window's size matters only where the lit tube is shown.
+- **The console's three pixel widths** may change from line to line, and each line has its own dots here: 256, 341 or 512
+  across the same width of beam. What a pass compares between a line and the ones beside it, it finds by place, never by
+  number, so a status line of 512 over a game of 256 is each line's own.
+- **The lines** are the screen's height in lines, its border's included, and 480 above 576. They are gaussian beams integrated over each window pixel, as wide as each gun's
+  own light makes them: the gap between two is dark up to the middle greys and narrows toward white, never closing.
+  Below white no light is lost. Where the window has too few pixels for a line, a smooth blend takes their place before
+  they could beat with the pixels.
+- **Dithers.** Two colours that change places from dot to dot, along the line and from line to line, become the tone
+  between them, right to the edge of the section; strokes of writing do not. Columns, as a waterfall's, run together where
+  they go on for 16 lines or more, by a trap set to every other dot of the line's own, whatever its pixel width. A layer or
+  sprite on every other dot is evened out over what lies behind it, which stays as sharp as it was drawn. The trap is left
+  out where a picture is sent finer than its dots: a layer of tiles with more texels than one a dot, and an overlay.
+- **Dots along a line** run together as a beam's brightness slides from one to the next, by a fifth to a third of a
+  256-dot line's dot (a standard deviation), more the brighter they are, and by nothing else. Lines do not mix.
+- **The mask** is a lattice of red, green and blue slots, each triad half a slot lower than the last, whose waves fade out
+  one by one as they near what the window's pixels can hold. It moves light and loses none.
+- **The phosphor** fades by the time between two pictures, so the display's rate does not change it: about 2% of red's
+  light and 1% of green's is left after a 60th of a second, and nothing to be seen after three.
+- **The surge.** A picture suddenly brighter pulls the high voltage down: the raster grows, by 0.9% at most from black to
+  white, and comes back in about a sixth of a second. Scrolling is too small a change to show, and a held picture is in
+  its place exactly.
+- **Bloom** is light taken from the dot that gives it, on the slots as any other light: about 2% of white's two dots from
+  a white block, 0.2% at ten.
+- **Brightness and colour are kept.** A flat colour comes out within 0.5% of its light, white within 1%, black 0; at least
+  98% of its strength, its hue within a degree.
+- **HDR.** On a display that can go brighter than its white, Cathode uses that by itself: the picture is as bright, and the
+  slots stay narrower. macOS and iOS 16 on, where the screen has headroom; Windows, where HDR is on for the monitor (and
+  under Vulkan the surface offers scRGB); not on Linux or Android. With Cathode off the window is the 8-bit one it always was.
+- **The beam.** On a display with at least two refreshes to each of the tube's pictures (120 Hz, 144, 240), the picture is
+  drawn from the top down over them, as a television's is, and moving things stay sharp as the eye follows them. Each point
+  gives the light it would have had. It starts after about a second of even pictures, and is steady instead below 1.95
+  refreshes to a picture, where the machine does not keep up, and in a game that places what moves for each refresh by
+  `between`. A 60 Hz tube flickers a little, and so does this. The method follows Mark Rejhon's (Blur Busters) and Timothy
+  Lottes's CRT beam simulator (blurbusters.com/crt); the code is the engine's own.
+- `npce_picture_read` gives the plain, steady picture: never HDR, never a part of a crossing. Another picture of the same
+  update with nothing moved is not worked out again.
+- **What is documented and what is estimated.** The forms are documented physics: a near-gaussian spot that grows with the
+  beam's current, light spread in the faceplate, red phosphor slower than green and blue. The numbers are nativeshvc's
+  estimates for a large, well kept consumer set, tuned by eye there and measured from no television, and the composite
+  signal's own colour artefacts are not made (no rainbows or smeared colour). Curvature, misconvergence, noise and a
+  beam limiter are left out on purpose.
+
+| Pass | What it does |
+|---|---|
+| `lines` | The scene's raster to scanlines, continuous along each, from voltage to light (exponent 2.2) |
+| `../show_peel`, `veil` | The layer each dot shows, and the scene without it; a layer on every other dot evened out over that |
+| `weave`, `wave`, `woven` | Of each dot: whether it is in a dither's grid, how much alternates around it, how much of a dither it is in |
+| `dots`, `video` | The trap, on the dots; what it found, put on the raster where the scene is drawn there |
+| `laid` | The overlays, over the scene |
+| `gun` | The beam along each line, once for each line however tall the window: the light that lands, how tall the spot is, and the glow of the picture before |
+| `glass` | Light spread in the faceplate, near (about 3%) and far (1%) |
+| `screen` | The lines, the slots and the glass, at the window's own pixels: the only pass that depends on them |
+
+Its checks are `tests/cathode/cathode.py` ([checks.md](checks.md) section 18).
 
 ## 6. Sound
 
@@ -562,6 +776,7 @@ typedef struct npce_music {
     uint32_t hz;                /* how often tick() runs on the audio thread */
     void (*tick)(void);         /* the game's music code */
     uint32_t queue_bytes;       /* room for messages from the game */
+    void (*mix)(float *lr, uint32_t frames, uint32_t rate);    /* (1.3) the game's own sound, as plain PCM; NULL for none */
 } npce_music;
 ```
 
@@ -570,6 +785,13 @@ typedef struct npce_music {
   optional module that is such code (plan, section 8).
 - The game sends its driver commands with `npce_music_send`, and the music code takes them with `npce_music_receive`
   (6.5), as nativeshvc's.
+
+- **`mix`** (1.3) is for a game that makes its own sound. The engine calls it on the audio thread, after the ticks due, with
+  a buffer of `frames` stereo frames (left, right, left...) that starts at 0, to be filled in -1 to 1 at `rate` frames a
+  second, the rate the engine mixes at (6.5): the device's own, 48,000 headless. What it gives is added to the voices and
+  the music player's, then clipped; `npce_sound_mute` silences it and a headless `--sound` writes it. The audio thread's
+  rules (6.5) hold in it. Being at the device's own rate, it takes the place of both of nativeshvc's (`mix` at its
+  console's rate, and `mix_fine`).
 
 ### 6.3 The PSG's voices (audio thread)
 
@@ -700,7 +922,8 @@ typedef struct npce_input {
     struct { float x, y, dx, dy, wheel_x, wheel_y; uint8_t buttons, inside; } pointer;   /* window pixels; wheel in lines */
     struct { int32_t id; float x, y; } touch[10];          /* every finger, in window pixels */
     uint8_t touches;
-    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; } controller[8];
+    struct { uint8_t on, style; uint16_t buttons; float lx, ly, rx, ry, lt, rt; uint32_t seq; uint64_t id; uint16_t pressed, released; } controller[8];   /* pressed, released: 1.3 */
+    uint8_t returned;           /* (1.3) 1 in the first update after the game was held in the background (section 5) */
 } npce_input;
 
 const char *npce_key_name(npce_key key);                        /* "Z", "Return", "F1"... */
@@ -717,6 +940,12 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
   moved since the last update, its buttons and its wheel. Every finger on a touch screen has an id that lasts while it is
   down. Each controller gives its buttons (`NPCE_CTL_*`, by their place, south being the bottom face button on every
   family), both sticks and both triggers.
+- **Presses between two updates** (1.3). A controller's `pressed` and `released` are the buttons gone down and up since the
+  last update, as a key's are: a tap that begins and ends between two updates is in both and not in `buttons`, and a button
+  let go and pressed again is in all three. The connected controllers are read about every 3 to 4 ms for it, on the
+  thread that takes the window's events. A button already down when a controller connects is held, not pressed (in a
+  replay, where a controller is there only on the lines that name it, it is pressed). A finger that lands and lifts between
+  two updates is in one update all the same.
 - **Which controller is which**. A controller keeps its index (0-7) while it stays connected: another one
   coming or going does not renumber it, and a freed index goes to the next controller that connects. `id` names the
   device itself (from its vendor, product and serial or port, so the same pad has the same `id` on a later run and
@@ -725,8 +954,9 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
   that the index now holds another device: it compares `id` (when not 0) and `seq` with what it saw.
 - Which controllers each host sees. macOS and iOS: every controller GameController lists with a full gamepad. Android:
   every device with gamepad or joystick sources, one index each. Windows: XInput pads (indices 0-3, by the system's
-  slot) and, through Windows.Gaming.Input, other pads that SDL_GameControllerDB lists (indices 4-7: DualShock,
-  DualSense, Switch Pro, 8BitDo in D or S mode and other HID pads). Linux: evdev nodes with a known gamepad
+  slot) and, at indices 4-7, the DualShock 4 and the DualSense read from the device itself (1.3) and, through
+  Windows.Gaming.Input, other pads that SDL_GameControllerDB lists (Switch Pro, 8BitDo in D or S mode and other HID pads);
+  `log.txt` in the save folder says which were found there, and which were left out and why. Linux: evdev nodes with a known gamepad
   driver (xpad, playstation, sony, nintendo) and others SDL_GameControllerDB lists. A pad no table lists, or one
   that no host API shows, gives nothing: the engine never guesses a layout.
 - `npce_key_name` and `npce_controller_label` name a key or button as the player sees it (a controller's in its
@@ -745,10 +975,14 @@ int npce_window_to_picture(float x, float y, int32_t *picture_x, int32_t *pictur
   `npce_text_input` called in `update` holds from the next update's input on and a replay keeps the same text; called
   in `draw`, it holds from the next input sampled after that picture. (1.2 corrects the engine, which kept keys typed
   while it was off.)
+- **Typed text as it was typed** (1.3). `npce_text_read` gives keys, from any keyboard: `A` to `Z` whatever their case,
+  digits, space, 8 and 13. `npce_text_typed` gives what was typed on the system's on-screen keyboard exactly: small and
+  capital letters, digits, signs and space (` ` to `~`), 8 and 13, any other left out. A keyboard of the player's own gives
+  nothing there. Each keeps up to 64 characters until it is read, whether or not the other is.
 - `update` receives the input sampled for that update, so a recorded run replays exactly. A headless `--input FILE`
   gives the devices by update number: each line is the update, then what is held from it on, until the next line.
   `key=VK` (hex), `controller=N,BUTTONS` (hex), `stick=N,LX,LY,RX,RY`, `trigger=N,LT,RT`, `pointer=X,Y[,BUTTONS]` and
-  `touch=ID,X,Y`; `#` begins a comment. A key held on one line and not the next reads as gone up.
+  `touch=ID,X,Y`; `returned` (1.3) sets `returned` in that line's own update alone; `#` begins a comment. A key held on one line and not the next reads as gone up.
 - **Places in the picture's pixels** (1.2). `pointer=` and `touch=` are window pixels, so the same file in a window of
   another size presses other places. For a recording meant to be played anywhere, `picture_pointer=X,Y[,BUTTONS]` and
   `picture_touch=ID,X,Y` give the place as the picture's pixel (whole numbers, as `npce_window_to_picture` gives them,
@@ -852,12 +1086,41 @@ its file and `npce_save_read`, `_write` and `_delete` are the same either way.
   `<id>-save` beside the `.app`. A rebuild or update that clears the output folder deletes the player's records. It
   ships a game without that folder (it is made on the first start) and never ships one holding a developer's saves.
 
+### 8.1 The local network (1.3)
+
+```c
+#define NPCE_NET_PACKET 1200   /* the most bytes of one packet */
+typedef struct npce_net_address { uint32_t ip; uint16_t port; } npce_net_address;
+int      npce_net_open(uint16_t port);         /* the game's one socket; port 0: any free one. 0 when the port is taken */
+void     npce_net_close(void);
+int      npce_net_send(npce_net_address to, const void *data, uint32_t size);    /* 1 when it left */
+uint32_t npce_net_receive(npce_net_address *from, void *data, uint32_t max);     /* the next packet's size; 0: none has come */
+int      npce_net_network(uint32_t i, uint32_t *ip, uint32_t *mask);  /* this machine's address on network i; 0: there are no more */
+```
+
+Packets between copies of a game on one network, over UDP and IPv4, and nothing more: a packet may be lost, come twice or
+come after a later one, and what they mean and whom to trust is the game's.
+
+- An address is a number, its first part highest: `0x7F000001` is this machine. `0xFFFFFFFF` is everybody on
+  the network, as is a network's own address with every bit outside `mask` set.
+- Nothing waits: `_send` hands the packet on and `_receive` gives what has come. `max` is at least `NPCE_NET_PACKET`. All
+  of it is the game thread's, and does nothing in a step ahead (1.1). A game that opens no socket asks nothing of the
+  system or the player.
+- **What comes from the network is not in a replay.** A game that lets it change its state gives up exact replay, unless
+  it records what it was sent.
+- **On phones**, iOS lets an app send to everybody only with an entitlement from Apple, and neither system always passes
+  such packets on. A game that looks for others asks each address on its network one by one as well.
+- **Permission.** iOS and macOS ask the player once, with the words given as `NETWORK` to `npce_game()`; Android needs the
+  `INTERNET` permission, which `NETWORK` adds. Windows asks through its firewall when others first reach the game.
+- **Trying it.** `--net-lag MS[,JITTER[,LOSS]]` holds back what arrives, by up to JITTER ms more, and loses LOSS of a
+  hundred. `--real-time` runs a headless game at its own rate, so that two can play each other.
+
 ## 9. Profiling
 
 ```c
 void npce_profile_begin(const char *zone);
 void npce_profile_end(void);
-npce_profile npce_profile_frame(void);   /* each thread's time in the last frame, the engine's and the game's */
+npce_profile npce_profile_frame(void);   /* each thread's time in the last frame, the engine's and the game's; ahead_ms (1.3), what running ahead cost */
 ```
 
 ## 10. Testing and headless runs
@@ -870,13 +1133,17 @@ renderer drew it, at the window's size with its overlays (headless, at the scree
 back from the GPU, for checks and screenshots, or for a game's own use (from `update`, `draw` or shutdown; it waits for
 a picture being drawn to finish, a picture sent and not yet drawn waits for it, the run ending or not, and it costs a
 readback, so a game calls it when it needs one). `--shots` writes the same. A headless picture is drawn only when it is read; the environment variable `RR_DRAW=1` makes a run with no window draw every picture, into a texture nothing reads, to time the drawing without a display (`RR_SIZE=WxH` sets the size). A window's pictures wait to be shown one at a time
-behind the one on screen (Metal two drawables, Vulkan the surface's fewest images, at least two, Direct3D 12 a frame
-latency of 1 through its waitable object), so a picture is on screen about two refreshes after it is drawn; while the
-display shows none of them (a covered window: Metal's presented time 0 three times running, Direct3D 12's
+behind the one on screen (Metal two drawables, with a third on macOS for a while after a picture is late, and on iOS three,
+the layer's own number; Vulkan the surface's fewest images, at least two; Direct3D 12 and 11 a frame latency of 1 through
+the swap chain's waitable object), so a picture is on screen about two refreshes after it is drawn; while the
+display shows none of them (a covered window: Metal's presented time 0 three times running, Direct3D's
 `DXGI_STATUS_OCCLUDED`) the engine draws once an update at most, as for a minimised window. `NPCE_DEV_PRESENT_LOG=FILE`
-(Metal, Direct3D 12) writes a line a picture shown: the update it was drawn after, its between, the time it was handed
-on and the time it was on screen, in nanoseconds; `NPCE_DEV_FRAME_LATENCY=N` (Direct3D 12) queues N in place of 1, to
+(Metal, Direct3D 12 and 11) writes a line a picture shown: the update it was drawn after, its between, the time it was handed
+on and the time it was on screen, in nanoseconds; `NPCE_DEV_FRAME_LATENCY=N` (Direct3D 12 and 11) queues N in place of 1, to
 compare.
+
+On Windows a machine whose graphics card does not offer Direct3D 12 is drawn on through Direct3D 11 (1.3), the same
+pictures, without the game knowing; `src/render/rr_pick.c` chooses at the start.
 
 **Inspection** (stage 16). `--inspect FILE` writes an inspection of what the game has set, as the engine holds it, each
 time F12 is pressed in a window, and `--inspect-at LIST` (update numbers: `N`, `N-M`, and lists of them by commas) at
@@ -902,15 +1169,25 @@ inspected; every other key and device is the same.
 
 ## 11. Stability rules
 
-- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.2.0. 1.1 is 1.0.0, the
+- `NPCE_VERSION_MAJOR`, `_MINOR` and `_PATCH` say which version a build is. This version is 1.3.0. 1.1 is 1.0.0, the
   first, with `npce_save_space` and `npce_save_list` added (section 8). 1.2 adds `NPCE_ADPCM_BASE_MHZ` (6.4) and places
   in the picture's pixels in a replay (`picture_pointer=`, `picture_touch=`, section 7); it corrects the engine where it
   differed from this document, as a patch would: `sample_bytes` counting ADPCM samples alone (6.1), and typed text kept
   only while text input is on (7); and it says what this document had left unsaid of `npce_pause` (section 1) and
   `npce_sprites_events` (3.4).
+- **1.3** (2026-12-29) brings the engine up to nativeshvc's API 6.41.3, whose work since 6.15 it adopts where it is not
+  about the SNES. Added: picture shaders and Cathode (5.1); run-ahead (1.1, with `run_ahead` and `ahead` at the end of
+  `npce_game`); `npce_shades_smooth` (3.6); `npce_draw_list_to_image` and `npce_picture_lists` (4); `mix` in `npce_music`
+  (6.2); `pressed` and `released` of a controller, `returned` and `npce_text_typed` (7); `npce_background_hold` and
+  `npce_knock` (5); the local network (8.1); `ahead_ms` in `npce_profile`; the options `--ahead`, `--ahead-check`, `--state`,
+  `--real-time` and `--net-lag`; Direct3D 11. Changed inside, as a patch may: the picture's samples are 4 a pixel where they
+  were 8, a picture has room for 4 lists in targets of their own where it had 8, the picture's depth is 32-bit float where the
+  device has it, a voice's number may go to 1,023, and Android gives its safe area. nativeshvc's Mode 7, colour maths, interlace, brightness
+  between levels, fixed-colour fade, draw list placed by tile priority, `mix_fine` and `--sound-heard` have nothing to
+  answer to here: the PC Engine has none of those features, and its sound is mixed at the device's own rate already.
 - **Major (2.0):** the only release that may change or remove anything a game uses.
-- **Minor (1.1, 1.2):** may only add calls, settings, or fields at the end of a struct that a zeroed struct leaves off. A
-  1.0 or 1.1 game builds and plays the same.
+- **Minor (1.1, 1.2, 1.3):** may only add calls, settings, or fields at the end of a struct that a zeroed struct leaves off. A
+  game written for an earlier 1.x builds and plays the same.
 - **Patch (1.0.1):** fixes where the engine differs from what this document describes.
 - Every struct a game fills is zeroed to mean "the default". Every default is the PC Engine's own look and sound, with
   no limits.
@@ -1077,7 +1354,7 @@ picture and every draw list keep a see-through share as a whole number of the pi
 - `npce_psg_read`'s output is 0 for a voice that is off.
 - A `NPCE_SAMPLE_PCM16` sample given to `npce_psg_play` is played at its 16 bits, -32,768 to 32,767 as the voice's full
   swing (6.3 says "a sample of steps").
-- With no limit set the engine holds 256 PSG voices and 256 sample voices, 64 tracks open and 32 track rates; a call
+- With no limit set the engine holds 1,024 PSG voices and 1,024 sample voices (1.3; 256 of each before), 64 tracks open and 32 track rates; a call
   past them is reported.
 - A call at a tick sees the values begun strictly before that instant.
 - A track's play clears a pause; a call in update u is heard from output sample (u - 1) x rate / update_hz (headless);

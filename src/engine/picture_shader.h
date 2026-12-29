@@ -1,0 +1,57 @@
+/* picture_shader.h: the picture shaders, which show the finished picture some other way than plain
+ * (npce_picture_shader_set), and what the engine gives them. No pass over a finished window: a picture shader says how the
+ * scene is to be drawn, and has it by its dots and its layers.
+ *
+ * To add one:
+ *   its programs    in render/shaders, a directory of its own, named in build.sh after the last one there
+ *   their numbers   in render/rr.h, RR_PROGRAMS and the two functions under them with them
+ *   its passes      in a file here (and in CMakeLists.txt), as an eng_picture_shader
+ *   its name        in npce.h's npce_picture_shader, before NPCE_SHADERS, and at the same place in picture_shader.c's table
+ * The renderers and the rest of the engine need no change. */
+#ifndef ENG_PICTURE_SHADER_H
+#define ENG_PICTURE_SHADER_H
+
+#include "picture.h"
+
+typedef struct eng_picture_shader {
+    const char *name;           /* as a player is told it */
+    void (*start)(void);        /* the game's run begins */
+    /* the game thread, for each picture shown through it */
+    void (*plan)(rr_frame *f, const eng_picture *p);    /* before the scene is drawn: says how it is to be (eng_scene_size, eng_scene_dots_only) */
+    void (*show)(rr_frame *f, const eng_picture *p);    /* after: takes it from the window (eng_scene_divert), and draws the window (eng_shader_pass) */
+    void (*stop)(void);         /* the picture after its last is shown some other way */
+} eng_picture_shader;
+extern const eng_picture_shader eng_cathode;
+
+/* picture_shader.c */
+typedef struct { uint64_t update; double at, hz; } eng_time;    /* the game's update, its time in seconds, and its updates a second */
+const eng_picture_shader *eng_shader_now(void);     /* the game's, NULL for none */
+void eng_shader_shown(const eng_picture_shader *d); /* the picture was shown through d */
+const eng_time *eng_shader_time(void);              /* when the picture being composed is */
+uint64_t eng_display_refresh_ns(void);              /* one refresh of the display; 0 not known, or not steady */
+unsigned eng_display_missed(void);                  /* refreshes that showed the picture before again, so far */
+
+/* compose.c: the scene. In plan */
+int eng_scene_between(void);    /* 0 every layer and sprite is on whole dots; else some lie between them, or are finer, or lines are of another pixel width: 1 along the rows, 2 down them, 3 both */
+int eng_scene_points(void);     /* tiles and sprites, some of them between dots or on lines of another pixel width, and nothing else */
+void eng_scene_dots_only(void); /* the scene a texel a dot, never enlarged: only where eng_scene_between() is 0 */
+void eng_scene_size(int w, int h, int points);    /* else on a raster of w x h, the picture's view alone; points: a sample a pixel, only where eng_scene_points() */
+/* Where all that lies between lines does so by a few heights, a line is a few stretches, each the same all through. The scene is then
+   drawn once for each, a row a line: `part` is how much of the line each is. How many, or 0: too many for that. After
+   eng_scene_size (whose h is then the lines), only for points */
+#define ENG_STRETCHES 4
+int eng_scene_stretches(float *part);
+/* and in show. The textures they give are for a draw's `tex` */
+void eng_scene_divert(int fresh);   /* the scene into a target of its own, and what lies over the window round the picture into another, at the
+                                       window's pixels. fresh 0: the scene is not drawn, and the one before is still there */
+int32_t eng_scene_picture(int k);   /* the first: the scene; k: its drawings after the first (eng_scene_stretches), 0 where there is none */
+int32_t eng_scene_round(void);      /* the second */
+typedef struct { int32_t who, under, behind; } eng_behind;      /* which layer each dot shows (alpha, from 1, in eighths), which lies behind it, and the scene there */
+int eng_scene_behind(int wide, eng_behind *b);      /* the scene without the layer each dot shows, `wide` pixels along each row; 0 where it is not one of rows of tiles */
+int32_t eng_scene_over(int w, int h);   /* what the game lays over the picture (its overlays, which the scene is without), premultiplied over nothing, on w x h of it; 0 nothing */
+int32_t eng_scene_finer(int light, int w, int h);   /* where the picture is finer than its dots (finer tiles), into light target `light`; 0 nowhere */
+int32_t eng_scene_across(int *most);    /* where the lines are of more than one pixel width: the frame's word at which the dots across each start, and the most of them; else 0 */
+/* a pass of one draw that covers its target: light target `light`, of w x h, or the window (light < 0). Its other uniforms are 0 */
+rr_cmd *eng_shader_pass(int program, int light, int w, int h, rr_uniform **u);
+
+#endif

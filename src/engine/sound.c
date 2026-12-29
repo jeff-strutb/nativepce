@@ -38,8 +38,8 @@
  * no overflow protection: OKI's 1987 data book, p. 24); the step's index moved by -1, -1, -1, -1, 2, 4, 6, 8 and kept
  * to 0-48; each play from 2,048 and index 0. The output is the 10 bits the chip's converter takes (X >> 2), centred on
  * half scale: (X / 4 - 512) / 512 of a voice's swing (provisional). A sample voice's swing is a PSG voice's, 1/6 of full
- * scale, times its volume / 255 each side (provisional: A-7's curve is OPEN). The music player's output (music.c) is
- * added to the same samples.
+ * scale, times its volume / 255 each side (provisional: A-7's curve is OPEN). The music player's output (music.c) and
+ * the game's own (npce_music.mix) are added to the same samples.
  *
  * Nothing on this thread waits on the game: samples are published once made, and messages cross in a one-way
  * queue. Headless, the same is run in order on the game thread, so a run repeats exactly. */
@@ -54,7 +54,7 @@
 #include "inspect.h"
 
 #define HEADLESS_RATE 48000
-#define MAX_VOICES 256
+#define MAX_VOICES 1024
 #define MAX_SAMPLES 4096
 #define TAPS 32
 #define HALF 16                     /* taps before and after */
@@ -63,7 +63,7 @@
 #define CHUNK 2048                  /* samples made at a time, well inside the ring */
 #define Q 39375000LL                /* tu a sample */
 #define BURST_NUM 39375000LL        /* the PSG's count: 11 / 39,375,000 s (315/88 MHz) */
-#define MAX_SVOICES 256
+#define MAX_SVOICES 1024
 /* ADPCM's base rate: n plays at NPCE_ADPCM_BASE_MHZ (npce.h, the one value, which a game reads too) / (16 - n) */
 
 typedef struct {
@@ -119,6 +119,7 @@ typedef struct {
 
 static const Sample *_Atomic samples[MAX_SAMPLES];
 static uint32_t nsamples = 1, used_bytes;   /* used_bytes: the ADPCM samples' (npce_sound_limits) */
+static uint32_t ahead_from, ahead_used;     /* the first sample the steps ahead loaded, or 0; and used_bytes before it */
 static _Atomic uint32_t limit_voices, limit_bytes, limit_svoices;
 static SVoice svoice[MAX_SVOICES];
 static int nsvoices;
@@ -604,6 +605,13 @@ static void make(float *lr, int16_t *pcm, float *f32, int n)
     }
     memset(trk, 0, sizeof trk[0] * 2 * (size_t)n);
     eng_music_mix(trk, n);                                  /* the music player's track */
+    if (music.mix) {                                        /* the game's own sound */
+        static float own[CHUNK * 2];
+        memset(own, 0, sizeof own[0] * 2 * (size_t)n);
+        music.mix(own, (uint32_t)n, (uint32_t)fs);
+        for (k = 0; k < 2 * n; k++)
+            trk[k] += own[k];
+    }
     if (atomic_load_explicit(&snap_state, memory_order_acquire) == SNAP_ASKED)
         snap_take();                                        /* an inspection's copy, on this thread (inspect.c) */
     for (k = 0; k < n; k++) {
@@ -783,6 +791,7 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     static const char call[] = "npce_sample_load";
     npce_sample r = { 0 };
     Sample *s;
+    const Sample *was;
     uint8_t *copy;
     uint32_t i, lim = atomic_load(&limit_bytes);
     if (!eng_on(call, ENG_GAME))
@@ -807,6 +816,19 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
                 eng_report(call, "step %u is %u: steps are 0-31", i, ((const uint8_t *)data)[i]);
                 return r;
             }
+    if (eng_ahead && !ahead_from) {
+        ahead_from = nsamples;
+        ahead_used = used_bytes;
+    } else if (!eng_ahead) {
+        ahead_from = 0;         /* draw's own, past them: none go back */
+        /* what a step ahead loaded here and was put back: the same again is that one */
+        if ((was = atomic_load(&samples[nsamples])) && was->format == f && was->size == size && !memcmp(was->data, data, size)) {
+            if (f == NPCE_SAMPLE_ADPCM)
+                used_bytes += size;
+            r.id = nsamples++;
+            return r;
+        }
+    }
     s = (Sample *)malloc(sizeof *s);
     copy = (uint8_t *)malloc(size);
     if (!s || !copy)
@@ -824,9 +846,21 @@ npce_sample npce_sample_load(const void *data, uint32_t size, npce_sample_format
     return r;
 }
 
+/* the samples the steps ahead loaded are the last: their ids go back. Never freed, as the audio thread takes no lock. And the
+   music player's tracks they opened */
+void eng_sound_undo(void)
+{
+    if (ahead_from) {
+        nsamples = ahead_from;
+        used_bytes = ahead_used;
+        ahead_from = 0;
+    }
+    eng_music_undo();
+}
+
 void npce_sound_limits_set(const npce_sound_limits *l)
 {
-    if (eng_on("npce_sound_limits_set", ENG_GAME) && l) {
+    if (eng_on("npce_sound_limits_set", ENG_GAME) && l && !eng_ahead) {
         atomic_store(&limit_voices, l->psg_voices);
         atomic_store(&limit_svoices, l->sample_voices);
         atomic_store(&limit_bytes, l->sample_bytes);
@@ -837,7 +871,7 @@ void npce_music_send(const void *message, uint32_t size)
 {
     static const char call[] = "npce_music_send";
     uint32_t h, t, room, i;
-    if (!eng_on(call, ENG_GAME))
+    if (!eng_on(call, ENG_GAME) || eng_ahead)       /* the real update sends it */
         return;
     if (!queue) {
         eng_report(call, "no queue: music.queue_bytes is 0");

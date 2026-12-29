@@ -784,7 +784,7 @@ def audio_thread_checks(a, outdir):
     tri = adpcm.pack([3] * 32 + [0xB] * 32)
     # the music code's first tick plays sample voice 0 (clean), or 1 past the limit of one voice (misuse); the line is
     # the one the format gives, and the one the headless check (limit-voices) reads
-    line = "nativepce: npce_voice_play: sample voice 1 (the limit 1; the engine holds 256)"
+    line = "nativepce: npce_voice_play: sample voice 1 (the limit 1; the engine holds 1024)"
     runs = {}
     for name, v in (("clean", 0), ("misuse", 1)):
         sp = os.path.join(outdir, name + ".script")

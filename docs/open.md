@@ -91,7 +91,7 @@ what it is told.
 | Drawing 6 <!-- api the-drawing-pipeline 6 --> Grey applies to a list | As built, by row (C-8, provisional) |
 | Sound 1 <!-- api sound 1 --> `npce_psg_read`'s output 0 for a voice off | As built; held by `scenes.py`'s own cases (after stage 16: a voice never set, and one turned off) |
 | Sound 2 <!-- api sound 2 --> A 16-bit sample to `npce_psg_play` at its 16 bits | As built |
-| Sound 3 <!-- api sound 3 --> 256 PSG voices, 256 sample voices, 64 tracks, 32 rates held with no limit | As built (sound.c, music.c) |
+| Sound 3 <!-- api sound 3 --> 1,024 PSG voices, 1,024 sample voices (1.3; 256 before), 64 tracks, 32 rates held with no limit | As built (sound.c, music.c) |
 | Sound 4 <!-- api sound 4 --> A call at a tick sees what began strictly before | As built |
 | Sound 5 <!-- api sound 5 --> A play clears a pause; when a call in update u is heard; no ramp | As built |
 | Sound 6 <!-- api sound 6 --> `npce_track_read` the frame of the last sample mixed | As built |
@@ -116,5 +116,12 @@ figures after the second change to the strips or keep pushing toward 0.030 ms: "
 target, taken from nativeshvc, is met by an idle picture; for a busy picture the measured figures are accepted as this
 engine's own, and no further work on the strips' cost is asked for. The engine's own work a picture on the game thread,
 on this project's Mac (an Apple M4 Pro, Metal, a Release build, at the screen's size): idle 0.003 ms, Glowjar 0.038 ms,
-the heavy scene 0.082 ms (the plan's stage 16 record). They are not a new numeric target: `tests/speed` stays a
+the heavy scene 0.082 ms (the plan's stage 16 record; at 1.3 0.004, 0.039 and 0.067 ms, its stage 18). They are not a new numeric target: `tests/speed` stays a
 measurement, not a pass mark.
+
+## 5. What 1.3 rests on
+
+Cathode's numbers (`api.md` 5.1: the beam's width, the spread in the glass, the phosphor's fade, the bloom, the surge, the
+mask's strength in HDR) are nativeshvc's estimates for a good consumer set, measured from no television, and were tuned
+there by eye on the SNES's picture. How they suit the PC Engine's 341 and 512 dot lines has been measured by
+`tests/cathode` and not judged by the maintainer.

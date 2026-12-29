@@ -970,7 +970,7 @@ static void music_tick(void)
 }
 
 /* the game's npce_game.music */
-const npce_music game_music = { MUSIC_HZ, music_tick, 1024 };
+const npce_music game_music = { .hz = MUSIC_HZ, .tick = music_tick, .queue_bytes = 1024 };
 ```
 
 A game whose player was stepped by the vertical blank (`psg_on` with `_AL` 1) calls `npce_songs_on(1)` and
@@ -1340,7 +1340,8 @@ static void music_tick(void)                         /* the timer handler's driv
 int main(int argc, char **argv)
 {
     static const npce_game game = {
-        "Example", "example", 60, init, update, draw, 0, 0.0f, 0, { MUSIC_HZ, music_tick, 256 },
+        .title = "Example", .id = "example", .update_hz = 60, .init = init, .update = update, .draw = draw,
+        .music = { .hz = MUSIC_HZ, .tick = music_tick, .queue_bytes = 256 },
     };
     return npce_run(&game, argc, argv);
 }

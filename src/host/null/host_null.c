@@ -139,7 +139,7 @@ static const char *resource_dir(void)
 FILE *host_asset_file(const char *path) { return host_file_in(resource_dir(), path); }
 
 const char *host_save_dir(void) { return s_save; }
-/* (6.12) tests keep build/<id>/save whatever a game asks */
+/* tests keep build/<id>/save whatever a game asks */
 void host_set_save_in_game_folder(int on) { (void)on; }
 int host_save_in_game_folder(void) { return 0; }
 
@@ -169,6 +169,8 @@ void host_window_give(void *kept) { (void)kept; }
 void host_window_watch(void (*changed)(void)) { (void)changed; }
 void host_window_points(float *w, float *h) { *w = *h = 0; }
 float host_display_scale(void) { return 1; }
+void host_display_light(host_light *l) { l->hdr = 0; l->headroom = l->white = 1; }
+double host_display_hz(void) { return 0; }
 void host_window_sizes(int *pw, int *ph, float *tw, float *th) { *pw = *ph = 0; *tw = *th = 0; }
 #ifdef _WIN32
 void *host_win32_instance(void) { return NULL; }
@@ -196,6 +198,7 @@ int host_audio_open(int rate, host_audio_fn fn, void *user)
 }
 
 void host_audio_close(void) {}
+void host_audio_hold(int on) { (void)on; }
 
 int host_pad_read(int index, host_pad *p)
 {
@@ -207,6 +210,7 @@ int host_pad_read(int index, host_pad *p)
 void host_safe_area(float *l, float *t, float *r, float *b) { *l = *t = *r = *b = 0; }
 
 void host_text_input(int on) { (void)on; }
+void host_knock(float strength) { (void)strength; }
 
 int host_keyboard_attached(void) { return 0; }
 /* no window to switch */
