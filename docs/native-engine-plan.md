@@ -1485,8 +1485,8 @@ includes." nativeshvc's commits from `c024932` (6.15) to `3398078` (6.41.3) were
   written here and closed here: a game paused for more than 120 pictures went black, its light let go by the renderer, and
   headless a scene that stood was made from light never drawn, unless every picture was read. Both were seen in
   nativeshvc's own commit as well. A light target's pass runs on every frame now, as a sized side target's does (`rr.h`).
-  Its `still` check could not see a texture written while the scene stood, as both of its rounds missed it alike; the second round
-  is drawn whole by something else here. Run: `cathode.py` on Metal at four sizes and on MoltenVK at two, all seventeen plants failing; the
+  Its `still` check, as first ported here, could not see a texture written while the scene stood, as both of its rounds missed it
+  alike (nativeshvc's own sees it, in fewer pictures); the second round is drawn whole by something else now. Run: `cathode.py` on Metal at four sizes and on MoltenVK at two, all seventeen plants failing; the
   scene suite and `draw.py` on both; `inspect.py`, `ahead.py`, `feature.py`, `music.py`, `modules.py`, `parts.py`, `kit.py`, `audit.py`,
   `docs.py`; Glowjar with Cathode in a window at 60 Hz, and a small game paused in one for 360 pictures. Built with no warnings for the
   same six platforms. Not seen: a display faster than 60 Hz, which is what the work is for.

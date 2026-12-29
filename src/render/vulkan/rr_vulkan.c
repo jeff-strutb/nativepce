@@ -1961,7 +1961,7 @@ static int pass_target(const rr_pass *ps, int ow, int oh, int turns, int wkind, 
         return 1;
     }
     {
-        *tw = (int)ps->width;           /* its own, made or not, or still of another size: with no window it is made only for a read */
+        *tw = (int)ps->width;           /* its own, made or not, or still of another size */
         *th = (int)ps->height;
         *to = ps->layer < RR_LIGHTS ? &light[ps->layer] : NULL;
         if (!*to || !(*to)->i) {

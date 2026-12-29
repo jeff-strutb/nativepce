@@ -1258,7 +1258,7 @@ static int pass_target(const rr_pass *ps, int ow, int oh, int wok, int *kind, in
         *th = t->h;
         return 1;
     }
-    *tw = (int)ps->width;               /* a light target's own, made or not, or still of another size: with no window it is made only for a read */
+    *tw = (int)ps->width;               /* a light target's own, made or not, or still of another size */
     *th = (int)ps->height;
     *to = ps->layer < RR_LIGHTS ? &light[ps->layer] : NULL;
     *kind = KIND_LIGHT;
